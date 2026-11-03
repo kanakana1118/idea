@@ -18,6 +18,7 @@
                      └─ POST /v1/embeddings ──→ embedder（:7997。ruri-v3-310m）
 ```
 
+- 下に挙げるファイルは最低限のもの。分けたほうが読みやすければ、ファイルを足してよい（例: 設定の読み取り）
 - Python は 3.12（`embedder/` と `backend/` にそれぞれ `.python-version`）。どちらも uv で管理する
 - 画面は Node 24。`npm create vite@latest frontend -- --template react-ts` で作る
 - サーバーは全部 `127.0.0.1` で待ち受ける（Mac と WSL の両方で同じにするため）
@@ -27,7 +28,7 @@
 言葉をベクトルにする、小さなサーバー。
 
 - ファイル: `pyproject.toml`、`.python-version`、`main.py`、`.env.example`
-- 依存: `torch`、`sentence-transformers`、`transformers>=4.48`、`sentencepiece`、`fastapi`、`uvicorn`
+- 依存: `torch`、`sentence-transformers`、`transformers>=4.48`、`sentencepiece`、`fastapi`、`uvicorn`、`python-dotenv`
 - Linux（WSL）では、torch を CPU 版の置き場から入れる（GPU 用だと数GBになるため）。`pyproject.toml` に次を書く:
 
   ```toml
@@ -93,6 +94,7 @@
 - 形式: UTF-8・BOMなし・LF、1行目が列名。将来の5〜10万語の語彙表と同じ形式（`docs/vocab-plan.md`）
 - `vocab.csv`: 列は `word,category`。創作でよく使う言葉（季節・天気・気持ち・場所・時間・生き物・もの など）を、全部で約200語。`category` には仮の分類を入れる
 - `links.csv`: 列は `from,to`。中心の10語（夜・海・月・旅・雨・猫・夢・森・手紙・星）に、それぞれ8つの関連語をつなぐ。つなぐ言葉は、全部 vocab.csv にも入れる
+  - つながりは向きなしなので、`夜,月` と `月,夜` は同じ1本。中心の語どうしのつながりは、片方の向きだけ書く（全部で80本にする）
 
 ### 読み込み（`app/seed.py`）
 

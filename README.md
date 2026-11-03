@@ -87,8 +87,16 @@ docs/
   vocab-plan.md  語彙表と DB の作り方の方針（将来の 5〜10万語）
   specs/         仕様書（機能ごとに NNN-名前.md）
 .claude/         Claude Code の共有設定
-.github/         PR のひな形
+.github/         PR のひな形、CI（workflows/ci.yml）
 ```
+
+## CI（自動のテスト）
+
+PR を出したとき・PR に push したときに、GitHub がテストとビルドを Linux（Ubuntu）で自動で走らせる（GitHub Actions）。PR の画面に ✓ / ✗ が付く。✗ のままマージしない。
+
+- 走らせるもの: `uv run pytest`（backend）、`npm run lint` と `npm run build`（frontend）。embedder は使わない（テストではダミー）
+- WSL と同じ Linux で通るかの確認にもなる
+- 費用: Private リポジトリは無料プランで月2,000分まで無料。1回2〜3分の見込み。超えても、無料プランは追加の支払いの上限が0円なので請求されず、次の月まで止まるだけ。使った時間は GitHub の Settings → Billing で見られる（数えられるのは持ち主のアカウント）
 
 ## 開発の流れ
 
@@ -117,6 +125,11 @@ docs/
   - `uv` で「VIRTUAL_ENV が合わない」という警告が出ることがある（別の Python 環境が有効なとき）。動きには影響しない。気になるなら `deactivate` する
   - 画面の lint は、テンプレートの標準の oxlint。画面の動作確認は、ヘッドレスの Chrome を Playwright で操作して行った（リポジトリには入れていない）
   - 辞書に無い言葉を `expand` すると、`words` に `origin=user` で増える（embedder が止まっていてもベクトル無しで増える。次に embedder が動いているときに `expand` すると、ベクトルが付く）
+  - `expand` は、DB を開いたまま embedder を呼ぶ（返事が遅いと、最大10秒 DB に書き込めない）。1人で使う今は問題ないが、同時に使う人が増えたら直す
+- md だけで作れるかのテスト（2026-11-03）
+  - この会話を知らないサブエージェント（Claude Code の Sonnet・effort high）に「仕様書 000 を実装して」とだけ頼んだ。約6.5分で、完成の条件を全部満たした。ブランチを切る・こまめにコミット・勝手に push しない・終わったら push してよいか聞く、も AGENTS.md どおりだった
+  - 仕様書の穴が3つ見つかり、仕様書を直した: つながりの数え方（`夜,月` と `月,夜` は同じ1本）、embedder の依存に python-dotenv が無かった、ファイルを足してよいかが書いていなかった
+  - 学び: 数や形の決まり（件数の数え方、API の入出力、依存の一覧）は、仕様書にはっきり書く
 
 - ruri-v3-310m を Mac（M1・16GB）で確認した（2026-11-03）
   - 1語: MPS で約30ミリ秒、CPU で約75ミリ秒。200語（64語ずつ）: 約0.8秒。10万語なら約7分の見込み
