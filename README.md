@@ -21,6 +21,7 @@
 仕様書ごとに1行。完了させる PR の中でチェックを付ける。
 
 - [x] 000 試作（[docs/specs/000-hello.md](docs/specs/000-hello.md)）
+- [ ] 001 Claude の UI/UX 案「言葉の中を歩く」（[docs/specs/001-ui-proposal.md](docs/specs/001-ui-proposal.md)）
 
 ## 準備
 
