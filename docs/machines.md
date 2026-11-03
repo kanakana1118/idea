@@ -34,7 +34,8 @@ cd backend && rm -f data/bench.db && time DB_PATH=data/bench.db uv run python -m
 ## Windows（もう1人）
 
 - 機械（持ち主の申告）: Intel Core Ultra 5 134U（4.40 GHz）・メモリ16GB・Intel Graphics（128MB）・NPU は Intel AI Boost
-- WSL: Ubuntu 24.04.5・x86_64・カーネル 6.18.54.1-microsoft-standard-WSL2・WSL から使える CPU は14スレッド・メモリは約7.5GB（標準の割り当て）。Windows の版と `wsl.exe --version` は、WSL の中から呼べなかったので未確認
+- Windows: 11 25H2（ビルド 26200.9711）
+- WSL: WSL 3.0.3.0（カーネル 6.18.54.1-1、WSLg 1.0.79）・Ubuntu 24.04.5・x86_64・WSL から使える CPU は14スレッド・メモリは約7.5GB（標準の割り当て）。Windows と WSL の版は、持ち主が `winver` と `wsl --version` で調べた（WSL の中からは呼べなかった）
 - 道具: Python 3.12.3・uv 0.13.7・Node 24.22.2（npm 11）。uv は公式のスクリプト、Node は nvm で入れた
 - 動かし方: WSL の中で、CPU のまま（`.env` の設定なし。`/health` は `"device":"cpu"`）
   - GPU: `nvidia-smi` が無く、WSL からは使えない（Intel の GPU なので、そもそも CUDA は対象外）
