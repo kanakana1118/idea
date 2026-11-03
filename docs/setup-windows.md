@@ -43,7 +43,7 @@ powershell.exe -NoProfile -Command "Get-CimInstance Win32_VideoController | Sele
 powershell.exe -NoProfile -Command "Get-PnpDevice -Class ComputeAccelerator -ErrorAction SilentlyContinue | Select-Object FriendlyName,Status"   # NPU（デバイスマネージャーの「ニューラル プロセッサ」）
 ```
 
-- コマンドが使えないときは、持ち主に、Windows の「設定 → システム → バージョン情報」とタスクマネージャーの「パフォーマンス」を見てもらう
+- コマンドが使えないときは（`powershell.exe`・`wsl.exe` が WSL の中から呼べないことがある）、持ち主に、Windows の「設定 → システム → バージョン情報」とタスクマネージャーの「パフォーマンス」を見てもらう
 - 分かったことを、短い表にまとめて持ち主に見せる
 
 ## 4. 動かし方を決める
@@ -70,6 +70,8 @@ README の「準備」のとおりに入れる（WSL の中に git・curl・gh�
 ```sh
 cd embedder && uv sync && uv run uvicorn main:app --host 127.0.0.1 --port 7997   # 初回はモデル（約1.3GB）を取ってくる
 ```
+
+Antigravity のサンドボックスでは、ネットワーク・`.git/config`・`~/.local/bin`・`127.0.0.1` が使えない。インストールやサーバーへの `curl` は、持ち主の承認を得て、サンドボックスの外で実行する。入れたばかりの `uv`・`nvm` は PATH に入っていないので、`~/.local/bin/uv` や `bash -c "source ~/.nvm/nvm.sh && ..."` で呼ぶ。
 
 別のターミナルで、`docs/machines.md` の「測り方」のとおりに、1語と約200語の速さを測る。`/health` で、どの device で動いたかも見る。
 
