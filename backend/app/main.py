@@ -3,6 +3,7 @@
 from contextlib import asynccontextmanager
 from datetime import datetime
 
+import numpy as np
 from fastapi import FastAPI, HTTPException, Query, Response
 from pydantic import BaseModel
 
@@ -10,6 +11,7 @@ from . import config, db, embed, vectors
 
 MAX_LEN = 50
 NOTICE_NO_EMBEDDER = "ベクトルのサーバー（embedder）を起動すると、近い言葉を探せます"
+NOTICE_NO_BLEND = "ベクトルのサーバー（embedder）を起動すると、掛け合わせられます"
 
 
 @asynccontextmanager
@@ -44,40 +46,90 @@ def health() -> dict:
     }
 
 
+def ensure_word_vectors(conn, texts: list[str]) -> tuple[list[int], bool]:
+    """言葉を DB に足し（無ければ）、ベクトルが無ければ作る。
+
+    戻り値: (言葉の id の一覧, 全部にベクトルがあるか)
+    """
+    ids = []
+    for text in texts:
+        row = db.get_word(conn, text)
+        ids.append(row["id"] if row else db.add_user_word(conn, text))
+    missing = [(i, t) for i, t in zip(ids, texts) if not vectors.has_vector(conn, i)]
+    if missing:
+        made = embed.embed_texts([t for _, t in missing])
+        if made is not None:
+            for (i, _), vec in zip(missing, made):
+                db.save_vector(conn, i, config.embed_model(), vec)
+            vectors.invalidate()
+    return ids, all(vectors.has_vector(conn, i) for i in ids)
+
+
+def word_names(conn, ids: list[int]) -> dict[int, str]:
+    if not ids:
+        return {}
+    marks = ",".join("?" * len(ids))
+    return {
+        r["id"]: r["text"]
+        for r in conn.execute(f"SELECT id, text FROM words WHERE id IN ({marks})", ids)
+    }
+
+
+def check_range(name: str, value: int, low: int, high: int | None = None) -> None:
+    if value < low or (high is not None and value > high):
+        span = f"{low}以上" if high is None else f"{low}〜{high}"
+        raise HTTPException(status_code=400, detail=f"{name}は{span}にしてください")
+
+
 @app.get("/api/expand")
-def expand(word: str = Query("")) -> dict:
+def expand(word: str = Query(""), offset: int = 0, limit: int = 8) -> dict:
     text = clean_text(word)
+    check_range("offset", offset, 0)
+    check_range("limit", limit, 1, 50)
     notice = None
     with db.connect() as conn:
-        row = db.get_word(conn, text)
-        word_id = row["id"] if row else db.add_user_word(conn, text)
-
-        has_vector = vectors.has_vector(conn, word_id)
-        if not has_vector:
-            made = embed.embed_texts([text])
-            if made is not None:
-                db.save_vector(conn, word_id, config.embed_model(), made[0])
-                vectors.invalidate()
-                has_vector = True
+        (word_id,), has_vector = ensure_word_vectors(conn, [text])
         if not has_vector:
             notice = NOTICE_NO_EMBEDDER
 
         linked = db.linked_words(conn, word_id)
-        similar = vectors.similar(conn, word_id, {r["id"] for r in linked}) if has_vector else []
-        names = {}
-        if similar:
-            marks = ",".join("?" * len(similar))
-            names = {
-                r["id"]: r["text"]
-                for r in conn.execute(
-                    f"SELECT id, text FROM words WHERE id IN ({marks})", [i for i, _ in similar]
-                )
-            }
+        similar, total = (
+            vectors.similar(conn, word_id, {r["id"] for r in linked}, limit, offset)
+            if has_vector
+            else ([], 0)
+        )
+        names = word_names(conn, [i for i, _, _ in similar])
     return {
         "word": text,
         "links": [{"text": r["text"]} for r in linked],
-        "similar": [{"text": names[i], "score": s} for i, s in similar],
+        "similar": [{"text": names[i], "score": s, "rank": r} for i, s, r in similar],
+        "total": total,
         "notice": notice,
+    }
+
+
+@app.get("/api/blend")
+def blend(w: list[str] = Query([]), limit: int = 6) -> dict:
+    if len(w) != 2:
+        raise HTTPException(status_code=400, detail="w はちょうど2つ必要です")
+    words = [clean_text(x) for x in w]
+    if words[0] == words[1]:
+        raise HTTPException(status_code=400, detail="同じ言葉どうしは掛け合わせられません")
+    check_range("limit", limit, 1, 20)
+    with db.connect() as conn:
+        ids, has_vectors = ensure_word_vectors(conn, words)
+        if not has_vectors:
+            return {"words": words, "similar": [], "notice": NOTICE_NO_BLEND}
+        mixed = vectors.vector_of(conn, ids[0]) + vectors.vector_of(conn, ids[1])
+        norm = float(np.linalg.norm(mixed))
+        if norm == 0:  # 真逆の向きどうし。平均の向きが決まらない
+            return {"words": words, "similar": [], "notice": None}
+        similar, _ = vectors.similar_to_vector(conn, mixed / norm, set(ids), limit)
+        names = word_names(conn, [i for i, _, _ in similar])
+    return {
+        "words": words,
+        "similar": [{"text": names[i], "score": s, "rank": r} for i, s, r in similar],
+        "notice": None,
     }
 
 
