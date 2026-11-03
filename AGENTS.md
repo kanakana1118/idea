@@ -76,6 +76,7 @@ AI の記憶（Claude Code のメモリ、Antigravity の Knowledge）は各PC�
 - サーバーは全部 `127.0.0.1` で待ち受ける
 - Python では、パスは `pathlib` で組み立て、ファイルは `encoding="utf-8"` を付けて開く
 - PCごとの違いは、環境変数（`.env`）で切り替える。共通のコードに、特定のPC向けの決め打ちを書かない
+- PCごとの情報・動かし方・速さは `docs/machines.md` に記録する。Windows のPCの準備は `docs/setup-windows.md`
 
 ## ベクトルと DB
 
