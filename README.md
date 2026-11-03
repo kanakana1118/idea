@@ -82,6 +82,7 @@ CLAUDE.md        Claude Code 用（AGENTS.md を読み込む）
 embedder/        言葉をベクトルにするサーバー（main.py。OpenAI 互換の /v1/embeddings）
 backend/         FastAPI（app/ ルート・DB・embedder 呼び出し・cos類似度・seed、data/ 語彙表、tests/）
 frontend/        React + TypeScript + Vite（src/api.ts と土台は本番でも使う。src/components/ は仮）
+prototypes/      過去の試作の丸ごとの写し（000-hello/。直さない。動かし方は中の README）
 docs/
   concept.md     アプリの構想
   vocab-plan.md  語彙表と DB の作り方の方針（将来の 5〜10万語）

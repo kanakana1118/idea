@@ -7,6 +7,7 @@
 - 「操作すること自体が発想のきっかけになる」アイデア出しツール。構想は `docs/concept.md`
 - 構成: 画面（`frontend/` React + TypeScript + Vite :5173）→ バックエンド（`backend/` FastAPI :8000）→ SQLite と embedder（`embedder/` 言葉をベクトルにするサーバー :7997）
 - 準備と起動のしかたは README.md
+- `prototypes/` は、過去の試作の丸ごとの写し（例: `prototypes/000-hello/`）。中は直さない（読むだけ）。直すのは本体の `embedder/`・`backend/`・`frontend/`
 
 ## 話し方
 
