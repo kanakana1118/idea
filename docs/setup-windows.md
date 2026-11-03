@@ -96,3 +96,7 @@ Antigravity の設定に、ターミナルのコマンドを確認つきにす�
 
 - 確認つき: `git push`・`gh pr create`・`gh pr merge`
 - 禁止: main への直接の push（`git push origin main`）
+
+## このあと
+
+セットアップが終わったら、[onboarding.md](onboarding.md) の D〜F（Antigravity の設定・最初の1周・2人で決めること）に進む。

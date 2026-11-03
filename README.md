@@ -34,6 +34,7 @@
 
 WSL2 の Ubuntu の中で動かし、ブラウザだけ Windows 側（Chrome）で開く。
 
+- 全体のチェックリストは [docs/onboarding.md](docs/onboarding.md)（招待を受ける所から、開発のループに入るまで）
 - 最初に、AI（Antigravity など）に「`docs/setup-windows.md` に従ってセットアップして」と頼む。AI が PC の CPU・メモリ・GPU・NPU を調べて、動かし方を提案してくれる（Antigravity は `GEMINI.md` からも、この手順書に案内される）
 - リポジトリは WSL の中（例 `~/projects/idea`）に clone する。`/mnt/c/...` には置かない
 - WSL の中に入れるもの: `git`・`curl`（`sudo apt install git curl`）、`gh`、`uv`（公式のインストールスクリプト）、Node 24（nvm）。`gh auth login` もする
@@ -93,6 +94,7 @@ prototypes/      過去の試作の丸ごとの写し（000-hello/。直さな�
 docs/
   concept.md     アプリの構想
   vocab-plan.md  語彙表と DB の作り方の方針（将来の 5〜10万語）
+  onboarding.md  もう1人の人が、開発のループに入るまでのチェックリスト
   setup-windows.md  Windows のPCでのセットアップ（AI への指示書）
   machines.md    それぞれのPCの情報・動かし方・速さの記録
   specs/         仕様書（機能ごとに NNN-名前.md）
@@ -112,11 +114,12 @@ PR を出したとき・PR に push したときに、GitHub がテストとビ�
 
 くわしくは [AGENTS.md](AGENTS.md)。
 
-1. 仕様書（`docs/specs/NNN-名前.md`）を書く
-2. main から作業ブランチを切る（新しい作業ごとに、必ず）
-3. こまめにコミットする（自分のPCの中のセーブポイント）
-4. 終わったら、AI が「push してもいいですか？」「PR を出してもいいですか？」と聞く → 了承してから push・PR
-5. マージは「Squash and merge」だけ。人がマージするか、人の指示で AI がマージする。マージしたブランチは消す
+1. 2人で話し合って、次に何を作るか・誰が担当するかを決める（次に話し合うときに、進み具合を確かめて、その次を決める）。追加でやりたいことは、その都度相談する。独断で実装しない
+2. 担当の人が、仕様書（`docs/specs/NNN-名前.md`）を書く
+3. main から作業ブランチを切る（新しい作業ごとに、必ず）
+4. こまめにコミットする（自分のPCの中のセーブポイント）
+5. 終わったら、AI が「push してもいいですか？」「PR を出してもいいですか？」と聞く → 了承してから push・PR
+6. マージは、2人が話せる場で行う（もう1人も PR を見られる）。「Squash and merge」だけ。人がマージするか、人の指示で AI がマージする。マージしたブランチは消す
 
 ## DB を共有しない理由
 
