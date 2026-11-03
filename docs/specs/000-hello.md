@@ -18,6 +18,7 @@
                      └─ POST /v1/embeddings ──→ embedder（:7997。ruri-v3-310m）
 ```
 
+- 下に挙げるファイルは最低限のもの。分けたほうが読みやすければ、ファイルを足してよい（例: 設定の読み取り）
 - Python は 3.12（`embedder/` と `backend/` にそれぞれ `.python-version`）。どちらも uv で管理する
 - 画面は Node 24。`npm create vite@latest frontend -- --template react-ts` で作る
 - サーバーは全部 `127.0.0.1` で待ち受ける（Mac と WSL の両方で同じにするため）
@@ -27,7 +28,7 @@
 言葉をベクトルにする、小さなサーバー。
 
 - ファイル: `pyproject.toml`、`.python-version`、`main.py`、`.env.example`
-- 依存: `torch`、`sentence-transformers`、`transformers>=4.48`、`sentencepiece`、`fastapi`、`uvicorn`
+- 依存: `torch`、`sentence-transformers`、`transformers>=4.48`、`sentencepiece`、`fastapi`、`uvicorn`、`python-dotenv`
 - Linux（WSL）では、torch を CPU 版の置き場から入れる（GPU 用だと数GBになるため）。`pyproject.toml` に次を書く:
 
   ```toml
@@ -93,6 +94,7 @@
 - 形式: UTF-8・BOMなし・LF、1行目が列名。将来の5〜10万語の語彙表と同じ形式（`docs/vocab-plan.md`）
 - `vocab.csv`: 列は `word,category`。創作でよく使う言葉（季節・天気・気持ち・場所・時間・生き物・もの など）を、全部で約200語。`category` には仮の分類を入れる
 - `links.csv`: 列は `from,to`。中心の10語（夜・海・月・旅・雨・猫・夢・森・手紙・星）に、それぞれ8つの関連語をつなぐ。つなぐ言葉は、全部 vocab.csv にも入れる
+  - つながりは向きなしなので、`夜,月` と `月,夜` は同じ1本。中心の語どうしのつながりは、片方の向きだけ書く（全部で80本にする）
 
 ### 読み込み（`app/seed.py`）
 
@@ -165,17 +167,13 @@
 
 作りながら、できたものから順にチェックを付ける。
 
-- [ ] embedder: `/health` が返り、`/v1/embeddings` で 768個の数のベクトルが返る
-- [ ] backend: `uv run pytest` が全部通る
-- [ ] seed: vocab.csv（約200語）と links.csv（10語×8）が読み込める。2回やっても数が変わらない。64語ずつ送り、進み具合が出る
-- [ ] expand: embedder を動かした状態で、`夜` につながりと近い言葉が返る
-- [ ] expand: vocab.csv に無い言葉で、近い言葉が返り、DB に言葉が増える
-- [ ] expand: embedder を止めると、つながりだけが返り、ベクトルの無い言葉では `notice` が出る
-- [ ] stock: 足す・一覧・消すができ、読み直しても残る
-- [ ] frontend: `npm run lint && npm run build` が通り、Chrome の `http://127.0.0.1:5173` で、上の流れが画面から動く
-- [ ] README（準備・起動・フォルダ構成・進み具合・メモ）とルールファイルを、できたものに合わせて直した
-- [ ] こまめにコミットした（push と PR は、ユーザーの了承を得てから）
-
-## 作業メモ
-
-（途中で終わるときに書く。完了したら消す）
+- [x] embedder: `/health` が返り、`/v1/embeddings` で 768個の数のベクトルが返る
+- [x] backend: `uv run pytest` が全部通る
+- [x] seed: vocab.csv（約200語）と links.csv（10語×8）が読み込める。2回やっても数が変わらない。64語ずつ送り、進み具合が出る
+- [x] expand: embedder を動かした状態で、`夜` につながりと近い言葉が返る
+- [x] expand: vocab.csv に無い言葉で、近い言葉が返り、DB に言葉が増える
+- [x] expand: embedder を止めると、つながりだけが返り、ベクトルの無い言葉では `notice` が出る
+- [x] stock: 足す・一覧・消すができ、読み直しても残る
+- [x] frontend: `npm run lint && npm run build` が通り、Chrome の `http://127.0.0.1:5173` で、上の流れが画面から動く
+- [x] README（準備・起動・フォルダ構成・進み具合・メモ）とルールファイルを、できたものに合わせて直した
+- [x] こまめにコミットした（push と PR は、ユーザーの了承を得てから）

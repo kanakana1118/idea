@@ -20,7 +20,7 @@
 
 仕様書ごとに1行。完了させる PR の中でチェックを付ける。
 
-- [ ] 000 試作（[docs/specs/000-hello.md](docs/specs/000-hello.md)）
+- [x] 000 試作（[docs/specs/000-hello.md](docs/specs/000-hello.md)）
 
 ## 準備
 
@@ -39,24 +39,65 @@ WSL2 の Ubuntu の中で動かす。手順は、別の作業で `docs/setup-win
 git config fetch.prune true   # GitHub で消えたブランチの写しを、git pull のときに自動で片付ける
 ```
 
-アプリの準備（`uv sync`・`npm install`・語彙表の読み込み）は、000 の試作ができたら、ここに書く。
+### アプリの準備
+
+```sh
+cd embedder && uv sync          # torch などが入る。初回の起動で、モデル（約1.3GB）を取ってくる
+cd ../backend && uv sync
+cd ../frontend && npm install
+```
+
+設定を変えたいときだけ、各フォルダの `.env.example` を `.env` にコピーして直す（`.env` はコミットしない）。
+
+語彙表の読み込み（embedder を起動してから。何度やっても同じ結果になり、ベクトルが無い言葉だけ作る）:
+
+```sh
+cd backend && uv run python -m app.seed
+```
+
+テストと確認:
+
+```sh
+cd backend && uv run pytest
+cd frontend && npm run lint && npm run build
+```
 
 ## 起動
 
-000 の試作ができたら、ここに書く（embedder・backend・frontend の3つを起動する）。
+3つを、それぞれ別のターミナルで起動する（全部 `127.0.0.1`）。ブラウザで http://127.0.0.1:5173 を開く。
+
+```sh
+cd embedder && uv run uvicorn main:app --host 127.0.0.1 --port 7997   # :7997（--reload は付けない）
+cd backend && uv run fastapi dev app/main.py                           # :8000
+cd frontend && npm run dev                                             # :5173
+```
+
+embedder は無くても画面は動く（「つながり」だけ出て、「近い言葉」は出ない）。
 
 ## フォルダ構成
 
 ```
 AGENTS.md        AI への共通ルール（Claude Code と Antigravity の両方が読む）
 CLAUDE.md        Claude Code 用（AGENTS.md を読み込む）
+embedder/        言葉をベクトルにするサーバー（main.py。OpenAI 互換の /v1/embeddings）
+backend/         FastAPI（app/ ルート・DB・embedder 呼び出し・cos類似度・seed、data/ 語彙表、tests/）
+frontend/        React + TypeScript + Vite（src/api.ts と土台は本番でも使う。src/components/ は仮）
+prototypes/      過去の試作の丸ごとの写し（000-hello/。直さない。動かし方は中の README）
 docs/
   concept.md     アプリの構想
   vocab-plan.md  語彙表と DB の作り方の方針（将来の 5〜10万語）
   specs/         仕様書（機能ごとに NNN-名前.md）
 .claude/         Claude Code の共有設定
-.github/         PR のひな形
+.github/         PR のひな形、CI（workflows/ci.yml）
 ```
+
+## CI（自動のテスト）
+
+PR を出したとき・PR に push したときに、GitHub がテストとビルドを Linux（Ubuntu）で自動で走らせる（GitHub Actions）。PR の画面に ✓ / ✗ が付く。✗ のままマージしない。
+
+- 走らせるもの: `uv run pytest`（backend）、`npm run lint` と `npm run build`（frontend）。embedder は使わない（テストではダミー）
+- WSL と同じ Linux で通るかの確認にもなる
+- 費用: Private リポジトリは無料プランで月2,000分まで無料。1回2〜3分の見込み。超えても、無料プランは追加の支払いの上限が0円なので請求されず、次の月まで止まるだけ。使った時間は GitHub の Settings → Billing で見られる（数えられるのは持ち主のアカウント）
 
 ## 開発の流れ
 
@@ -79,6 +120,17 @@ docs/
 共有したい言葉は、vocab.csv に足して PR を出す。
 
 ## メモ
+
+- 000 の試作（2026-11-03）
+  - 語彙表: vocab.csv は200語、links.csv は中心の10語×8（80本）。中心の語どうし（夜-月 など）は、片方の向きだけに書く（`links` は向きなしで、逆向きの重複は読み込みで飛ばすため）
+  - `uv` で「VIRTUAL_ENV が合わない」という警告が出ることがある（別の Python 環境が有効なとき）。動きには影響しない。気になるなら `deactivate` する
+  - 画面の lint は、テンプレートの標準の oxlint。画面の動作確認は、ヘッドレスの Chrome を Playwright で操作して行った（リポジトリには入れていない）
+  - 辞書に無い言葉を `expand` すると、`words` に `origin=user` で増える（embedder が止まっていてもベクトル無しで増える。次に embedder が動いているときに `expand` すると、ベクトルが付く）
+  - `expand` は、DB を開いたまま embedder を呼ぶ（返事が遅いと、最大10秒 DB に書き込めない）。1人で使う今は問題ないが、同時に使う人が増えたら直す
+- md だけで作れるかのテスト（2026-11-03）
+  - この会話を知らないサブエージェント（Claude Code の Sonnet・effort high）に「仕様書 000 を実装して」とだけ頼んだ。約6.5分で、完成の条件を全部満たした。ブランチを切る・こまめにコミット・勝手に push しない・終わったら push してよいか聞く、も AGENTS.md どおりだった
+  - 仕様書の穴が3つ見つかり、仕様書を直した: つながりの数え方（`夜,月` と `月,夜` は同じ1本）、embedder の依存に python-dotenv が無かった、ファイルを足してよいかが書いていなかった
+  - 学び: 数や形の決まり（件数の数え方、API の入出力、依存の一覧）は、仕様書にはっきり書く
 
 - ruri-v3-310m を Mac（M1・16GB）で確認した（2026-11-03）
   - 1語: MPS で約30ミリ秒、CPU で約75ミリ秒。200語（64語ずつ）: 約0.8秒。10万語なら約7分の見込み

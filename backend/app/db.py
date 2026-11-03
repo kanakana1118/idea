@@ -1,0 +1,154 @@
+"""SQLite（標準の sqlite3）。リクエストごとに接続を開いて閉じる。"""
+
+import csv
+import json
+import sqlite3
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Iterator
+
+import numpy as np
+
+from . import config
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS words (
+    id INTEGER PRIMARY KEY,
+    text TEXT UNIQUE NOT NULL,
+    attrs TEXT NOT NULL DEFAULT '{}',
+    origin TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS links (
+    from_id INTEGER,
+    to_id INTEGER,
+    PRIMARY KEY (from_id, to_id)
+);
+CREATE TABLE IF NOT EXISTS embeddings (
+    word_id INTEGER PRIMARY KEY,
+    model TEXT NOT NULL,
+    vector BLOB NOT NULL
+);
+CREATE TABLE IF NOT EXISTS stock (
+    id INTEGER PRIMARY KEY,
+    text TEXT UNIQUE NOT NULL,
+    created_at TEXT NOT NULL
+);
+"""
+
+
+@contextmanager
+def connect() -> Iterator[sqlite3.Connection]:
+    path = config.db_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(path)
+    conn.row_factory = sqlite3.Row
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def init_db() -> None:
+    """テーブルが無ければ作る。words が空なら、語彙表を読み込む（ベクトルは作らない）。"""
+    with connect() as conn:
+        conn.executescript(SCHEMA)
+        count = conn.execute("SELECT COUNT(*) FROM words").fetchone()[0]
+        if count == 0:
+            load_vocab(conn)
+
+
+def read_csv(path: Path) -> list[dict[str, str]]:
+    with path.open(encoding="utf-8", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def load_vocab(
+    conn: sqlite3.Connection,
+    vocab_path: Path | None = None,
+    links_path: Path | None = None,
+) -> dict[str, int]:
+    """vocab.csv と links.csv を読み込む。何度やっても同じ結果になる。
+
+    戻り値: 件数のまとめ（words_added・words_updated・links_added・links_skipped）
+    """
+    vocab_path = vocab_path or config.DATA_DIR / "vocab.csv"
+    links_path = links_path or config.DATA_DIR / "links.csv"
+    result = {"words_added": 0, "words_updated": 0, "links_added": 0, "links_skipped": 0}
+
+    for row in read_csv(vocab_path):
+        text = (row.get("word") or "").strip()
+        if not text:
+            continue
+        attrs = {k: v for k, v in row.items() if k != "word" and k is not None}
+        attrs_json = json.dumps(attrs, ensure_ascii=False)
+        found = conn.execute("SELECT id FROM words WHERE text = ?", (text,)).fetchone()
+        if found:
+            conn.execute("UPDATE words SET attrs = ? WHERE id = ?", (attrs_json, found["id"]))
+            result["words_updated"] += 1
+        else:
+            conn.execute(
+                "INSERT INTO words (text, attrs, origin) VALUES (?, ?, 'vocab')",
+                (text, attrs_json),
+            )
+            result["words_added"] += 1
+
+    ids = {r["text"]: r["id"] for r in conn.execute("SELECT id, text FROM words")}
+    for row in read_csv(links_path):
+        a, b = (row.get("from") or "").strip(), (row.get("to") or "").strip()
+        if a not in ids or b not in ids:
+            print(f"vocab.csv に無い言葉があるので、つながりを飛ばしました: {a} - {b}")
+            result["links_skipped"] += 1
+            continue
+        if a == b:
+            continue
+        # 向きなしとして扱うので、逆向きがあれば足さない
+        exists = conn.execute(
+            "SELECT 1 FROM links WHERE (from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?)",
+            (ids[a], ids[b], ids[b], ids[a]),
+        ).fetchone()
+        if exists:
+            continue
+        conn.execute("INSERT INTO links (from_id, to_id) VALUES (?, ?)", (ids[a], ids[b]))
+        result["links_added"] += 1
+    return result
+
+
+def vector_to_blob(vector: np.ndarray) -> bytes:
+    return np.asarray(vector, dtype=np.float32).tobytes()
+
+
+def blob_to_vector(blob: bytes) -> np.ndarray:
+    return np.frombuffer(blob, dtype=np.float32)
+
+
+def get_word(conn: sqlite3.Connection, text: str) -> sqlite3.Row | None:
+    return conn.execute("SELECT * FROM words WHERE text = ?", (text,)).fetchone()
+
+
+def add_user_word(conn: sqlite3.Connection, text: str) -> int:
+    cur = conn.execute(
+        "INSERT INTO words (text, attrs, origin) VALUES (?, '{}', 'user')", (text,)
+    )
+    return int(cur.lastrowid)
+
+
+def save_vector(conn: sqlite3.Connection, word_id: int, model: str, vector: np.ndarray) -> None:
+    conn.execute(
+        "INSERT INTO embeddings (word_id, model, vector) VALUES (?, ?, ?) "
+        "ON CONFLICT(word_id) DO UPDATE SET model = excluded.model, vector = excluded.vector",
+        (word_id, model, vector_to_blob(vector)),
+    )
+
+
+def linked_words(conn: sqlite3.Connection, word_id: int) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT w.id, w.text FROM words w WHERE w.id IN ("
+        " SELECT to_id FROM links WHERE from_id = :id"
+        " UNION SELECT from_id FROM links WHERE to_id = :id"
+        ") ORDER BY w.id",
+        {"id": word_id},
+    ).fetchall()

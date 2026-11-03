@@ -1,0 +1,5 @@
+/* 見た目は仮。本番の UI/UX は、あとでユーザーの指示で作り替える */
+body {
+  margin: 0;
+  font-family: sans-serif;
+}

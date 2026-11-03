@@ -7,6 +7,7 @@
 - 「操作すること自体が発想のきっかけになる」アイデア出しツール。構想は `docs/concept.md`
 - 構成: 画面（`frontend/` React + TypeScript + Vite :5173）→ バックエンド（`backend/` FastAPI :8000）→ SQLite と embedder（`embedder/` 言葉をベクトルにするサーバー :7997）
 - 準備と起動のしかたは README.md
+- `prototypes/` は、過去の試作の丸ごとの写し（例: `prototypes/000-hello/`）。中は直さない（読むだけ）。直すのは本体の `embedder/`・`backend/`・`frontend/`
 
 ## 話し方
 
@@ -37,6 +38,7 @@ AI の記憶（Claude Code のメモリ、Antigravity の Knowledge）は各PC�
 ## 仕様書と UI/UX
 
 - 機能を足すときは、先に `docs/specs/NNN-名前.md` を書く。2人の AI に同じ仕様書を渡せるようにするため
+- 仕様書には、数や形の決まり（件数の数え方、API の入出力、依存の一覧）をはっきり書く。あいまいだと、2人の AI で作るものがずれる
 - 仕様書に無いことは、勝手に足さずに聞く
 - UI/UX（見た目・操作感）は、このアプリの核なので、ユーザーの指示で決める。指示や仕様書に無い見た目・演出は足さない（案を出すのはよい）
 
@@ -99,6 +101,7 @@ AI の記憶（Claude Code のメモリ、Antigravity の Knowledge）は各PC�
 
 - `cd backend && uv run pytest`
 - `cd frontend && npm run lint && npm run build`
+- PR では、同じものが CI（GitHub Actions、`.github/workflows/ci.yml`）でも走る。✗ のままマージしない
 
 ## プライバシー
 

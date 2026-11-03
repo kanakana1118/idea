@@ -1,0 +1,25 @@
+[project]
+name = "idea-embedder"
+version = "0.1.0"
+description = "言葉をベクトルにする小さなサーバー（OpenAI 互換の /v1/embeddings）"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "torch",
+    "sentence-transformers",
+    "transformers>=4.48",
+    "sentencepiece",
+    "fastapi",
+    "uvicorn",
+    "python-dotenv",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
