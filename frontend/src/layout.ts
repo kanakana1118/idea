@@ -18,7 +18,28 @@ export const CENTER_FONT = 28
 const MIN_FONT = 15
 const MAX_FONT = 18
 
-// 距離の割合（D = 画面の幅と高さの小さいほう）
+/** 言葉を置く場所の余白（px）。上は入力欄、下は意外さのつまみとストックの帯。言葉がその裏に隠れないように */
+export const FIELD_PAD = { top: 70, bottom: 130, left: 40, right: 40 }
+
+type Size = { w: number; h: number }
+
+/** 距離の基準 D: 言葉を置く場所（余白を除いた所）の、幅と高さの小さいほう */
+export function fieldD(size: Size): number {
+  return Math.max(
+    200,
+    Math.min(size.w - FIELD_PAD.left - FIELD_PAD.right, size.h - FIELD_PAD.top - FIELD_PAD.bottom),
+  )
+}
+
+/** 画面の上で、カメラの中心を置く点（言葉を置く場所の真ん中） */
+function anchor(size: Size): Point {
+  return {
+    x: FIELD_PAD.left + (size.w - FIELD_PAD.left - FIELD_PAD.right) / 2,
+    y: FIELD_PAD.top + (size.h - FIELD_PAD.top - FIELD_PAD.bottom) / 2,
+  }
+}
+
+// 距離の割合（D は fieldD で求める）
 const LINK_RATIO = 0.22
 const NEAR_MIN = 0.16
 const NEAR_MAX = 0.46
@@ -144,13 +165,10 @@ export function followCamera(center: Point): Camera {
   return { cx: center.x, cy: center.y, scale: 1 }
 }
 
-type Padding = { top: number; bottom: number; left: number; right: number }
-
-/** 点が全部画面に入るように引く（縮める）。大きくはしない（scale は 1 まで） */
+/** 点が全部、言葉を置く場所に入るように引く（縮める）。大きくはしない（scale は 1 まで） */
 export function fitCamera(
   points: Point[],
-  size: { w: number; h: number },
-  pad: Padding,
+  size: Size,
   margin = 50, // 言葉の大きさの分の余白（世界の座標）
 ): Camera {
   if (points.length === 0) return { cx: 0, cy: 0, scale: 1 }
@@ -160,22 +178,17 @@ export function fitCamera(
   const maxX = Math.max(...xs) + margin
   const minY = Math.min(...ys) - margin
   const maxY = Math.max(...ys) + margin
-  const availW = Math.max(1, size.w - pad.left - pad.right)
-  const availH = Math.max(1, size.h - pad.top - pad.bottom)
+  const availW = Math.max(1, size.w - FIELD_PAD.left - FIELD_PAD.right)
+  const availH = Math.max(1, size.h - FIELD_PAD.top - FIELD_PAD.bottom)
   const scale = Math.min(1, availW / (maxX - minX), availH / (maxY - minY))
-  // 画面のうち、余白を除いた領域の真ん中に、点の範囲の真ん中を置く
-  const regionX = size.w / 2 + (pad.left - pad.right) / 2
-  const regionY = size.h / 2 + (pad.top - pad.bottom) / 2
-  return {
-    cx: (minX + maxX) / 2 - (regionX - size.w / 2) / scale,
-    cy: (minY + maxY) / 2 - (regionY - size.h / 2) / scale,
-    scale,
-  }
+  // 点の範囲の真ん中を、カメラの中心にする（画面では、言葉を置く場所の真ん中に来る）
+  return { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, scale }
 }
 
-/** カメラ用の div の transform */
-export function cameraTransform(cam: Camera, size: { w: number; h: number }): string {
-  const tx = size.w / 2 - cam.cx * cam.scale
-  const ty = size.h / 2 - cam.cy * cam.scale
+/** カメラ用の div の transform。カメラの中心が、言葉を置く場所の真ん中に来る */
+export function cameraTransform(cam: Camera, size: Size): string {
+  const a = anchor(size)
+  const tx = a.x - cam.cx * cam.scale
+  const ty = a.y - cam.cy * cam.scale
   return `translate(${tx}px, ${ty}px) scale(${cam.scale})`
 }

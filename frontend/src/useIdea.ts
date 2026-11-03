@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as api from './api'
 import {
+  fieldD,
   fitCamera,
   followCamera,
   mid,
@@ -19,7 +20,6 @@ const NOTICE_MS = 4000
 const LEAVE_MS = 300
 const DEBOUNCE_MS = 200
 const JUMP_RATIO = 0.6 // 入力欄・ストックで飛ぶとき、今の中心から右へ 0.6 × D
-export const FIT_PADDING = { top: 70, bottom: 130, left: 40, right: 40 }
 
 export type EdgeKind = 'walk' | 'jump' | 'blend'
 export type Edge = { from: string; to: string; kind: EdgeKind }
@@ -67,7 +67,7 @@ function useLatest<T>(value: T) {
 }
 
 export function useIdea(size: Size) {
-  const D = Math.min(size.w, size.h)
+  const D = fieldD(size)
   const sizeRef = useLatest(size)
 
   const [center, setCenter, centerRef] = useStateRef<Center | null>(null)
@@ -137,7 +137,7 @@ export function useIdea(size: Size) {
     (next: Scene | null) => {
       const prev = sceneRef.current
       if (prev) {
-        const Dnow = Math.min(sizeRef.current.w, sizeRef.current.h)
+        const Dnow = fieldD(sizeRef.current)
         const kept = new Set(next ? sceneItems(next, Dnow).map((i) => i.key) : [])
         setLeaving(sceneItems(prev, Dnow).filter((i) => !kept.has(i.key)))
         window.clearTimeout(leaveTimer.current)
@@ -247,7 +247,7 @@ export function useIdea(size: Size) {
   const jump = useCallback(
     (word: string) => {
       const cur = centerRef.current
-      const Dnow = Math.min(sizeRef.current.w, sizeRef.current.h)
+      const Dnow = fieldD(sizeRef.current)
       return go(word, cur ? { x: cur.x + JUMP_RATIO * Dnow, y: cur.y } : { x: 0, y: 0 }, 'jump')
     },
     [centerRef, sizeRef, go],
@@ -319,7 +319,7 @@ export function useIdea(size: Size) {
   const camera: Camera = useMemo(() => {
     if (!center) return followCamera({ x: 0, y: 0 })
     if (!overview) return followCamera(center)
-    return fitCamera([...Object.values(trail.points), center], size, FIT_PADDING)
+    return fitCamera([...Object.values(trail.points), center], size)
   }, [center, overview, trail, size])
 
   const stocked = useMemo(() => new Set(stock.map((s) => s.text)), [stock])
