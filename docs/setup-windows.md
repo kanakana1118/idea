@@ -94,10 +94,11 @@ Antigravity のサンドボックスでは、ネットワーク・`.git/config`�
 
 ## 9. Antigravity の守りの設定を提案する
 
-Antigravity の設定に、ターミナルのコマンドを確認つきにする・禁止する一覧があれば、次を持ち主に提案する（Mac の Claude Code は `.claude/settings.json` で同じことをしている）。
+Antigravity の設定に、ターミナルのコマンドを確認つきにする・禁止する一覧があれば、次を持ち主に提案する（Mac の Claude Code は `.claude/settings.json` で同じことをしている）。設定の場所（2026-11 の版）は、Settings → General → Global Permissions → Tool Permissions → Terminal Commands。Ask（確認つき）と Deny（禁止）の一覧に、持ち主が自分で追加する。この設定は全プロジェクトに効く。ルールは先頭の一致で判定され、Deny が最優先。
 
 - 確認つき: `git push`・`gh pr create`・`gh pr merge`
-- 禁止: main への直接の push（`git push origin main`）
+- 禁止: main への直接の push（`git push origin main`・`git push -u origin main`）。`git push origin HEAD:main` のような書き方は、先頭の一致をすり抜ける。ただし `git push` の確認には引っかかるので、承認の画面で行き先が main でないかを見る
+- 計画を出してから実装する: チャットの入力欄で `/` を打って「plan」を選ぶと、AI が計画を作る。計画を読んでから OK を出す（onboarding.md の D）
 
 ## このあと
 
