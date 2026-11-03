@@ -165,17 +165,13 @@
 
 作りながら、できたものから順にチェックを付ける。
 
-- [ ] embedder: `/health` が返り、`/v1/embeddings` で 768個の数のベクトルが返る
-- [ ] backend: `uv run pytest` が全部通る
-- [ ] seed: vocab.csv（約200語）と links.csv（10語×8）が読み込める。2回やっても数が変わらない。64語ずつ送り、進み具合が出る
-- [ ] expand: embedder を動かした状態で、`夜` につながりと近い言葉が返る
-- [ ] expand: vocab.csv に無い言葉で、近い言葉が返り、DB に言葉が増える
-- [ ] expand: embedder を止めると、つながりだけが返り、ベクトルの無い言葉では `notice` が出る
-- [ ] stock: 足す・一覧・消すができ、読み直しても残る
-- [ ] frontend: `npm run lint && npm run build` が通り、Chrome の `http://127.0.0.1:5173` で、上の流れが画面から動く
-- [ ] README（準備・起動・フォルダ構成・進み具合・メモ）とルールファイルを、できたものに合わせて直した
-- [ ] こまめにコミットした（push と PR は、ユーザーの了承を得てから）
-
-## 作業メモ
-
-（途中で終わるときに書く。完了したら消す）
+- [x] embedder: `/health` が返り、`/v1/embeddings` で 768個の数のベクトルが返る
+- [x] backend: `uv run pytest` が全部通る
+- [x] seed: vocab.csv（約200語）と links.csv（10語×8）が読み込める。2回やっても数が変わらない。64語ずつ送り、進み具合が出る
+- [x] expand: embedder を動かした状態で、`夜` につながりと近い言葉が返る
+- [x] expand: vocab.csv に無い言葉で、近い言葉が返り、DB に言葉が増える
+- [x] expand: embedder を止めると、つながりだけが返り、ベクトルの無い言葉では `notice` が出る
+- [x] stock: 足す・一覧・消すができ、読み直しても残る
+- [x] frontend: `npm run lint && npm run build` が通り、Chrome の `http://127.0.0.1:5173` で、上の流れが画面から動く
+- [x] README（準備・起動・フォルダ構成・進み具合・メモ）とルールファイルを、できたものに合わせて直した
+- [x] こまめにコミットした（push と PR は、ユーザーの了承を得てから）

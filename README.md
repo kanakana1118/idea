@@ -20,7 +20,7 @@
 
 仕様書ごとに1行。完了させる PR の中でチェックを付ける。
 
-- [ ] 000 試作（[docs/specs/000-hello.md](docs/specs/000-hello.md)）
+- [x] 000 試作（[docs/specs/000-hello.md](docs/specs/000-hello.md)）
 
 ## 準備
 
@@ -39,17 +39,49 @@ WSL2 の Ubuntu の中で動かす。手順は、別の作業で `docs/setup-win
 git config fetch.prune true   # GitHub で消えたブランチの写しを、git pull のときに自動で片付ける
 ```
 
-アプリの準備（`uv sync`・`npm install`・語彙表の読み込み）は、000 の試作ができたら、ここに書く。
+### アプリの準備
+
+```sh
+cd embedder && uv sync          # torch などが入る。初回の起動で、モデル（約1.3GB）を取ってくる
+cd ../backend && uv sync
+cd ../frontend && npm install
+```
+
+設定を変えたいときだけ、各フォルダの `.env.example` を `.env` にコピーして直す（`.env` はコミットしない）。
+
+語彙表の読み込み（embedder を起動してから。何度やっても同じ結果になり、ベクトルが無い言葉だけ作る）:
+
+```sh
+cd backend && uv run python -m app.seed
+```
+
+テストと確認:
+
+```sh
+cd backend && uv run pytest
+cd frontend && npm run lint && npm run build
+```
 
 ## 起動
 
-000 の試作ができたら、ここに書く（embedder・backend・frontend の3つを起動する）。
+3つを、それぞれ別のターミナルで起動する（全部 `127.0.0.1`）。ブラウザで http://127.0.0.1:5173 を開く。
+
+```sh
+cd embedder && uv run uvicorn main:app --host 127.0.0.1 --port 7997   # :7997（--reload は付けない）
+cd backend && uv run fastapi dev app/main.py                           # :8000
+cd frontend && npm run dev                                             # :5173
+```
+
+embedder は無くても画面は動く（「つながり」だけ出て、「近い言葉」は出ない）。
 
 ## フォルダ構成
 
 ```
 AGENTS.md        AI への共通ルール（Claude Code と Antigravity の両方が読む）
 CLAUDE.md        Claude Code 用（AGENTS.md を読み込む）
+embedder/        言葉をベクトルにするサーバー（main.py。OpenAI 互換の /v1/embeddings）
+backend/         FastAPI（app/ ルート・DB・embedder 呼び出し・cos類似度・seed、data/ 語彙表、tests/）
+frontend/        React + TypeScript + Vite（src/api.ts と土台は本番でも使う。src/components/ は仮）
 docs/
   concept.md     アプリの構想
   vocab-plan.md  語彙表と DB の作り方の方針（将来の 5〜10万語）
@@ -79,6 +111,12 @@ docs/
 共有したい言葉は、vocab.csv に足して PR を出す。
 
 ## メモ
+
+- 000 の試作（2026-11-03）
+  - 語彙表: vocab.csv は200語、links.csv は中心の10語×8（80本）。中心の語どうし（夜-月 など）は、片方の向きだけに書く（`links` は向きなしで、逆向きの重複は読み込みで飛ばすため）
+  - `uv` で「VIRTUAL_ENV が合わない」という警告が出ることがある（別の Python 環境が有効なとき）。動きには影響しない。気になるなら `deactivate` する
+  - 画面の lint は、テンプレートの標準の oxlint。画面の動作確認は、ヘッドレスの Chrome を Playwright で操作して行った（リポジトリには入れていない）
+  - 辞書に無い言葉を `expand` すると、`words` に `origin=user` で増える（embedder が止まっていてもベクトル無しで増える。次に embedder が動いているときに `expand` すると、ベクトルが付く）
 
 - ruri-v3-310m を Mac（M1・16GB）で確認した（2026-11-03）
   - 1語: MPS で約30ミリ秒、CPU で約75ミリ秒。200語（64語ずつ）: 約0.8秒。10万語なら約7分の見込み
