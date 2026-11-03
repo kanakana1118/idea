@@ -1,0 +1,21 @@
+[project]
+name = "idea-backend"
+version = "0.1.0"
+description = "idea のバックエンド（FastAPI + SQLite）"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi[standard]",
+    "httpx",
+    "numpy",
+    "python-dotenv",
+]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
