@@ -21,7 +21,7 @@
 仕様書ごとに1行。完了させる PR の中でチェックを付ける。
 
 - [x] 000 試作（[docs/specs/000-hello.md](docs/specs/000-hello.md)）
-- [ ] 001 Claude の UI/UX 案「言葉の中を歩く」（[docs/specs/001-ui-proposal.md](docs/specs/001-ui-proposal.md)）
+- [x] 001 Claude の UI/UX 案「言葉の中を歩く」（[docs/specs/001-ui-proposal.md](docs/specs/001-ui-proposal.md)）
 
 ## 準備
 
@@ -78,7 +78,7 @@ cd backend && uv run fastapi dev app/main.py                           # :8000
 cd frontend && npm run dev                                             # :5173
 ```
 
-embedder は無くても画面は動く（「つながり」だけ出て、「近い言葉」は出ない）。
+embedder は無くても画面は動く（「つながり」だけ出て、「近い言葉」「掛け合わせ」は出ない）。
 
 ## フォルダ構成
 
@@ -88,7 +88,7 @@ CLAUDE.md        Claude Code 用（AGENTS.md を読み込む）
 GEMINI.md        Antigravity 用（Windows のセットアップへの案内だけ）
 embedder/        言葉をベクトルにするサーバー（main.py。OpenAI 互換の /v1/embeddings）
 backend/         FastAPI（app/ ルート・DB・embedder 呼び出し・cos類似度・seed、data/ 語彙表、tests/）
-frontend/        React + TypeScript + Vite（src/api.ts と土台は本番でも使う。src/components/ は仮）
+frontend/        React + TypeScript + Vite（src/api.ts 通信、layout.ts 配置と距離の計算、useIdea.ts 状態と操作、components/ 部品）
 prototypes/      過去の試作の丸ごとの写し（000-hello/。直さない。動かし方は中の README）
 docs/
   concept.md     アプリの構想
@@ -141,6 +141,12 @@ PR を出したとき・PR に push したときに、GitHub がテストとビ�
   - 仕様書の穴が3つ見つかり、仕様書を直した: つながりの数え方（`夜,月` と `月,夜` は同じ1本）、embedder の依存に python-dotenv が無かった、ファイルを足してよいかが書いていなかった
   - 学び: 数や形の決まり（件数の数え方、API の入出力、依存の一覧）は、仕様書にはっきり書く
 
+- 001 の画面「言葉の中を歩く」（2026-11-03。Claude の UI/UX 案。採るか・どこを残すかはユーザーが決める）
+  - API: `expand` に `offset`・`limit`（`similar` に `rank`、`total`）、`blend`（`w` を2回くり返す）を足した。引数なしの `expand` は 000 と同じ答え（足したのは `rank` と `total` だけ）
+  - 画面は React + CSS + SVG だけ（新しいライブラリなし）。計算は `layout.ts`、状態は `useIdea.ts` に分けた
+  - 動作確認は、本物の embedder で、ヘッドレスの Chrome を Playwright で操作して行った（押す・ドラッグ・つまみ・跡を見る・ストック・embedder が止まったとき・指の画面の幅）。リポジトリには入れていない
+  - 遠い言葉（rank 100 以上）は、中心から画面の端近く（0.46 × D）に出るので、画面の下では、下の操作の帯（つまみ・ストック）と重なることがある（ストックの帯は、押せなくならないよう、横いっぱいにしていない）
+  - 画面の見た目は、仕様書に無い次のものを足している: 言葉のボタンの後ろに、背景色を少し透かした下地（線が文字に重なって読みにくいため）、入力欄・ボタンの枠線
 - ruri-v3-310m を Mac（M1・16GB）で確認した（2026-11-03）
   - 1語: MPS で約30ミリ秒、CPU で約75ミリ秒。200語（64語ずつ）: 約0.8秒。10万語なら約7分の見込み
   - 「夜」に近い順: 月 0.923 ＞ 星 0.917 ＞ 海・朝 0.900 ＞ 灯台 0.887 ＞ 猫 0.877 ＞ コーヒー 0.860。順位は自然だが、点数は 0.85〜0.95 あたりに固まる。画面で距離などに使うときは、順位か、結果の中での相対値に直す
