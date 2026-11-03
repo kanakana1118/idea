@@ -43,7 +43,7 @@ powershell.exe -NoProfile -Command "Get-CimInstance Win32_VideoController | Sele
 powershell.exe -NoProfile -Command "Get-PnpDevice -Class ComputeAccelerator -ErrorAction SilentlyContinue | Select-Object FriendlyName,Status"   # NPU（デバイスマネージャーの「ニューラル プロセッサ」）
 ```
 
-- コマンドが使えないときは、持ち主に、Windows の「設定 → システム → バージョン情報」とタスクマネージャーの「パフォーマンス」を見てもらう
+- コマンドが使えないときは（`powershell.exe`・`wsl.exe` が WSL の中から呼べないことがある）、持ち主に、Windows の「設定 → システム → バージョン情報」とタスクマネージャーの「パフォーマンス」を見てもらう
 - 分かったことを、短い表にまとめて持ち主に見せる
 
 ## 4. 動かし方を決める
@@ -71,6 +71,8 @@ README の「準備」のとおりに入れる（WSL の中に git・curl・gh�
 cd embedder && uv sync && uv run uvicorn main:app --host 127.0.0.1 --port 7997   # 初回はモデル（約1.3GB）を取ってくる
 ```
 
+Antigravity のサンドボックスでは、ネットワーク・`.git/config`・`~/.local/bin`・`127.0.0.1` が使えない。インストールやサーバーへの `curl` は、持ち主の承認を得て、サンドボックスの外で実行する。入れたばかりの `uv`・`nvm` は PATH に入っていないので、`~/.local/bin/uv` や `bash -c "source ~/.nvm/nvm.sh && ..."` で呼ぶ。
+
 別のターミナルで、`docs/machines.md` の「測り方」のとおりに、1語と約200語の速さを測る。`/health` で、どの device で動いたかも見る。
 
 ## 6. 持ち主に提案する
@@ -92,10 +94,11 @@ cd embedder && uv sync && uv run uvicorn main:app --host 127.0.0.1 --port 7997  
 
 ## 9. Antigravity の守りの設定を提案する
 
-Antigravity の設定に、ターミナルのコマンドを確認つきにする・禁止する一覧があれば、次を持ち主に提案する（Mac の Claude Code は `.claude/settings.json` で同じことをしている）。
+Antigravity の設定に、ターミナルのコマンドを確認つきにする・禁止する一覧があれば、次を持ち主に提案する（Mac の Claude Code は `.claude/settings.json` で同じことをしている）。設定の場所（2026-11 の版）は、Settings → General → Global Permissions → Tool Permissions → Terminal Commands。Ask（確認つき）と Deny（禁止）の一覧に、持ち主が自分で追加する。この設定は全プロジェクトに効く。ルールは先頭の一致で判定され、Deny が最優先。
 
 - 確認つき: `git push`・`gh pr create`・`gh pr merge`
-- 禁止: main への直接の push（`git push origin main`）
+- 禁止: main への直接の push（`git push origin main`・`git push -u origin main`）。`git push origin HEAD:main` のような書き方は、先頭の一致をすり抜ける。ただし `git push` の確認には引っかかるので、承認の画面で行き先が main でないかを見る
+- 計画を出してから実装する: チャットの入力欄で `/` を打って「plan」を選ぶと、AI が計画を作る。計画を読んでから OK を出す（onboarding.md の D）
 
 ## このあと
 
