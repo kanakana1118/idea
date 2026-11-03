@@ -17,7 +17,7 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.3.3 # setup-uv は「v10」のような大まかな版の名前が無いので、細かい版まで書く
       - run: uv sync --locked
       - run: uv run pytest
 
