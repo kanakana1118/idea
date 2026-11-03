@@ -9,12 +9,13 @@ export type Health = {
 }
 
 export type LinkedWord = { text: string }
-export type SimilarWord = { text: string; score: number }
+export type SimilarWord = { text: string; score: number; rank: number }
 
 export type Expanded = {
   word: string
   links: LinkedWord[]
   similar: SimilarWord[]
+  total: number
   notice: string | null
 }
 
@@ -40,8 +41,27 @@ export function getHealth(): Promise<Health> {
   return request<Health>('/api/health')
 }
 
-export function expand(word: string): Promise<Expanded> {
-  return request<Expanded>(`/api/expand?word=${encodeURIComponent(word)}`)
+export type Blended = {
+  words: [string, string]
+  similar: SimilarWord[]
+  notice: string | null
+}
+
+export function expand(
+  word: string,
+  { offset = 0, limit = 8 }: { offset?: number; limit?: number } = {},
+): Promise<Expanded> {
+  const q = new URLSearchParams({ word, offset: String(offset), limit: String(limit) })
+  return request<Expanded>(`/api/expand?${q}`)
+}
+
+// 2語の「あいだ」にある言葉。w を2回くり返す形で呼ぶ（言葉にカンマが入ってもよいように）
+export function blend(a: string, b: string, limit = 6): Promise<Blended> {
+  const q = new URLSearchParams()
+  q.append('w', a)
+  q.append('w', b)
+  q.set('limit', String(limit))
+  return request<Blended>(`/api/blend?${q}`)
 }
 
 export function listStock(): Promise<StockItem[]> {

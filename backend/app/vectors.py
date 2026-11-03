@@ -56,25 +56,55 @@ def similar(
     word_id: int,
     exclude_ids: set[int],
     limit: int = 8,
-) -> list[tuple[int, float]]:
-    """word_id の言葉に近い言葉を、(言葉のid, 点数) の形で近い順に返す。
+    offset: int = 0,
+) -> tuple[list[tuple[int, float, int]], int]:
+    """word_id の言葉に近い言葉を、(言葉のid, 点数, 順位) の形で近い順に返す。
 
-    自分と exclude_ids は除く。この言葉のベクトルが無ければ空。
+    自分と exclude_ids は除いて数える。順位は 1 始まり。offset 番目から limit 語を返す。
+    もう1つの戻り値は、候補の総数（自分と exclude_ids を除いた、ベクトルのある言葉の数）。
+    この言葉のベクトルが無ければ ([], 0)。
     """
     ids, matrix, index = _load(conn)
     if word_id not in index:
-        return []
+        return [], 0
     scores = matrix @ matrix[index[word_id]]
-    order = np.argsort(-scores)
-    result: list[tuple[int, float]] = []
-    for n in order:
-        other = int(ids[n])
-        if other == word_id or other in exclude_ids:
-            continue
-        result.append((other, round(float(scores[n]), 3)))
-        if len(result) >= limit:
-            break
-    return result
+    return _rank(ids, scores, {word_id} | exclude_ids, limit, offset)
+
+
+def similar_to_vector(
+    conn: sqlite3.Connection,
+    vector: np.ndarray,
+    exclude_ids: set[int],
+    limit: int = 6,
+    offset: int = 0,
+) -> tuple[list[tuple[int, float, int]], int]:
+    """ベクトル（長さ 1）に近い言葉を、similar と同じ形で返す（掛け合わせ用）。"""
+    ids, matrix, _ = _load(conn)
+    if len(ids) == 0:
+        return [], 0
+    return _rank(ids, matrix @ vector, exclude_ids, limit, offset)
+
+
+def _rank(
+    ids: np.ndarray,
+    scores: np.ndarray,
+    exclude_ids: set[int],
+    limit: int,
+    offset: int,
+) -> tuple[list[tuple[int, float, int]], int]:
+    order = np.argsort(-scores, kind="stable")
+    candidates = [int(n) for n in order if int(ids[n]) not in exclude_ids]
+    page = candidates[offset : offset + limit]
+    result = [
+        (int(ids[n]), round(float(scores[n]), 3), offset + k + 1) for k, n in enumerate(page)
+    ]
+    return result, len(candidates)
+
+
+def vector_of(conn: sqlite3.Connection, word_id: int) -> np.ndarray | None:
+    _, matrix, index = _load(conn)
+    n = index.get(word_id)
+    return None if n is None else matrix[n]
 
 
 def count(conn: sqlite3.Connection) -> int:
