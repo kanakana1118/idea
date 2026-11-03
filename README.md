@@ -31,7 +31,12 @@
 
 ### Windows
 
-WSL2 の Ubuntu の中で動かす。手順は、別の作業で `docs/setup-windows.md` として足す予定。
+WSL2 の Ubuntu の中で動かし、ブラウザだけ Windows 側（Chrome）で開く。
+
+- 最初に、AI（Antigravity など）に「`docs/setup-windows.md` に従ってセットアップして」と頼む。AI が PC の CPU・メモリ・GPU・NPU を調べて、動かし方を提案してくれる（Antigravity は `GEMINI.md` からも、この手順書に案内される）
+- リポジトリは WSL の中（例 `~/projects/idea`）に clone する。`/mnt/c/...` には置かない
+- WSL の中に入れるもの: `git`・`curl`（`sudo apt install git curl`）、`gh`、`uv`（公式のインストールスクリプト）、Node 24（nvm）。`gh auth login` もする
+- Antigravity では、コマンドパレットの「Remote-WSL: Open Folder in WSL」で開く
 
 ### 共通（clone のあと）
 
@@ -79,6 +84,7 @@ embedder は無くても画面は動く（「つながり」だけ出て、「�
 ```
 AGENTS.md        AI への共通ルール（Claude Code と Antigravity の両方が読む）
 CLAUDE.md        Claude Code 用（AGENTS.md を読み込む）
+GEMINI.md        Antigravity 用（Windows のセットアップへの案内だけ）
 embedder/        言葉をベクトルにするサーバー（main.py。OpenAI 互換の /v1/embeddings）
 backend/         FastAPI（app/ ルート・DB・embedder 呼び出し・cos類似度・seed、data/ 語彙表、tests/）
 frontend/        React + TypeScript + Vite（src/api.ts と土台は本番でも使う。src/components/ は仮）
@@ -86,6 +92,8 @@ prototypes/      過去の試作の丸ごとの写し（000-hello/。直さな�
 docs/
   concept.md     アプリの構想
   vocab-plan.md  語彙表と DB の作り方の方針（将来の 5〜10万語）
+  setup-windows.md  Windows のPCでのセットアップ（AI への指示書）
+  machines.md    それぞれのPCの情報・動かし方・速さの記録
   specs/         仕様書（機能ごとに NNN-名前.md）
 .claude/         Claude Code の共有設定
 .github/         PR のひな形、CI（workflows/ci.yml）
