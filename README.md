@@ -34,6 +34,7 @@
 
 WSL2 の Ubuntu の中で動かし、ブラウザだけ Windows 側（Chrome）で開く。
 
+- 全体のチェックリストは [docs/onboarding.md](docs/onboarding.md)（招待を受ける所から、開発のループに入るまで）
 - 最初に、AI（Antigravity など）に「`docs/setup-windows.md` に従ってセットアップして」と頼む。AI が PC の CPU・メモリ・GPU・NPU を調べて、動かし方を提案してくれる（Antigravity は `GEMINI.md` からも、この手順書に案内される）
 - リポジトリは WSL の中（例 `~/projects/idea`）に clone する。`/mnt/c/...` には置かない
 - WSL の中に入れるもの: `git`・`curl`（`sudo apt install git curl`）、`gh`、`uv`（公式のインストールスクリプト）、Node 24（nvm）。`gh auth login` もする
@@ -93,6 +94,7 @@ prototypes/      過去の試作の丸ごとの写し（000-hello/。直さな�
 docs/
   concept.md     アプリの構想
   vocab-plan.md  語彙表と DB の作り方の方針（将来の 5〜10万語）
+  onboarding.md  もう1人の人が、開発のループに入るまでのチェックリスト
   setup-windows.md  Windows のPCでのセットアップ（AI への指示書）
   machines.md    それぞれのPCの情報・動かし方・速さの記録
   specs/         仕様書（機能ごとに NNN-名前.md）
