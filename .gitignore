@@ -1,0 +1,24 @@
+# Node
+node_modules/
+dist/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# 各自のPCで作るもの（共有しない）
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+.env
+
+# Claude Code の個人設定
+.claude/settings.local.json
+CLAUDE.local.md
+
+# OS
+.DS_Store
+Thumbs.db
