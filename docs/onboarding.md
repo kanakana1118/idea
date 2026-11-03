@@ -34,7 +34,7 @@ Antigravity に「`docs/setup-windows.md` に従ってセットアップして�
 
 設定の名前は、Antigravity の版によって違うことがある。見つからなければ、AI に探してもらう（setup-windows.md の9）。
 
-- [ ] 計画を出してから実装するようにする（チャットの入力欄で `/` を打って「plan」を選ぶと、AI が計画を作る。計画を見せて OK を待つ設定（Review Policy の「Request Review」など）にもする）
+- [ ] 計画を出してから実装するようにする（チャットの入力欄で `/` を打って「plan」を選ぶと、AI が計画を作る。計画を見せて OK を待つ設定（Plan Review Policy を「Always Ask」にする。版によって「Review Policy の Request Review」と書かれていることもある）にもする）
 - [ ] ターミナルのコマンドの守りを付ける（Settings → General → Global Permissions → Tool Permissions → Terminal Commands の Ask と Deny。確認つき: `git push`・`gh pr create`・`gh pr merge`。禁止: main への直接の push）
 
 ## E. 最初の1周を、練習として回す
