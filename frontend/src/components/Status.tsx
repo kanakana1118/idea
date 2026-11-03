@@ -4,11 +4,18 @@ type Props = { health: Health | null; backendDown: boolean }
 
 export function Status({ health, backendDown }: Props) {
   let text = '確認中…'
-  if (backendDown) text = 'バックエンドにつながりません'
-  else if (health) {
-    text = health.embed
-      ? `embedder: 動いています（言葉 ${health.words}・ベクトル ${health.vectors}）`
-      : `embedder: 止まっています（言葉 ${health.words}・ベクトル ${health.vectors}）`
+  let state = 'unknown'
+  if (backendDown) {
+    text = 'バックエンドにつながりません'
+    state = 'down'
+  } else if (health) {
+    text = health.embed ? 'ベクトル: 使える' : 'ベクトル: 使えない'
+    state = health.embed ? 'up' : 'down'
   }
-  return <p>{text}</p>
+  return (
+    <p className="status" role="status">
+      <span className={`dot ${state}`} aria-hidden="true" />
+      {text}
+    </p>
+  )
 }
