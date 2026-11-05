@@ -97,6 +97,7 @@ docs/
   onboarding.md  もう1人の人が、開発のループに入るまでのチェックリスト
   setup-windows.md  Windows のPCでのセットアップ（AI への指示書）
   machines.md    それぞれのPCの情報・動かし方・速さの記録
+  worklog.md     作業ログ（いつ・誰が・何をしたか。新しい順）
   specs/         仕様書（機能ごとに NNN-名前.md）
 .claude/         Claude Code の共有設定
 .github/         PR のひな形、CI（workflows/ci.yml）
@@ -118,7 +119,7 @@ PR を出したとき・PR に push したときに、GitHub がテストとビ�
 2. 担当の人が、仕様書（`docs/specs/NNN-名前.md`）を書く
 3. main から作業ブランチを切る（新しい作業ごとに、必ず）
 4. こまめにコミットする（自分のPCの中のセーブポイント）
-5. 終わったら、AI が「push してもいいですか？」「PR を出してもいいですか？」と聞く → 了承してから push・PR
+5. 終わったら、AI が作業ログ（[docs/worklog.md](docs/worklog.md)）に今回の分を書き足す。そのあと AI が「push してもいいですか？」「PR を出してもいいですか？」と聞く → 了承してから push・PR
 6. マージは、2人が話せる場で行う（もう1人も PR を見られる）。「Squash and merge」だけ。人がマージするか、人の指示で AI がマージする。マージしたブランチは消す
 
 ## DB を共有しない理由
