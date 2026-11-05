@@ -9,6 +9,7 @@
 - [ ] `cd frontend && npm run lint && npm run build` が通る
 - [ ] README（準備・起動・フォルダ構成・進み具合・メモ）を直した
 - [ ] ルールファイル（AGENTS.md・CLAUDE.md・GEMINI.md）を直した。直したなら整えて、文字数が目安に収まっている（AGENTS.md 8,000字、ほかは各2,000字）
+- [ ] `docs/worklog.md` に、今回の分（誰が・何をしたか）を書いた
 - [ ] 個人情報（本名・メールアドレス・自分のPCのフォルダの場所）が入っていない
 
 ## 気になっていること
