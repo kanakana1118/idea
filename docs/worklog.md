@@ -7,6 +7,13 @@
 
 ---
 
+## 2026-11-05 13:28〜11-06　kanakana1118（kanakana1118 の PC・Claude Code）
+
+- やったこと: 新しい作業は、必ず計画（plan）を立てて承認をもらってから実装に入る、というルールを AGENTS.md に足した。計画は全部 `docs/plan/YYYYMMDD-HHMM_概要.md` に残す。CLAUDE.md・GEMINI.md に、それぞれの AI の計画の写し方を書いた。最初の1件は `docs/plan/20261105-1328_plan-rule.md`
+- PR: #7 計画のルール（#6 のマージ後に main を取り込み、AGENTS.md と onboarding.md のぶつかりは両方の行を残して解消）
+- 決まったこと: 計画のファイル名は `YYYYMMDD-HHMM_概要.md`（概要は英小文字とハイフン）。計画を変えたら、同じファイルの末尾に「変更」を書き足す
+- つまずいた点: この作業の途中で、Claude Code のシェルから `gh` が見つからなくなった（PATH に `/opt/homebrew/bin` が無かった）。フルパスで動かした
+
 ## 2026-11-04 10:40〜　kanakana1118（kanakana1118 の PC・Claude Code）
 
 - やったこと: この作業ログを作った。11/3〜11/4 の作業を、最初の記録として書いた

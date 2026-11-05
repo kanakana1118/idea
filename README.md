@@ -86,7 +86,7 @@ embedder は無くても画面は動く（「つながり」だけ出て、「�
 ```
 AGENTS.md        AI への共通ルール（Claude Code と Antigravity の両方が読む）
 CLAUDE.md        Claude Code 用（AGENTS.md を読み込む）
-GEMINI.md        Antigravity 用（Windows のセットアップへの案内だけ）
+GEMINI.md        Antigravity 用（計画の写し方と、Windows のセットアップへの案内）
 embedder/        言葉をベクトルにするサーバー（main.py。OpenAI 互換の /v1/embeddings）
 backend/         FastAPI（app/ ルート・DB・embedder 呼び出し・cos類似度・seed、data/ 語彙表、tests/）
 frontend/        React + TypeScript + Vite（src/api.ts 通信、layout.ts 配置と距離の計算、useIdea.ts 状態と操作、components/ 部品）
@@ -99,6 +99,7 @@ docs/
   machines.md    それぞれのPCの情報・動かし方・速さの記録
   worklog.md     作業ログ（いつ・誰が・何をしたか。新しい順）
   specs/         仕様書（機能ごとに NNN-名前.md）
+  plan/          作業ごとの計画（YYYYMMDD-HHMM_概要.md。承認された計画を全部残す）
 .claude/         Claude Code の共有設定
 .github/         PR のひな形、CI（workflows/ci.yml）
 ```
@@ -117,7 +118,7 @@ PR を出したとき・PR に push したときに、GitHub がテストとビ�
 
 1. 2人で話し合って、次に何を作るか・誰が担当するかを決める（次に話し合うときに、進み具合を確かめて、その次を決める）。追加でやりたいことは、その都度相談する。独断で実装しない
 2. 担当の人が、仕様書（`docs/specs/NNN-名前.md`）を書く
-3. main から作業ブランチを切る（新しい作業ごとに、必ず）
+3. AI が計画を立てる → 人が承認 → main から作業ブランチを切り、計画を `docs/plan/YYYYMMDD-HHMM_概要.md` に保存する（新しい作業ごとに、必ず）
 4. こまめにコミットする（自分のPCの中のセーブポイント）
 5. 終わったら、AI が作業ログ（[docs/worklog.md](docs/worklog.md)）に今回の分を書き足す。そのあと AI が「push してもいいですか？」「PR を出してもいいですか？」と聞く → 了承してから push・PR
 6. マージは、2人が話せる場で行う（もう1人も PR を見られる）。「Squash and merge」だけ。人がマージするか、人の指示で AI がマージする。マージしたブランチは消す
