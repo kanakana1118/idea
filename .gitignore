@@ -22,3 +22,6 @@ CLAUDE.local.md
 # OS
 .DS_Store
 Thumbs.db
+
+# 外から取ってくる元のデータ（配らない。backend/scripts/ の説明を見て各自で取る）
+backend/data/raw/

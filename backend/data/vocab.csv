@@ -1,201 +1,201 @@
-word,category
-夜,時間
-朝,時間
-昼,時間
-夕暮れ,時間
-夜明け,時間
-真夜中,時間
-黄昏,時間
-宵,時間
-午後,時間
-深夜,時間
-季節,時間
-永遠,時間
-瞬間,時間
-過去,時間
-未来,時間
-記憶,時間
-思い出,時間
-時計,時間
-春,季節
-夏,季節
-秋,季節
-冬,季節
-梅雨,季節
-桜,季節
-紅葉,季節
-木枯らし,季節
-新緑,季節
-雨,天気
-雪,天気
-風,天気
-霧,天気
-雷,天気
-虹,天気
-雲,天気
-嵐,天気
-朝焼け,天気
-夕立,天気
-晴れ,天気
-露,天気
-雨音,天気
-傘,天気
-月,天体
-星,天体
-太陽,天体
-流星,天体
-銀河,天体
-満月,天体
-三日月,天体
-星座,天体
-彗星,天体
-宇宙,天体
-天の川,天体
-朧月,天体
-孤独,気持ち
-寂しさ,気持ち
-懐かしさ,気持ち
-希望,気持ち
-不安,気持ち
-恋,気持ち
-愛,気持ち
-喜び,気持ち
-悲しみ,気持ち
-憧れ,気持ち
-後悔,気持ち
-祈り,気持ち
-静けさ,気持ち
-秘密,気持ち
-約束,気持ち
-海,場所
-森,場所
-街,場所
-駅,場所
-港,場所
-灯台,場所
-丘,場所
-川,場所
-湖,場所
-砂浜,場所
-島,場所
-図書館,場所
-屋上,場所
-路地,場所
-橋,場所
-教室,場所
-喫茶店,場所
-神社,場所
-公園,場所
-山,場所
-夜行列車,場所
-猫,生き物
-犬,生き物
-鳥,生き物
-魚,生き物
-蝶,生き物
-狼,生き物
-鹿,生き物
-鯨,生き物
-梟,生き物
-蛍,生き物
-烏,生き物
-兎,生き物
-狐,生き物
-カモメ,生き物
-手紙,もの
-鍵,もの
-本,もの
-窓,もの
-扉,もの
-鏡,もの
-ランプ,もの
-蝋燭,もの
-写真,もの
-地図,もの
-切符,もの
-万年筆,もの
-花,もの
-コーヒー,もの
-紅茶,もの
-ノート,もの
-灯り,もの
-影,もの
-砂時計,もの
-風鈴,もの
-オルゴール,もの
-船,もの
-便箋,もの
-封筒,もの
-郵便受け,もの
-宛名,もの
-切手,もの
-旅,状態・行為
-夢,状態・行為
-眠り,状態・行為
-散歩,状態・行為
-別れ,状態・行為
-出会い,状態・行為
-再会,状態・行為
-迷子,状態・行為
-帰り道,状態・行為
-冒険,状態・行為
-目覚め,状態・行為
-悪夢,状態・行為
-白昼夢,状態・行為
-夢路,状態・行為
-まどろみ,状態・行為
-幻,状態・行為
-子守唄,状態・行為
-木漏れ日,自然
-苔,自然
-落ち葉,自然
-木の葉,自然
-きのこ,自然
-泉,自然
-霧雨,自然
-木霊,自然
-小道,自然
-獣道,自然
-静寂,自然
-波,海
-潮風,海
-貝殻,海
-漂流,海
-水平線,海
-潮騒,海
-深海,海
-旅人,旅
-荷物,旅
-宿,旅
-道,旅
-地平線,旅
-故郷,旅
-帰郷,旅
-出発,旅
-旅路,旅
-涙,からだ・音
-笑顔,からだ・音
-鼓動,からだ・音
-吐息,からだ・音
-足音,からだ・音
-手のひら,からだ・音
-溜息,からだ・音
-囁き,からだ・音
-沈黙,からだ・音
-歌声,からだ・音
-鐘の音,からだ・音
-月明かり,天体
-夜空,天体
-夕焼け,天気
-港町,場所
-子猫,生き物
-流れ星,天体
-ひげ,生き物
-肉球,生き物
-昼寝,状態・行為
-気まぐれ,気持ち
-鈴,もの
-雫,天気
-憂鬱,気持ち
-返事,状態・行為
-願い,気持ち
+word,reading,pos,common,gloss,jmdict_id,hue,lightness,season,hot_cold,wet_dry,senses,emotions,category,note,added
+心臓,しんぞう,n,1,heart,1360770,,,,,,,,,,
+虐待,ぎゃくたい,n|vs|vt|adj-no,1,abuse; ill-treatment; maltreatment,1226950,,,,,,,,,,
+見入る,みいる,v5r|vt|vi,1,to gaze (at); to stare intently (at); to look fixedly (at),1846590,,,,,,,,,,
+裏付ける,うらづける,v1|vt,1,"to support (a theory, claim, etc.); to back up; to substantiate",1550590,,,,,,,,,,
+適齢期,てきれいき,n,1,suitable age (esp. for marriage); marriageable age,1437550,,,,,,,,,,
+西欧,せいおう,n,1,Western Europe,1380900,,,,,,,,,,
+競争力,きょうそうりょく,n,1,competitiveness; competitive edge; competitive power,1234180,,,,,,,,,,
+底入れ,そこいれ,n|vs|vi,1,bottoming out (of prices),1758930,,,,,,,,,,
+扇,おうぎ,n,1,folding fan,1390710,,,,,,,,,,
+国王,こくおう,n,1,king; queen; monarch,1286160,,,,,,,,,,
+染まる,そまる,v5r|vi,1,to be dyed,1391100,,,,,,,,,,
+一女,いちじょ,n,1,one daughter,1613330,,,,,,,,,,
+ランス,ランス,n,1,lance,1649310,,,,,,,,,,
+背広,せびろ,n,1,business suit,1472740,,,,,,,,,,
+感情的,かんじょうてき,adj-na,1,emotional; sentimental,1614170,,,,,,,,,,
+河畔,かはん,n,1,riverside,1193600,,,,,,,,,,
+脱税,だつぜい,n|vs|vt|vi|adj-no,1,tax evasion,1416550,,,,,,,,,,
+満杯,まんぱい,adj-no|n,1,"full (of a container, vessel, etc.); filled to the brim",1526880,,,,,,,,,,
+覇気,はき,n,1,spirit; drive; vigour,1470940,,,,,,,,,,
+硬質,こうしつ,n|adj-no,1,hardness; stiffness,1280590,,,,,,,,,,
+休み,やすみ,n,1,rest; recess; respite,1227500,,,,,,,,,,
+全会,ぜんかい,n,1,whole assembly,1824110,,,,,,,,,,
+万人,ばんにん,n,1,all people; everybody,1584500,,,,,,,,,,
+陣頭,じんとう,n,1,head of an army,1635120,,,,,,,,,,
+原産,げんさん,n|adj-no,1,place of origin; habitat,1261470,,,,,,,,,,
+学区,がっく,n,1,school district; school area,1206710,,,,,,,,,,
+間,ま,n,1,time; pause,1215240,,,,,,,,,,
+原理,げんり,n,1,principle; theory; fundamental truth,1262460,,,,,,,,,,
+若者,わかもの,n,1,young person; youngster; young people,1324350,,,,,,,,,,
+ハンバーガー,ハンバーガー,n,1,hamburger (in a bun); burger,1096860,,,,,,,,,,
+パンチパーマ,パンチパーマ,n,1,"curly men's hairstyle, usu. associated with yakuza or delinquents",1103250,,,,,,,,,,
+人殺し,ひとごろし,n,1,murder; murderer,1367790,,,,,,,,,,
+ろうそく,ろうそく,n,1,candle,1561240,,,,,,,,,,
+タンクローリー,タンクローリー,n,1,tank truck; tanker truck; tanker,1076530,,,,,,,,,,
+ブリスベン,ブリスベン,n,1,Brisbane,1114220,,,,,,,,,,
+業界,ぎょうかい,n,1,business world; business circles; (the) industry,1239380,,,,,,,,,,
+童話,どうわ,n,1,children's story; fairy tale,1454000,,,,,,,,,,
+刷新,さっしん,n|vs|vt,1,reform; renovation,1298680,,,,,,,,,,
+臨む,のぞむ,v5m|vi,1,to look out on; to overlook; to front onto,1555560,,,,,,,,,,
+協調,きょうちょう,n|vs|vi,1,cooperation; conciliation; harmony,1235700,,,,,,,,,,
+ホームグラウンド,ホームグラウンド,n,1,home ground; home field,1121820,,,,,,,,,,
+公定,こうてい,adj-no|n|vs|vt,1,"official (rate, price, etc.); officially fixed",1274300,,,,,,,,,,
+党略,とうりゃく,n,1,party politics (tactics),1654260,,,,,,,,,,
+来る,くる,vk|vi,1,to come (spatially or temporally); to approach; to arrive,1547720,,,,,,,,,,
+片付く,かたづく,v5k|vi,1,to be put in order; to be put to rights,1511770,,,,,,,,,,
+プレス,プレス,n|vs|vt,1,pressing; stamping; printing,1116720,,,,,,,,,,
+押し入る,おしいる,v5r|vi,1,to push in; to force into; to break in (e.g. into a house),1180340,,,,,,,,,,
+コンチェルト,コンチェルト,n,1,concerto,1052460,,,,,,,,,,
+ブルガリア,ブルガリア,n,1,Bulgaria,1114500,,,,,,,,,,
+収用,しゅうよう,n|vs|vt,1,expropriation; seizure,1330950,,,,,,,,,,
+ほころびる,ほころびる,v1|vi,1,to come apart at the seams; to be ripped; to be torn,1419000,,,,,,,,,,
+回覧,かいらん,n|vs|vt,1,circulation (esp. of documents); sending round,1199800,,,,,,,,,,
+口ごもる,くちごもる,v5r|vi,1,to hesitate to say; to mumble; to hem and haw,1276990,,,,,,,,,,
+保養所,ほようじょ,n,1,recreation facility (usu. corporate-owned and for the exclusive use of the corporation's employees); rest home; retreat center,1584010,,,,,,,,,,
+親善,しんぜん,n,1,friendship; goodwill; friendly relations,1365260,,,,,,,,,,
+下部,かぶ,n,1,lower part; substructure,1186270,,,,,,,,,,
+パラソル,パラソル,n,1,parasol (esp. one that is secured to the ground); sunshade; (beach) umbrella,1102490,,,,,,,,,,
+光熱費,こうねつひ,n,1,cost of fuel and lighting; cost of heat and electricity; energy bill,1273110,,,,,,,,,,
+セロハンテープ,セロハンテープ,n,1,cellophane tape; (transparent) adhesive tape; Sellotape,1074950,,,,,,,,,,
+償う,つぐなう,v5u|vt,1,to make up for; to compensate for; to indemnify,1346020,,,,,,,,,,
+キャップ,キャップ,n,1,cap (hat),1041620,,,,,,,,,,
+政情,せいじょう,n,1,political situation; political affairs,1376030,,,,,,,,,,
+コーポレーション,コーポレーション,n,1,corporation,1049310,,,,,,,,,,
+夢幻,むげん,n,1,dreams; fantasy; visions,1529450,,,,,,,,,,
+軽蔑,けいべつ,n|vs|vt,1,contempt; scorn; disdain,1252860,,,,,,,,,,
+指揮者,しきしゃ,n,1,(musical) conductor,1309720,,,,,,,,,,
+友人,ゆうじん,n,1,friend,1540150,,,,,,,,,,
+動画,どうが,n,1,video (esp. digital); video clip; clip,1451290,,,,,,,,,,
+起工,きこう,n|vs|vt|vi,1,setting to work,1223760,,,,,,,,,,
+溶岩,ようがん,n,1,lava,1546120,,,,,,,,,,
+群れ,むれ,n,1,group; crowd; flock,1247510,,,,,,,,,,
+褒賞,ほうしょう,n|vs|vt,1,prize; award; reward,1518030,,,,,,,,,,
+カースト,カースト,n,1,caste,1036230,,,,,,,,,,
+銃弾,じゅうだん,n,1,bullet (from a rifle),1337080,,,,,,,,,,
+もがく,もがく,v5k|vi,1,to struggle; to writhe; to wriggle,1012490,,,,,,,,,,
+床下,ゆかした,n|adj-no,1,under the floor,1349420,,,,,,,,,,
+赤面,せきめん,n|vs|vi,1,blushing; getting red in the face,1383620,,,,,,,,,,
+肥大,ひだい,n|vs|vi,1,swelling; enlargement; becoming fat,1484290,,,,,,,,,,
+局面,きょくめん,n,1,position in a game; state of the game,1239680,,,,,,,,,,
+偏差値,へんさち,n,1,"deviation value (usu. scaled to mean of 50, standard deviation of 10, and often used for academic grades); deviation; T-score",1611480,,,,,,,,,,
+卓越,たくえつ,n|vs|vi,1,preeminence; excellence; superiority,1415590,,,,,,,,,,
+トライ,トライ,n|vs|vi|vt,1,try; attempt,1085500,,,,,,,,,,
+スカイ,スカイ,n,1,sky,1067500,,,,,,,,,,
+ウッド,ウッド,n,1,wood,1026760,,,,,,,,,,
+由来,ゆらい,n|vs,1,origin; source; history,1541810,,,,,,,,,,
+テレメーター,テレメーター,n,1,telemeter,1080800,,,,,,,,,,
+架設,かせつ,n|vs|vt,1,construction; building,1193150,,,,,,,,,,
+ヘビースモーカー,ヘビースモーカー,n,1,heavy smoker,1118620,,,,,,,,,,
+飛行,ひこう,n|vs|vi,1,flight; flying; aviation,1485450,,,,,,,,,,
+ニューロン,ニューロン,n,1,neuron,1092100,,,,,,,,,,
+ガジェット,ガジェット,n,1,gadget,1040040,,,,,,,,,,
+最後,さいご,n,1,end; conclusion,1293810,,,,,,,,,,
+歌声,うたごえ,n,1,singing voice; (sound of) singing,1607440,,,,,,,,,,
+観光スポット,かんこうスポット,n,1,tourist attraction; sight-seeing area,2746180,,,,,,,,,,
+割譲,かつじょう,n|vs|vt,1,cession (of territory),1208080,,,,,,,,,,
+牛丼,ぎゅうどん,n,1,"gyudon; rice covered with sliced beef, usu. with fried onion",1845250,,,,,,,,,,
+爆発,ばくはつ,n|vs|vi,1,explosion; detonation; blast,1475910,,,,,,,,,,
+サブマリン,サブマリン,n,1,submarine,1057440,,,,,,,,,,
+卵,たまご,n,1,eggs; egg; spawn,1549140,,,,,,,,,,
+青梅,あおうめ,n,1,unripe plum,1750210,,,,,,,,,,
+些細,ささい,adj-na,1,trivial; trifling; slight,1290680,,,,,,,,,,
+叫び声,さけびごえ,n,1,shout; yell; scream,1235900,,,,,,,,,,
+合戦,かっせん,n|vs|vi,1,battle; fight; fighting,1285060,,,,,,,,,,
+前進,ぜんしん,n|vs|vi,1,advance; moving forward; progress,1393350,,,,,,,,,,
+波紋,はもん,n,1,ripple; ring on the water,1471090,,,,,,,,,,
+パラボラアンテナ,パラボラアンテナ,n,1,parabolic antenna,1102620,,,,,,,,,,
+翻案,ほんあん,n|vs|vt,1,"adaptation (of a novel, play, etc.)",1523360,,,,,,,,,,
+フレッシュ,フレッシュ,adj-na,1,fresh,1112480,,,,,,,,,,
+サイクロン,サイクロン,n,1,cyclone,1055630,,,,,,,,,,
+モトクロス,モトクロス,n,1,motocross,1135380,,,,,,,,,,
+訪問者,ほうもんしゃ,n,1,visitor,1710720,,,,,,,,,,
+破片,はへん,n,1,fragment; broken piece; splinter,1471420,,,,,,,,,,
+構造,こうぞう,n,1,structure; construction; makeup,1279790,,,,,,,,,,
+山頂,さんちょう,n,1,summit (of a mountain),1303060,,,,,,,,,,
+赤い,あかい,adj-i,1,red; crimson; scarlet,1383240,,,,,,,,,,
+モリスダンス,モリスダンス,n,1,Morris dance,1135890,,,,,,,,,,
+フォーラム,フォーラム,n,1,forum,1110380,,,,,,,,,,
+冬物,ふゆもの,n,1,winter clothing; winter wear,1446140,,,,,,,,,,
+空路,くうろ,n,1,air route; air lane,1246140,,,,,,,,,,
+負け,まけ,n,1,defeat; loss; losing (a game),1497960,,,,,,,,,,
+新商品,しんしょうひん,n,1,new product,2840724,,,,,,,,,,
+一種,いっしゅ,n,1,a kind; a sort; a variety,1163170,,,,,,,,,,
+ご無沙汰,ごぶさた,n|vs|vi,1,"not writing or contacting for a while; neglecting (failing) to write (call, visit, etc.); long silence",1270650,,,,,,,,,,
+緊急,きんきゅう,n|adj-no|adj-na,1,urgency; emergency,1241850,,,,,,,,,,
+ヒマラヤ,ヒマラヤ,n,1,Himalayas,1103970,,,,,,,,,,
+海戦,かいせん,n,1,naval battle,1613900,,,,,,,,,,
+威力,いりょく,n,1,power; might; authority,1587770,,,,,,,,,,
+人様,ひとさま,n,1,other people; others,1953400,,,,,,,,,,
+懇話,こんわ,n|vs|vi,1,friendly talk; chat,1289940,,,,,,,,,,
+興味深い,きょうみぶかい,adj-i,1,very interesting; of great interest,1238420,,,,,,,,,,
+米価,べいか,n,1,rice price,1508810,,,,,,,,,,
+トランペット,トランペット,n,1,trumpet,1086440,,,,,,,,,,
+筋肉,きんにく,n,1,muscle,1241810,,,,,,,,,,
+冬,ふゆ,n|adv,1,winter,1446070,,,,,,,,,,
+受付,うけつけ,n,1,reception (desk); information desk; receptionist,1588060,,,,,,,,,,
+キャリア,キャリア,n,1,career; occupation,1041980,,,,,,,,,,
+差し上げる,さしあげる,v1|vt,1,to lift up; to hold up; to raise,1291270,,,,,,,,,,
+サンルーフ,サンルーフ,n,1,sunroof,1058860,,,,,,,,,,
+登頂,とうちょう,n|vs|vi,1,climbing to the summit; summiting,1619740,,,,,,,,,,
+長調,ちょうちょう,n|adj-no,1,major key,1430090,,,,,,,,,,
+ピット,ピット,n,1,pit (hole or sunken area),1106830,,,,,,,,,,
+端緒,たんしょ,n,1,start; beginning; first step,1418890,,,,,,,,,,
+生きる,いきる,v1|vi,1,to live; to exist,1378520,,,,,,,,,,
+うっとうしい,うっとうしい,adj-i,1,gloomy (e.g. mood); depressing,1568430,,,,,,,,,,
+赴任,ふにん,n|vs|vi,1,moving to a different location to start a new job; (proceeding to) new appointment,1498200,,,,,,,,,,
+不愉快,ふゆかい,adj-na|n,1,unpleasant; disagreeable; displeasing,1495160,,,,,,,,,,
+押し問答,おしもんどう,n|vs|vi,1,arguing back and forth; bandying words; verbal tug-of-war,1180420,,,,,,,,,,
+諮問,しもん,n|vs|vt|adj-no,1,consultation; question; enquiry,1312660,,,,,,,,,,
+下がり,さがり,n,1,fall; decline; lowering,1609810,,,,,,,,,,
+マインド,マインド,n,1,mind; mindset; mentality,1127120,,,,,,,,,,
+電子商取引,でんししょうとりひき,n,0,e-commerce; electronic commerce,1998870,,,,,,,,,,
+朱鷺,じゅろ,n,0,Japanese crested ibis,2862511,,,,,,,,,,
+手酢,てず,n,0,"vinegared water, used for dampening the hands when making sushi",2832066,,,,,,,,,,
+トキソプラズマ症,トキソプラズマしょう,n,0,toxoplasmosis,1966140,,,,,,,,,,
+超重元素,ちょうじゅうげんそ,n,0,transuranium element; transuranic element; super heavy element,2073370,,,,,,,,,,
+畏敬,いけい,n|vs|vt,0,reverence; awe; respect,1157450,,,,,,,,,,
+語順,ごじゅん,n,0,word order,1271120,,,,,,,,,,
+ビューイング変換,ビューイングへんかん,n,0,viewing transformation; normalization transformation; window-to-viewport transformation,2321900,,,,,,,,,,
+就褥,しゅうじょく,n|vs|vi,0,going to bed; retiring,2852891,,,,,,,,,,
+絵筆,えふで,n,0,paintbrush,1613920,,,,,,,,,,
+関税暫定措置法,かんぜいざんていそちほう,n,0,Act on Temporary Measures concerning Customs,2852169,,,,,,,,,,
+スクーバダイバー,スクーバダイバー,n,0,scuba diver,2208850,,,,,,,,,,
+一次回路,いちじかいろ,n,0,primary circuit,2438490,,,,,,,,,,
+トンネリング,トンネリング,n,0,tunneling,2314360,,,,,,,,,,
+北玉,きたたま,n,0,era at the turn of 1960s into 70s dominated by grand champions Kitanofuji and Tamanoumi,2024240,,,,,,,,,,
+生検,せいけん,n,0,biopsy,1378930,,,,,,,,,,
+海上衝突予防法,かいじょうしょうとつよぼうほう,n,0,Act on Preventing Collisions at Sea,2574350,,,,,,,,,,
+卍固め,まんじがため,n,0,octopus hold,2847470,,,,,,,,,,
+ジャンク品,ジャンクひん,n,0,(possibly) defective item; as-is item; item sold as-is,2826529,,,,,,,,,,
+残便感,ざんべんかん,n,0,sensation of incomplete evacuation (of stool); feeling of incomplete bowel movement; feeling of constipation,2836592,,,,,,,,,,
+凡骨,ぼんこつ,n,0,ordinary person,1523500,,,,,,,,,,
+着付ける,きつける,v1|vt,0,to put on; to wear,2600690,,,,,,,,,,
+賃加工,ちんかこう,n,0,piecework,2843280,,,,,,,,,,
+ファイルの更新,ファイルのこうしん,n,0,file updating,2323140,,,,,,,,,,
+年魚,ねんぎょ,n,0,ayu; sweetfish,2863191,,,,,,,,,,
+抄読会,しょうどくかい,n,0,"journal club; gathering to read and discuss papers, articles, books, etc.",2826810,,,,,,,,,,
+初産婦,しょさんぷ,n,0,primipara; woman giving birth for the first time,1342740,,,,,,,,,,
+プーマ,プーマ,n,0,puma,1115140,,,,,,,,,,
+ペコペコ,ペコペコ,adj-na,0,very hungry; starving; famished,1011540,,,,,,,,,,
+長期戦略,ちょうきせんりゃく,n,0,long-term (business) strategy,2838799,,,,,,,,,,
+最深,さいしん,adj-na|adj-no|n,0,deepest,2576090,,,,,,,,,,
+税制度,ぜいせいど,n,0,tax system,2063300,,,,,,,,,,
+小ソクラテス学派,しょうソクラテスがくは,n,0,minor Socratic schools,2515560,,,,,,,,,,
+坑口,こうこう,n,0,pithead; minehead,1277380,,,,,,,,,,
+テンション構造,テンションこうぞう,n,0,tension structure,2674330,,,,,,,,,,
+字眼,じがん,n,0,decisive character (Chinese poetry),2612770,,,,,,,,,,
+添書,てんしょ,n,0,accompanying note or letter; postscript,1661500,,,,,,,,,,
+デュープ,デュープ,n|vs|vt,0,duplicate,1084120,,,,,,,,,,
+表示名,ひょうじめい,n,0,display name; screen name,2867088,,,,,,,,,,
+自宅教育,じたくきょういく,n,0,homeschooling,2760860,,,,,,,,,,
+位相写像,いそうしゃぞう,n,0,topological mapping,1970880,,,,,,,,,,
+雪冤,せつえん,n|vs,0,exoneration; exculpation,1842460,,,,,,,,,,
+軟口蓋,なんこうがい,n,0,soft palate,1841940,,,,,,,,,,
+餅粉,もちこ,n,0,glutinous rice flour; sticky rice flour,2684420,,,,,,,,,,
+等親,とうしん,n,0,degree of kinship,1733660,,,,,,,,,,
+抗命,こうめい,n|vs|vi,0,disobeying an order; insubordination,2858138,,,,,,,,,,
+本草学,ほんぞうがく,n,0,"study of plants, minerals, and animals for use in Chinese medicine; herbalism; pharmacognosy",1522910,,,,,,,,,,
+精神障害者,せいしんしょうがいしゃ,n,0,person with a mental disorder; person with a mental illness,2095960,,,,,,,,,,
+飛蚊症,ひぶんしょう,n,0,myodesopsia; seeing floaters in one's eye,1626600,,,,,,,,,,
+政党交付金,せいとうこうふきん,n,0,public funding for political parties; party subsidy,2751140,,,,,,,,,,

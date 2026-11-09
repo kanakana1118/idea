@@ -1,10 +1,11 @@
 import zlib
+from pathlib import Path
 
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from app import db, embed, vectors
+from app import config, db, embed, vectors
 from app.main import app
 
 DIM = 64
@@ -53,8 +54,13 @@ def fake(monkeypatch):
     return f
 
 
+TEST_DATA_DIR = Path(__file__).resolve().parent / "data"
+
+
 @pytest.fixture(autouse=True)
 def tmp_db(tmp_path, monkeypatch):
+    # テストは、決まった語彙表（tests/data/ の200語と80組）で動かす
+    monkeypatch.setattr(config, "DATA_DIR", TEST_DATA_DIR)
     monkeypatch.setenv("DB_PATH", str(tmp_path / "test.db"))
     monkeypatch.setenv("EMBED_MODEL", "test-model")
     vectors.invalidate()
