@@ -66,3 +66,15 @@ def test_seed_skips_unknown_words_in_links(client, tmp_path, capsys):
         result = db.load_vocab(conn, vocab, links)
     assert result["links_added"] == 1 and result["links_skipped"] == 1
     assert "あ - う" in capsys.readouterr().out
+
+
+def test_seed_works_without_links_csv(client, tmp_path):
+    vocab = tmp_path / "v.csv"
+    vocab.write_text("word,hue\nあ,赤\nい,\n", encoding="utf-8")
+    with db.connect() as conn:
+        conn.execute("DELETE FROM words")
+        conn.execute("DELETE FROM links")
+        result = db.load_vocab(conn, vocab, tmp_path / "none.csv")
+        links = conn.execute("SELECT COUNT(*) FROM links").fetchone()[0]
+    assert result["words_added"] == 2 and result["links_added"] == 0
+    assert links == 0

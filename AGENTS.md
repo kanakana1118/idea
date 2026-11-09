@@ -107,7 +107,8 @@ AI の記憶（Claude Code のメモリ、Antigravity の Knowledge）は各PC�
 - ruri-v3 は、前置き（prefix）で用途を切り替えるモデル。言葉どうしの近さには前置きなし（空文字）を使う。DB に入れるベクトルも全部そうする
 - ベクトルは、同じモデルで作ったものどうしでしか比べない（DB にモデル名を残す。モデルを替えたら seed をやり直す）
 - torch などの重いライブラリは `embedder/` にだけ入れる。`backend/` には入れない
-- DB（`idea.db`）とベクトルは共有しない。共有するのは語彙表（`backend/data/*.csv`）だけで、DB は各自のPCで語彙表から作る。語彙表の将来の方針は `docs/vocab-plan.md`
+- DB（`idea.db`）とベクトルは共有しない。共有するのは語彙表（`backend/data/vocab.csv`）だけで、DB は各自のPCで語彙表から作る。語彙表の方針は `docs/decisions.md` の「8.」
+- 語彙表は `backend/scripts/` のスクリプトで作る（元のデータ `backend/data/raw/` はコミットしない）。入れ替えたら、DB を消して seed をやり直す（読み込みは足すだけ）。テストは `backend/tests/data/` の決まった語彙表で動かす
 - `.env`・APIキー・`*.db` はコミットしない
 
 ## ドキュメントを直す

@@ -7,6 +7,12 @@
 
 ---
 
+## 2026-11-10 04:50〜05:14　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code）
+
+- やったこと: 属性付け用の200語を、JMdict（2026-11-02）から条件つきの無作為で選んだ（よく使う語150＋それ以外50。`backend/scripts/sample_jmdict.py`、種 20261110）。`backend/data/vocab.csv` を入れ替え、出典 `backend/data/NOTICE.md` と付け方の手引き `docs/labeling-200.md` を作った。今までの200語と80組はテスト用に `backend/tests/data/` へ移した
+- 決まったこと: 200語は sii-nph が選び直すのではなく、無作為の語に属性を付ける（世界観は付ける中で出てくる）。links はアプリから外す（MVP は links なしで設計）。MVP の実装と200語の属性付けは並行で進める
+- 次: sii-nph が200語に属性を付ける。kanakana1118 が MVP の仕様書（002）を書く。マージの前に JMdict のライセンスの本文を2人で確かめる
+
 ## 2026-11-09 23:32〜11-10 04:30　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code。論点は Antigravity）
 
 - やったこと

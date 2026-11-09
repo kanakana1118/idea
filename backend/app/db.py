@@ -96,6 +96,10 @@ def load_vocab(
             )
             result["words_added"] += 1
 
+    # links.csv は無くてもよい（アプリから外していく途中。docs/decisions.md の「7.」）
+    if not links_path.exists():
+        return result
+
     ids = {r["text"]: r["id"] for r in conn.execute("SELECT id, text FROM words")}
     for row in read_csv(links_path):
         a, b = (row.get("from") or "").strip(), (row.get("to") or "").strip()
