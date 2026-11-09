@@ -7,6 +7,15 @@
 
 ---
 
+## 2026-11-09 23:32〜11-10 04:30　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code。論点は Antigravity）
+
+- やったこと
+  - 今後のタスク一覧 `docs/tasks.md` と、アイデア案の論点 `docs/ideas/20261109-idea-review.md` を作った（論点は Antigravity が出し、2人が回答を書き込んだ）
+  - 回答に Claude が意見を出し、2人で決めたことを `docs/decisions.md` にまとめた（使う流れ・言葉の入れ物・網・線の太さ・属性・エフェクトと成果物・語彙表の元・ER 図の叩き台）
+  - 語彙表に使えそうなデータのライセンスを調べた。AGENTS.md・README に `docs/tasks.md`・`docs/decisions.md` への案内を足した
+- 決まったこと: MVP は網・線の太さ・意外な枝・ピックと削る・ランダムな始まり。属性はベクトルでの推定を基本にし、sii-nph が選び直す200語の付け方に合わせる。JMdict を語彙表の元にする案（ライセンスは人の目でも確かめる）。画像を作る AI は使わない
+- 次: sii-nph が200語を選び直して属性を付ける。ライセンスを人の目で確かめる。カテゴリと語のレベルの値を決める
+
 ## 2026-11-05 13:28〜11-06　kanakana1118（kanakana1118 の PC・Claude Code）
 
 - やったこと: 新しい作業は、必ず計画（plan）を立てて承認をもらってから実装に入る、というルールを AGENTS.md に足した。計画は全部 `docs/plan/YYYYMMDD-HHMM_概要.md` に残す。CLAUDE.md・GEMINI.md に、それぞれの AI の計画の写し方を書いた。最初の1件は `docs/plan/20261105-1328_plan-rule.md`

@@ -2,6 +2,7 @@
 
 - これは、2026-11-09 時点の kanakana1118 のアイデア案に対して、AI（Antigravity）が出した「もっと具体化したほうがよい点・考えるべき点」。**決まったことではない**
 - 決まったことは、仕様書（`docs/specs/`）や `docs/tasks.md` に移す。ここは、2人で話すときの材料
+- **2026-11-10 に決まったことは [docs/decisions.md](../decisions.md)**
 - 参照した今の状態: 試作 000・001 まで完了。DB は `words`・`links`・`embeddings`・`stock` の4表（属性は `words.attrs` に JSON）。001 の「言葉の中を歩く」は `docs/specs/001-ui-proposal.md`
 
 ## 1. 元のアイデア案（kanakana1118）

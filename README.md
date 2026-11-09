@@ -14,11 +14,14 @@
 ```
 
 - 言葉どうしの近さは、ベクトル（言葉を768個の数で表したもの）の cos類似度で測る
-- 文章を作る AI は使わない
+- 文章や画像を作る AI は使わない
 
 ## 進み具合
 
 仕様書ごとに1行。完了させる PR の中でチェックを付ける。
+
+- これからやること全体（担当つき）は [docs/tasks.md](docs/tasks.md)
+- アプリの中身で決まったこと（使う流れ・属性・DB の形の叩き台など）は [docs/decisions.md](docs/decisions.md)
 
 - [x] 000 試作（[docs/specs/000-hello.md](docs/specs/000-hello.md)）
 - [x] 001 Claude の UI/UX 案「言葉の中を歩く」（[docs/specs/001-ui-proposal.md](docs/specs/001-ui-proposal.md)）
@@ -93,6 +96,9 @@ frontend/        React + TypeScript + Vite（src/api.ts 通信、layout.ts 配�
 prototypes/      過去の試作の丸ごとの写し（000-hello/。直さない。動かし方は中の README）
 docs/
   concept.md     アプリの構想
+  decisions.md   アプリの中身で決まったこと（仕様書はここから書く）
+  tasks.md       これからやること全体（担当つき）とバグ
+  ideas/         アイデアの話し合いの材料（決まったことではない）
   vocab-plan.md  語彙表と DB の作り方の方針（将来の 5〜10万語）
   onboarding.md  もう1人の人が、開発のループに入るまでのチェックリスト
   setup-windows.md  Windows のPCでのセットアップ（AI への指示書）
