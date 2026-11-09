@@ -82,7 +82,13 @@ cd backend && uv run fastapi dev app/main.py                           # :8000
 cd frontend && npm run dev                                             # :5173
 ```
 
-embedder は無くても画面は動く（「つながり」だけ出て、「近い言葉」「掛け合わせ」は出ない）。
+embedder は無くても画面は動く（「近い言葉」「掛け合わせ」は出ない。links.csv を外したので、今の語彙表では言葉が出ない）。
+
+語彙表（`backend/data/vocab.csv`）を入れ替えたら、DB を作り直す（読み込みは足すだけなので、古い言葉が残るため）。001 のストックも消える:
+
+```sh
+rm backend/data/idea.db && cd backend && uv run python -m app.seed
+```
 
 ## フォルダ構成
 
@@ -91,7 +97,7 @@ AGENTS.md        AI への共通ルール（Claude Code と Antigravity の両�
 CLAUDE.md        Claude Code 用（AGENTS.md を読み込む）
 GEMINI.md        Antigravity 用（計画の写し方と、Windows のセットアップへの案内）
 embedder/        言葉をベクトルにするサーバー（main.py。OpenAI 互換の /v1/embeddings）
-backend/         FastAPI（app/ ルート・DB・embedder 呼び出し・cos類似度・seed、data/ 語彙表、tests/）
+backend/         FastAPI（app/ ルート・DB・embedder 呼び出し・cos類似度・seed、data/ 語彙表と出典（NOTICE.md）、scripts/ 語彙表を作るスクリプト、tests/（data/ はテスト用の語彙表））
 frontend/        React + TypeScript + Vite（src/api.ts 通信、layout.ts 配置と距離の計算、useIdea.ts 状態と操作、components/ 部品）
 prototypes/      過去の試作の丸ごとの写し（000-hello/。直さない。動かし方は中の README）
 docs/
@@ -99,6 +105,7 @@ docs/
   decisions.md   アプリの中身で決まったこと（仕様書はここから書く）
   tasks.md       これからやること全体（担当つき）とバグ
   ideas/         アイデアの話し合いの材料（決まったことではない）
+  labeling-200.md  200語に属性を付ける手引き
   vocab-plan.md  語彙表と DB の作り方の方針（将来の 5〜10万語）
   onboarding.md  もう1人の人が、開発のループに入るまでのチェックリスト
   setup-windows.md  Windows のPCでのセットアップ（AI への指示書）
@@ -129,6 +136,10 @@ PR を出したとき・PR に push したときに、GitHub がテストとビ�
 5. 終わったら、AI が作業ログ（[docs/worklog.md](docs/worklog.md)）に今回の分を書き足す。そのあと AI が「push してもいいですか？」「PR を出してもいいですか？」と聞く → 了承してから push・PR
 6. マージは、2人が話せる場で行う（もう1人も PR を見られる）。「Squash and merge」だけ。人がマージするか、人の指示で AI がマージする。マージしたブランチは消す
 
+## 出典
+
+- 語彙表（`backend/data/vocab.csv`）の言葉は、[JMdict](https://www.edrdg.org/jmdict/j_jmdict.html)（[EDRDG](https://www.edrdg.org/)、[CC BY-SA 4.0](https://www.edrdg.org/edrdg/licence.html)）から取った。語彙表も CC BY-SA 4.0。くわしくは [backend/data/NOTICE.md](backend/data/NOTICE.md)
+
 ## DB を共有しない理由
 
 語彙表の CSV（`backend/data/*.csv`）が「レシピ」、DB は各自のPCで作る「料理」。
@@ -141,6 +152,11 @@ PR を出したとき・PR に push したときに、GitHub がテストとビ�
 
 ## メモ
 
+- 属性付け用の200語（2026-11-10）
+  - JMdict（2026-11-02、21.9万項目）を、名詞・形容詞・動詞にしぼり、古い語・俗語・固有名詞などの印を除くと約17.1万語（よく使う語の印つきは約1.9万語）。そこから150語＋50語を無作為に選んだ（`backend/scripts/sample_jmdict.py`、種 20261110）。付け方は [docs/labeling-200.md](docs/labeling-200.md)
+  - 地名（ブリスベン・ヒマラヤ）は、JMdict で固有名詞の印が付いていないことがあり、混ざる
+  - links（人が書いたつながり）はアプリから外していく（`docs/decisions.md` の「7.」）。`links.csv` が無くても読み込める。今までの200語と80組は、テスト用に `backend/tests/data/` に移した
+  - 無作為の200語どうしでは、近い言葉はゆるい（「冬」→ 冬物 0.96、ウッド 0.89）
 - 000 の試作（2026-11-03）
   - 語彙表: vocab.csv は200語、links.csv は中心の10語×8（80本）。中心の語どうし（夜-月 など）は、片方の向きだけに書く（`links` は向きなしで、逆向きの重複は読み込みで飛ばすため）
   - `uv` で「VIRTUAL_ENV が合わない」という警告が出ることがある（別の Python 環境が有効なとき）。動きには影響しない。気になるなら `deactivate` する
