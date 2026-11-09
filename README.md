@@ -97,7 +97,7 @@ AGENTS.md        AI への共通ルール（Claude Code と Antigravity の両�
 CLAUDE.md        Claude Code 用（AGENTS.md を読み込む）
 GEMINI.md        Antigravity 用（計画の写し方と、Windows のセットアップへの案内）
 embedder/        言葉をベクトルにするサーバー（main.py。OpenAI 互換の /v1/embeddings）
-backend/         FastAPI（app/ ルート・DB・embedder 呼び出し・cos類似度・seed、data/ 語彙表と出典（NOTICE.md）、scripts/ 語彙表を作るスクリプト、tests/（data/ はテスト用の語彙表））
+backend/         FastAPI（app/ ルート・DB・embedder 呼び出し・cos類似度・seed、data/ 語彙表と出典（NOTICE.md・licenses/ ライセンスの写し）、scripts/ 語彙表を作るスクリプト、tests/（data/ はテスト用の語彙表））
 frontend/        React + TypeScript + Vite（src/api.ts 通信、layout.ts 配置と距離の計算、useIdea.ts 状態と操作、components/ 部品）
 prototypes/      過去の試作の丸ごとの写し（000-hello/。直さない。動かし方は中の README）
 docs/
