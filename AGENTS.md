@@ -5,6 +5,7 @@
 ## このリポジトリ
 
 - 「操作すること自体が発想のきっかけになる」アイデア出しツール。構想は `docs/concept.md`、アプリの中身で決まったことは `docs/decisions.md`（仕様書はここから書く。`docs/ideas/` は話し合いの材料で、決まったことではない）
+- MVP の範囲・DB・API・画面と、切り分けの順番（002〜005）は `docs/mvp.md`。MVP の仕様書は、ここから書く
 - 構成: 画面（`frontend/` React + TypeScript + Vite :5173）→ バックエンド（`backend/` FastAPI :8000）→ SQLite と embedder（`embedder/` 言葉をベクトルにするサーバー :7997）
 - 準備と起動のしかたは README.md
 - 画面（`frontend/src/`）: 通信は `api.ts`、配置と距離の計算（純粋な関数）は `layout.ts`、状態と操作は `useIdea.ts`、描くだけの部品は `components/`。新しいライブラリは、指示なしに入れない
