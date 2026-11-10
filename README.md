@@ -22,6 +22,7 @@
 
 - これからやること全体（担当つき）は [docs/tasks.md](docs/tasks.md)
 - アプリの中身で決まったこと（使う流れ・属性・DB の形の叩き台など）は [docs/decisions.md](docs/decisions.md)
+- MVP の範囲と、切り分けの順番（002 土台 → 003 網 → 004 ピックと削る → 005 完成品）は [docs/mvp.md](docs/mvp.md)
 
 - [x] 000 試作（[docs/specs/000-hello.md](docs/specs/000-hello.md)）
 - [x] 001 Claude の UI/UX 案「言葉の中を歩く」（[docs/specs/001-ui-proposal.md](docs/specs/001-ui-proposal.md)）
@@ -103,6 +104,7 @@ prototypes/      過去の試作の丸ごとの写し（000-hello/。直さな�
 docs/
   concept.md     アプリの構想
   decisions.md   アプリの中身で決まったこと（仕様書はここから書く）
+  mvp.md         MVP の実装計画書（範囲・DB・API・画面と、切り分けの順番。MVP の仕様書はここから書く）
   tasks.md       これからやること全体（担当つき）とバグ
   ideas/         アイデアの話し合いの材料（決まったことではない）
   labeling-200.md  200語に属性を付ける手引き

@@ -7,6 +7,12 @@
 
 ---
 
+## 2026-11-10 17:00〜17:40　kanakana1118（kanakana1118 の PC・Claude Code）
+
+- やったこと: MVP の実装計画書 `docs/mvp.md` を書いた（範囲・語彙表・DB・API・画面と、切り分けの順番）。`docs/decisions.md` の「7.」、`docs/tasks.md`（MVP の節）、README、AGENTS.md を合わせた。計画は `docs/plan/20261110-1711_mvp-plan.md`
+- 決まったこと: MVP に、完成品の保存と一覧・一時ストック・網の移動と拡大縮小を足す。言葉は JMdict のよく使う語 約1.9万語。網は最初に全部作って保存する。画面は仮で、001 は `prototypes/` に写して置き換える。機能ごとに縦に切って 002 土台 → 003 網 → 004 ピックと削る → 005 完成品 の順に進める。線の太さは「順位」と「最小最大」の2つを用意して、003 で比べる。属性の判定役と ruri のファインチューニングは MVP の後
+- 次: sii-nph に PR で MVP の範囲を見てもらう。002 の仕様書を書いて始める
+
 ## 2026-11-10 04:50〜05:14　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code）
 
 - やったこと: 属性付け用の200語を、JMdict（2026-11-02）から条件つきの無作為で選んだ（よく使う語150＋それ以外50。`backend/scripts/sample_jmdict.py`、種 20261110）。`backend/data/vocab.csv` を入れ替え、出典 `backend/data/NOTICE.md` と付け方の手引き `docs/labeling-200.md` を作った。今までの200語と80組はテスト用に `backend/tests/data/` へ移した
