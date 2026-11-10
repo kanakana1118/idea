@@ -14,8 +14,8 @@ def test_seed_twice_same_counts(client, fake):
     first = seed.run()
     second = seed.run()
     assert first == second
-    assert first == {"words": 200, "links": 80, "vectors": 200}
-    assert counts() == first
+    assert first == {"words": 200, "links": 80, "vectors": 200, "common": 0}
+    assert counts() == {k: v for k, v in first.items() if k != "common"}
 
 
 def test_seed_sends_64_at_a_time(client, fake, capsys):
@@ -35,7 +35,7 @@ def test_seed_skips_words_with_vectors(client, fake):
 def test_seed_embedder_down_loads_words_only(client, fake, capsys):
     fake.up = False
     result = seed.run()
-    assert result == {"words": 200, "links": 80, "vectors": 0}
+    assert result == {"words": 200, "links": 80, "vectors": 0, "common": 0}
     assert "ベクトルは作れませんでした。embedder を起動して、もう一度実行してください" in capsys.readouterr().out
 
 

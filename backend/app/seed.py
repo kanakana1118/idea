@@ -1,4 +1,4 @@
-"""語彙表（data/vocab.csv・links.csv）を DB に読み込み、足りないベクトルを作る。
+"""語彙表（data/vocab_common.csv・vocab.csv・links.csv）を DB に読み込み、足りないベクトルを作る。
 
 実行: cd backend && uv run python -m app.seed（embedder を起動してから）
 何度やり直しても同じ結果になる。ベクトルが無い言葉だけを作るので、途中から再開できる。
@@ -10,11 +10,16 @@ BATCH = 64
 
 
 def run() -> dict[str, int]:
-    with db.connect() as conn:
-        conn.executescript(db.SCHEMA)
-        loaded = db.load_vocab(conn)
+    try:
+        with db.connect() as conn:
+            db.ensure_schema(conn)
+            loaded = db.load_vocab(conn)
+            common = conn.execute("SELECT COUNT(*) FROM words WHERE common = 1").fetchone()[0]
+    except db.SchemaVersionError as e:
+        print(e)
+        raise SystemExit(1)
     print(
-        f"言葉: 追加 {loaded['words_added']}・更新 {loaded['words_updated']} / "
+        f"言葉: 追加 {loaded['words_added']}・更新 {loaded['words_updated']}（よく使う語 {common}） / "
         f"つながり: 追加 {loaded['links_added']}・飛ばした {loaded['links_skipped']}"
     )
 
@@ -54,7 +59,7 @@ def run() -> dict[str, int]:
             "SELECT COUNT(*) FROM embeddings WHERE model = ?", (model,)
         ).fetchone()[0]
     print(f"いま: 言葉 {words}・つながり {links}・ベクトル {vectors_n}")
-    return {"words": words, "links": links, "vectors": vectors_n}
+    return {"words": words, "links": links, "vectors": vectors_n, "common": common}
 
 
 if __name__ == "__main__":

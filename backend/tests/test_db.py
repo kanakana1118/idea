@@ -1,0 +1,126 @@
+import json
+import sqlite3
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import config, db, seed
+from app.main import app
+
+
+def write_csv(path, text):
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+@pytest.fixture
+def two_files(tmp_path):
+    common = write_csv(
+        tmp_path / "vocab_common.csv",
+        "word,reading,pos,common,gloss,jmdict_id\n"
+        "夜,よる,n,1,night,1\n"
+        "月,つき,n,1,moon,2\n"
+        "海,うみ,n,1,sea,3\n",
+    )
+    vocab = write_csv(
+        tmp_path / "vocab.csv",
+        "word,reading,pos,common,gloss,jmdict_id,hue,note\n"
+        "月,つき,n,1,moon,2,黄,vocab 側\n"
+        "山,やま,n,0,mountain,4,緑,\n"
+        "空,そら,n,,sky,5,青,\n",
+    )
+    return vocab, common
+
+
+def load(vocab, common, links=None):
+    with db.connect() as conn:
+        conn.execute("DELETE FROM words")
+        return db.load_vocab(conn, vocab, links or vocab.parent / "none.csv", common)
+
+
+def rows():
+    with db.connect() as conn:
+        return {r["text"]: r for r in conn.execute("SELECT * FROM words")}
+
+
+def test_two_files_are_merged(client, two_files):
+    vocab, common = two_files
+    result = load(vocab, common)
+    assert result["words_added"] == 5 and result["words_updated"] == 0  # 夜・月・海・山・空
+    words = rows()
+    assert set(words) == {"夜", "月", "海", "山", "空"}
+    assert [words[t]["common"] for t in ["夜", "月", "海", "山", "空"]] == [1, 1, 1, 0, 0]
+
+
+def test_attrs_come_from_vocab_csv_when_in_both(client, two_files):
+    vocab, common = two_files
+    load(vocab, common)
+    words = rows()
+    assert json.loads(words["月"]["attrs"])["hue"] == "黄"
+    assert json.loads(words["月"]["attrs"])["note"] == "vocab 側"
+    assert "hue" not in json.loads(words["夜"]["attrs"])  # common だけの語に属性の列は無い
+
+
+def test_load_twice_updates_all(client, two_files):
+    vocab, common = two_files
+    load(vocab, common)
+    with db.connect() as conn:
+        again = db.load_vocab(conn, vocab, vocab.parent / "none.csv", common)
+    assert again["words_added"] == 0 and again["words_updated"] == 5
+    assert len(rows()) == 5
+
+
+def test_common_csv_is_optional(client):
+    # tests/data/ には vocab_common.csv が無い
+    assert not (config.DATA_DIR / "vocab_common.csv").exists()
+    with db.connect() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM words").fetchone()[0] == 200
+        assert conn.execute("SELECT COUNT(*) FROM words WHERE common = 1").fetchone()[0] == 0
+
+
+def test_new_db_has_schema_version(client):
+    with db.connect() as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
+
+
+def make_old_db(path):
+    """001 のころの DB（common の列も版の番号も無い）。"""
+    conn = sqlite3.connect(path)
+    conn.executescript(
+        "CREATE TABLE words (id INTEGER PRIMARY KEY, text TEXT UNIQUE NOT NULL,"
+        " attrs TEXT NOT NULL DEFAULT '{}', origin TEXT NOT NULL);"
+        "INSERT INTO words (text, origin) VALUES ('夜', 'vocab');"
+    )
+    conn.commit()
+    conn.close()
+
+
+def test_old_db_stops_with_guide_and_is_not_changed(tmp_path, monkeypatch, fake):
+    old = tmp_path / "old.db"
+    make_old_db(old)
+    monkeypatch.setenv("DB_PATH", str(old))
+    before = old.read_bytes()
+
+    with pytest.raises(db.SchemaVersionError) as e:
+        db.init_db()
+    message = str(e.value)
+    assert "この DB の版 0・いまの版 1" in message
+    assert f"rm {old}" in message and "app.seed" in message
+
+    with pytest.raises(SystemExit) as exit_info:
+        seed.run()
+    assert exit_info.value.code == 1
+
+    with pytest.raises(db.SchemaVersionError):
+        with TestClient(app):
+            pass
+    assert old.read_bytes() == before
+
+
+def test_seed_prints_guide_for_old_db(tmp_path, monkeypatch, fake, capsys):
+    old = tmp_path / "old.db"
+    make_old_db(old)
+    monkeypatch.setenv("DB_PATH", str(old))
+    with pytest.raises(SystemExit):
+        seed.run()
+    assert "DB を作り直してください" in capsys.readouterr().out
