@@ -7,6 +7,14 @@
 
 ---
 
+## 2026-11-12 06:29〜07:00　kanakana1118（kanakana1118 の PC・Claude Code）
+
+- やったこと: sii-nph の AI（Antigravity）に読ませる、Windows の DB の作り直しと seed の計測の手順書 `docs/rebuild-db-windows.md` を書いた（embedder の起動・作り直し・計測・`docs/machines.md` などへの記録・PR まで）。README・GEMINI.md・tasks.md に案内を足した。計画は `docs/plan/20261112-0629_rebuild-db-windows.md`
+- 決まったこと: 作り直しと計測は、**003 のマージ後に1回**にする（003 で DB の形の版が上がり、作り直しがもう1回要るのを避けるため。Windows の seed は約17分の見込み）。手順書は、003 がマージ済みかを最初に確かめ、未マージなら止まる。003 は、この PR を待たず、main から別ブランチで進められる
+- 確かめたこと: 手順書のコマンドを Mac で、別の DB で動かした（seed 約1分12秒・2回目 約0.5秒・近い言葉の応答 約0.065〜0.07秒）。この会話を知らないサブエージェントに読ませて、`cd` の位置・`time` が `sh` で使えないこと・`ls -la` にユーザー名が出ること・003 のあとは `/api/expand` が無いことなどの指摘を直した
+- 次: この PR を先にマージする。003 のマージ後に、sii-nph が AI に手順書を読ませて、DB の作り直しと計測を行う
+
+
 ## 2026-11-10 22:56〜23:30　kanakana1118（kanakana1118 の PC・Claude Code）
 
 - やったこと: MVP 002 土台を実装した。JMdict のよく使う語 19,167語を `backend/data/vocab_common.csv` に書き出すスクリプト（`build_common_vocab.py`）、2つの語彙表をまとめて読み込む処理（合わせて19,217語）、`words.common` 列、DB の形の版（`PRAGMA user_version`）と、版が違う DB で止まって作り直しの案内を出す処理を作った。README・AGENTS.md・NOTICE.md・tasks.md・machines.md を合わせた。仕様書は `docs/specs/002-foundation.md`、計画は `docs/plan/20261110-2300_mvp-002-foundation.md`
