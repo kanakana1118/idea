@@ -71,6 +71,7 @@ def test_expand_adds_unknown_word(seeded):
     with db.connect() as conn:
         row = db.get_word(conn, "ほうき星の夜")
         assert row["origin"] == "user"
+        assert row["common"] == 0
 
 
 def test_expand_unknown_word_embedder_down(client, fake):

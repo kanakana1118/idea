@@ -11,12 +11,16 @@ import numpy as np
 
 from . import config
 
+# DB の形（表・列）を変えるたびに1つ上げる。000・001 の DB は版の番号を持たない（0）
+SCHEMA_VERSION = 1
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS words (
     id INTEGER PRIMARY KEY,
     text TEXT UNIQUE NOT NULL,
     attrs TEXT NOT NULL DEFAULT '{}',
-    origin TEXT NOT NULL
+    origin TEXT NOT NULL,
+    common INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS links (
     from_id INTEGER,
@@ -36,6 +40,10 @@ CREATE TABLE IF NOT EXISTS stock (
 """
 
 
+class SchemaVersionError(Exception):
+    """DB の形の版が、いまのアプリと違う。メッセージに、作り直しの案内が入っている。"""
+
+
 @contextmanager
 def connect() -> Iterator[sqlite3.Connection]:
     path = config.db_path()
@@ -52,10 +60,27 @@ def connect() -> Iterator[sqlite3.Connection]:
         conn.close()
 
 
-def init_db() -> None:
-    """テーブルが無ければ作る。words が空なら、語彙表を読み込む（ベクトルは作らない）。"""
-    with connect() as conn:
+def ensure_schema(conn: sqlite3.Connection) -> None:
+    """表の準備。新しい DB なら作って版を書く。版が違う DB は、書き換えずに SchemaVersionError で止める。"""
+    tables = conn.execute(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+    ).fetchone()[0]
+    if tables == 0:
         conn.executescript(SCHEMA)
+        conn.execute(f"PRAGMA user_version = {int(SCHEMA_VERSION)}")
+        return
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    if version != SCHEMA_VERSION:
+        raise SchemaVersionError(
+            f"DB の形が古いか新しいため、使えません（この DB の版 {version}・いまの版 {SCHEMA_VERSION}）。"
+            f"DB を作り直してください: rm {config.db_path()} && cd backend && uv run python -m app.seed"
+        )
+
+
+def init_db() -> None:
+    """表が無ければ作る。words が空なら、語彙表を読み込む（ベクトルは作らない）。"""
+    with connect() as conn:
+        ensure_schema(conn)
         count = conn.execute("SELECT COUNT(*) FROM words").fetchone()[0]
         if count == 0:
             load_vocab(conn)
@@ -66,33 +91,54 @@ def read_csv(path: Path) -> list[dict[str, str]]:
         return list(csv.DictReader(f))
 
 
+def merge_vocab(vocab_path: Path, common_path: Path) -> dict[str, dict]:
+    """vocab_common.csv（無くてもよい）と vocab.csv を、言葉ごとに1つにまとめる。
+
+    attrs は、vocab.csv にある言葉は vocab.csv の行を使う。common は、どちらかで 1 なら 1。
+    """
+    merged: dict[str, dict] = {}
+    files = [common_path, vocab_path] if common_path.exists() else [vocab_path]
+    for path in files:
+        for row in read_csv(path):
+            text = (row.get("word") or "").strip()
+            if not text:
+                continue
+            attrs = {k: v for k, v in row.items() if k != "word" and k is not None}
+            is_common = (row.get("common") or "").strip() == "1"
+            before = merged.get(text)
+            merged[text] = {"attrs": attrs, "common": is_common or bool(before and before["common"])}
+    return merged
+
+
 def load_vocab(
     conn: sqlite3.Connection,
     vocab_path: Path | None = None,
     links_path: Path | None = None,
+    common_path: Path | None = None,
 ) -> dict[str, int]:
-    """vocab.csv と links.csv を読み込む。何度やっても同じ結果になる。
+    """vocab_common.csv・vocab.csv・links.csv を読み込む。何度やっても同じ結果になる。
 
     戻り値: 件数のまとめ（words_added・words_updated・links_added・links_skipped）
     """
     vocab_path = vocab_path or config.DATA_DIR / "vocab.csv"
     links_path = links_path or config.DATA_DIR / "links.csv"
+    common_path = common_path or config.DATA_DIR / "vocab_common.csv"
     result = {"words_added": 0, "words_updated": 0, "links_added": 0, "links_skipped": 0}
 
-    for row in read_csv(vocab_path):
-        text = (row.get("word") or "").strip()
-        if not text:
-            continue
-        attrs = {k: v for k, v in row.items() if k != "word" and k is not None}
-        attrs_json = json.dumps(attrs, ensure_ascii=False)
+    for text, item in merge_vocab(vocab_path, common_path).items():
+        attrs_json = json.dumps(item["attrs"], ensure_ascii=False)
+        common = 1 if item["common"] else 0
         found = conn.execute("SELECT id FROM words WHERE text = ?", (text,)).fetchone()
         if found:
-            conn.execute("UPDATE words SET attrs = ? WHERE id = ?", (attrs_json, found["id"]))
+            conn.execute(
+                "UPDATE words SET attrs = ?, common = ? WHERE id = ?",
+                (attrs_json, common, found["id"]),
+            )
             result["words_updated"] += 1
         else:
             conn.execute(
-                "INSERT INTO words (text, attrs, origin) VALUES (?, ?, 'vocab')",
-                (text, attrs_json),
+                "INSERT INTO words (text, attrs, origin, common) VALUES (?, ?, 'vocab', ?)",
+                (text, attrs_json, common),
             )
             result["words_added"] += 1
 

@@ -26,6 +26,7 @@
 
 - [x] 000 試作（[docs/specs/000-hello.md](docs/specs/000-hello.md)）
 - [x] 001 Claude の UI/UX 案「言葉の中を歩く」（[docs/specs/001-ui-proposal.md](docs/specs/001-ui-proposal.md)）
+- [x] 002 MVP の土台: よく使う語 約1.9万語の語彙表・DB の版と作り直しの手順（[docs/specs/002-foundation.md](docs/specs/002-foundation.md)）
 
 ## 準備
 
@@ -60,7 +61,7 @@ cd ../frontend && npm install
 
 設定を変えたいときだけ、各フォルダの `.env.example` を `.env` にコピーして直す（`.env` はコミットしない）。
 
-語彙表の読み込み（embedder を起動してから。何度やっても同じ結果になり、ベクトルが無い言葉だけ作る）:
+語彙表（`vocab_common.csv` のよく使う語 19,167語と、`vocab.csv` の200語。合わせて19,217語）の読み込み（embedder を起動してから。何度やっても同じ結果になり、ベクトルが無い言葉だけ作る）。時間の目安は、Mac で約1分14秒、Windows で約17分（見込み。記録は [docs/machines.md](docs/machines.md)）:
 
 ```sh
 cd backend && uv run python -m app.seed
@@ -83,13 +84,21 @@ cd backend && uv run fastapi dev app/main.py                           # :8000
 cd frontend && npm run dev                                             # :5173
 ```
 
-embedder は無くても画面は動く（「近い言葉」「掛け合わせ」は出ない。links.csv を外したので、今の語彙表では言葉が出ない）。
+embedder は無くても画面は動く（辞書にある言葉は、ベクトルが DB にあれば近い言葉が出る。新しい言葉の「近い言葉」「掛け合わせ」は出ない）。
 
-語彙表（`backend/data/vocab.csv`）を入れ替えたら、DB を作り直す（読み込みは足すだけなので、古い言葉が残るため）。001 のストックも消える:
+### DB の作り直し
+
+次のどちらかのときに、DB を作り直す。001 のストックも消える:
+
+- 語彙表（`backend/data/vocab_common.csv`・`vocab.csv`）を入れ替えたとき（読み込みは足すだけなので、古い言葉が残るため）
+- DB の形の版（`backend/app/db.py` の `SCHEMA_VERSION`）が変わったとき。版が違う DB では、バックエンドの起動と seed が止まり、同じコマンドが案内として出る
 
 ```sh
 rm backend/data/idea.db && cd backend && uv run python -m app.seed
 ```
+
+- **002 をマージしたら、2人とも1回作り直す**（DB の形と語彙表が変わったため）
+- ブランチを行き来するなど、作り直したくないときは、環境変数 `DB_PATH` で DB を分ける（例 `DB_PATH=data/other.db`。seed とバックエンドの両方に付ける）
 
 ## フォルダ構成
 
@@ -140,7 +149,7 @@ PR を出したとき・PR に push したときに、GitHub がテストとビ�
 
 ## 出典
 
-- 語彙表（`backend/data/vocab.csv`）の言葉は、[JMdict](https://www.edrdg.org/jmdict/j_jmdict.html)（[EDRDG](https://www.edrdg.org/)、[CC BY-SA 4.0](https://www.edrdg.org/edrdg/licence.html)）から取った。語彙表も CC BY-SA 4.0。くわしくは [backend/data/NOTICE.md](backend/data/NOTICE.md)
+- 語彙表（`backend/data/vocab_common.csv`・`vocab.csv`）の言葉は、[JMdict](https://www.edrdg.org/jmdict/j_jmdict.html)（[EDRDG](https://www.edrdg.org/)、[CC BY-SA 4.0](https://www.edrdg.org/edrdg/licence.html)）から取った。語彙表も CC BY-SA 4.0。くわしくは [backend/data/NOTICE.md](backend/data/NOTICE.md)
 
 ## DB を共有しない理由
 
@@ -154,6 +163,12 @@ PR を出したとき・PR に push したときに、GitHub がテストとビ�
 
 ## メモ
 
+- 002 の土台（2026-11-10。Mac・M1）
+  - `vocab_common.csv` は19,167語（約1.3MB）。`vocab.csv` の200語のうち、よく使う語の150語は重なるので、DB は19,217語。作るのは `backend/scripts/build_common_vocab.py`（整え方は `sample_jmdict.py` と同じ）
+  - seed: 約1分14秒（ベクトル19,217本）。2回目は約0.5秒で何も増えない。DB は約82MB
+  - `/api/expand` は約65〜75ミリ秒（1.9万語との cos類似度を、numpy の行列で1回計算する）。ベクトルの読み込みが入る最初の1回は約0.45秒
+  - 近い言葉は、1.9万語では自然に出る（夜 → 夜間 0.981・よる 0.976・夜中 0.973・ナイト 0.964。猫 → 子猫・山猫・動物・虎）。8位までの点数は 0.91〜0.98 に固まるので、線の太さは相対値にする（`docs/mvp.md` の「5.」）
+  - 古い DB（版 0）でバックエンドを起動すると、止まって作り直しの案内が出る。DB のファイルは書き換えない
 - 属性付け用の200語（2026-11-10）
   - JMdict（2026-11-02、21.9万項目）を、名詞・形容詞・動詞にしぼり、古い語・俗語・固有名詞などの印を除くと約17.1万語（よく使う語の印つきは約1.9万語）。そこから150語＋50語を無作為に選んだ（`backend/scripts/sample_jmdict.py`、種 20261110）。付け方は [docs/labeling-200.md](docs/labeling-200.md)
   - 地名（ブリスベン・ヒマラヤ）は、JMdict で固有名詞の印が付いていないことがあり、混ざる

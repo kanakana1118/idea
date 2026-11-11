@@ -7,6 +7,13 @@
 
 ---
 
+## 2026-11-10 22:56〜23:30　kanakana1118（kanakana1118 の PC・Claude Code）
+
+- やったこと: MVP 002 土台を実装した。JMdict のよく使う語 19,167語を `backend/data/vocab_common.csv` に書き出すスクリプト（`build_common_vocab.py`）、2つの語彙表をまとめて読み込む処理（合わせて19,217語）、`words.common` 列、DB の形の版（`PRAGMA user_version`）と、版が違う DB で止まって作り直しの案内を出す処理を作った。README・AGENTS.md・NOTICE.md・tasks.md・machines.md を合わせた。仕様書は `docs/specs/002-foundation.md`、計画は `docs/plan/20261110-2300_mvp-002-foundation.md`
+- 決まったこと: 版が違う DB は、動かし続けずに起動を止める（古い DB は `common` 列が無く、seed が途中で失敗するため）。`vocab.csv` は人が属性を付けたので、`sample_jmdict.py` は動かし直さない
+- 分かったこと: Mac の seed は約1分14秒（ベクトル19,217本）。`/api/expand` は約70ミリ秒。1.9万語で、近い言葉は自然に出る。Windows の seed は未計測（約17分の見込み）
+- 次: 002 をマージしたら、2人とも DB を作り直す（README の「DB の作り直し」）。Windows の seed の時間を測る。003（網）の仕様書を書いて始める
+
 ## 2026-11-10 17:00〜17:40　kanakana1118（kanakana1118 の PC・Claude Code）
 
 - やったこと: MVP の実装計画書 `docs/mvp.md` を書いた（範囲・語彙表・DB・API・画面と、切り分けの順番）。`docs/decisions.md` の「7.」、`docs/tasks.md`（MVP の節）、README、AGENTS.md を合わせた。計画は `docs/plan/20261110-1711_mvp-plan.md`

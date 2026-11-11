@@ -31,6 +31,8 @@ cd backend && rm -f data/bench.db && time DB_PATH=data/bench.db uv run python -m
   | mps（いつもの） | 約0.033秒 | 約1.1秒 |
   | cpu（比べる用に `EMBED_DEVICE=cpu`） | 約0.076秒 | 約1.3秒 |
 
+- 約1.9万語（19,217語）の読み込み（2026-11-10、MVP 002、mps）: 約1分14秒。2回目（何も増えない）は約0.5秒。DB は約82MB
+
 ## Windows（もう1人）
 
 - 機械（持ち主の申告）: Intel Core Ultra 5 134U（4.40 GHz）・メモリ16GB・Intel Graphics（128MB）・NPU は Intel AI Boost
@@ -48,6 +50,7 @@ cd backend && rm -f data/bench.db && time DB_PATH=data/bench.db uv run python -m
 
   - 目安（1語が1秒以内、約200語が1分以内）を満たす。Mac の cpu（約0.076秒・約1.3秒）と比べると、1語は約2倍、200語の読み込みは約8倍かかる
   - 画面の動作は、ユーザーが Windows の Chrome で確認した
+  - 約1.9万語の読み込みは、まだ測っていない（Mac の約1分14秒から、約17分の見込み）。MVP 002 をマージして作り直すときに、測って書く
 - つまずいた点
   - `powershell.exe`・`wsl.exe` が WSL の中から呼べず、Windows 側の型番は持ち主に聞いて集めた
   - `gh` のログインが切れていた（`gh auth status` で「token が無効」）。`gh auth login -h github.com` で入り直した

@@ -41,7 +41,7 @@ decisions.md の「1. 使う流れ」に沿って並べる。
 - 新しいファイル `backend/data/vocab_common.csv`（列 `word`・`reading`・`pos`・`common`・`gloss`・`jmdict_id`）を、新しいスクリプト `backend/scripts/build_common_vocab.py` で作る。整え方は `backend/scripts/sample_jmdict.py` の `candidates()` をそのまま使う
 - `backend/data/vocab.csv`（200語。sii-nph が属性を付けるファイル）は、そのまま残す
 - 読み込み（`backend/app/db.py` の `load_vocab`）は、2つのファイルを両方読む。同じ言葉は1つにまとめ、属性の列は vocab.csv の値を使う
-- 読み込み（seed）の時間の目安: Mac 約1.5分・Windows 約17分
+- 読み込み（seed）の時間の目安: Mac 約1分14秒（002 で測った）・Windows 約17分（見込み）
 - 出典とライセンス（CC BY-SA 4.0）は、`backend/data/NOTICE.md` に足す
 
 ## 3. DB
