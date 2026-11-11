@@ -7,6 +7,13 @@
 
 ---
 
+## 2026-11-12 07:38〜08:56　kanakana1118（kanakana1118 の PC・Claude Code）
+
+- やったこと: 別の人の PC で、その人の AI にやらせる手順書を作る流れを、Claude Code の skill `ai-handoff-doc`（`.claude/skills/ai-handoff-doc/`）にした。中身は、流れ（計画 → 書く → 自分の PC で確かめる → 会話を知らないサブエージェントでの読み合わせ → 整頓 → 仕上げ）と、`docs/rebuild-db-windows.md`（PR #12）の読み合わせ7回で出た落とし穴の一覧、読み合わせの頼み方のひな形。CLAUDE.md と README に案内を1行ずつ足した。計画は `docs/plan/20261112-0738_ai-handoff-skill.md`
+- 決まったこと: skill はこのリポジトリに置く（Claude Code だけが読む。Antigravity は読まない）。読み合わせの結果は、手順書を書き直す前にユーザーに報告する。終わる目安は「止まる」が0件
+- 確かめたこと: skill そのものを、会話を知らないサブエージェントに1回読ませた（止まる4・迷う15・細かい7）。相手の PC の前提を確かめる手順・ファイルを消す作業を `git worktree` で確かめること・小さい作業の省き方・push と PR のあとで main に戻すこと、などを直した
+- 次: PR #12 と、この PR をマージする。次に手順書を作るときに、この skill を使って、足りない所を直す
+
 ## 2026-11-10 22:56〜23:30　kanakana1118（kanakana1118 の PC・Claude Code）
 
 - やったこと: MVP 002 土台を実装した。JMdict のよく使う語 19,167語を `backend/data/vocab_common.csv` に書き出すスクリプト（`build_common_vocab.py`）、2つの語彙表をまとめて読み込む処理（合わせて19,217語）、`words.common` 列、DB の形の版（`PRAGMA user_version`）と、版が違う DB で止まって作り直しの案内を出す処理を作った。README・AGENTS.md・NOTICE.md・tasks.md・machines.md を合わせた。仕様書は `docs/specs/002-foundation.md`、計画は `docs/plan/20261110-2300_mvp-002-foundation.md`
