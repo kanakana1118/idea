@@ -52,7 +52,7 @@ gh pr list --state merged --limit 10
   3. `gh pr list` に、003 の PR が残っていない
 - 分かったことを、持ち主に短く伝える: 003 がマージ済みなこと、アプリが求める DB の形の版（`grep "^SCHEMA_VERSION" backend/app/db.py`）
 - 語彙表の数を確かめる: `wc -l backend/data/vocab_common.csv` が `19168`（見出し1行＋19,167語。語彙表を入れ替えたときだけ、数が変わる）
-- `DB_PATH` が設定されていないか確かめる: `echo "${DB_PATH:-なし}"` と `grep DB_PATH backend/.env`（`.env` が無ければ、何も出ない）。設定されていたら、持ち主に伝える（この手順書の `backend/data/idea.db` が、別のファイルを指さなくなる）
+- `DB_PATH` が設定されていないか確かめる: `echo "${DB_PATH:-なし}"` と `grep DB_PATH backend/.env`（`.env` が無ければ、何も出ない）。設定されていたら、**ここで止めて、持ち主に相談する**（この手順書の `backend/data/idea.db` が別のファイルを指さなくなり、`rm` が別のファイルを消す・seed が別の DB に足す、という食い違いが起きる）。持ち主が、その DB を使う／設定を外す、のどちらかを決めるまで、手順2以降に進まない
 - 持ち主に、やり方（計測する／作り直すだけ）を聞く。この手順書を見せて、承認をもらう（上の「計画」）。そのあと、作業ブランチを切り、計画のファイルを入れてコミットする。ブランチ名は、計測するなら `docs/machines-seed-time`、作り直すだけなら `docs/rebuild-db`
 
   ```sh
