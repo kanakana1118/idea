@@ -1,109 +1,44 @@
-// 言葉の配置と距離の計算。画面の部品から分けた、純粋な関数だけを置く（状態も DOM も触らない）。
-// 座標は「世界の座標」（ピクセル単位の x, y）。
-import type { LinkedWord, SimilarWord } from './api'
+// 網の配置・線の太さ・カメラの計算。画面の部品から分けた、純粋な関数だけを置く（状態も DOM も触らない）。
+// 座標は「世界の座標」（ピクセル単位の x, y）。カメラの cx, cy は、画面の真ん中に来る世界の点。
+import type { Work, WorkEdge } from './api'
 
 export type Point = { x: number; y: number }
-export type Center = Point & { word: string }
-
-export type Placed = Point & {
-  text: string
-  kind: 'link' | 'near'
-  font: number // 文字の大きさ（px）
-  rank?: number // near のときだけ
-}
-
+export type Size = { w: number; h: number }
 export type Camera = { cx: number; cy: number; scale: number }
 
-export const CENTER_FONT = 28
-const MIN_FONT = 15
-const MAX_FONT = 18
-
-/** 言葉を置く場所の余白（px）。上は入力欄、下は意外さのつまみとストックの帯。言葉がその裏に隠れないように */
-export const FIELD_PAD = { top: 70, bottom: 130, left: 40, right: 40 }
-
-type Size = { w: number; h: number }
-
-/** 距離の基準 D: 言葉を置く場所（余白を除いた所）の、幅と高さの小さいほう */
-export function fieldD(size: Size): number {
-  return Math.max(
-    200,
-    Math.min(size.w - FIELD_PAD.left - FIELD_PAD.right, size.h - FIELD_PAD.top - FIELD_PAD.bottom),
-  )
-}
-
-/** 画面の上で、カメラの中心を置く点（言葉を置く場所の真ん中） */
-function anchor(size: Size): Point {
-  return {
-    x: FIELD_PAD.left + (size.w - FIELD_PAD.left - FIELD_PAD.right) / 2,
-    y: FIELD_PAD.top + (size.h - FIELD_PAD.top - FIELD_PAD.bottom) / 2,
-  }
-}
-
-// 距離の割合（D は fieldD で求める）
-const LINK_RATIO = 0.22
-const NEAR_MIN = 0.16
-const NEAR_MAX = 0.46
-const RANK_SCALE = 130
+// ---- 数の定数 ----
+export const START_FONT = 20 // 始まりの言葉の文字の大きさ（px）
+export const WORD_FONT = 14 // ほかの言葉
+export const DOT_RADIUS = 2.5 // 間引いた言葉の点（px）
+const START_RING = 120 // 始まりの言葉が2語以上のときの、円の半径
+const RING_STEP = 220 // 段ごとに外へ広げる最小の幅
+const WORD_GAP = 16 // 言葉の四角どうしの余白（円周に並べるときの見積もり）
 const RELAX_ROUNDS = 30
+const RELAX_ROUNDS_BIG = 3 // 言葉が多い網では、押し離しの回数を減らす
+const BIG_NET = 800
+export const MIN_SCALE = 0.05
+export const MAX_SCALE = 2
+export const SHOW_ALL_SCALE = 1 // この拡大率以上なら、全部の文字を出す（配置は拡大率 1 で重ならないようにしてある）
+export const LEVELS = 10 // 線の太さの段の数
+export const WIDTH_MIN = 1 // 段 0 の太さ（px）
+export const WIDTH_MAX = 8 // 段 9 の太さ（px）
+const TOP_RATIO = 0.1 // 'rank' で、太くする線の割合
 
-/** 文字列の簡単なハッシュ（同じ言葉なら、いつも同じ値） */
-export function hashString(text: string): number {
-  let h = 2166136261
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i)
-    h = Math.imul(h, 16777619)
-  }
-  return h >>> 0
-}
+/** 線の太さの決め方。'rank' は点数の順位（上位1割を9段、残りは一番細い）、'minmax' は最小〜最大を10段に広げる */
+export type WidthMethod = 'rank' | 'minmax'
+export const WIDTH_METHOD: WidthMethod = 'rank'
 
-/** 近い順位 rank の言葉の、中心からの距離。点数ではなく順位を使う（点数は 0.85〜0.95 に固まるため） */
-export function nearDistance(rank: number, D: number): number {
-  const f = Math.min(1, Math.log(1 + rank) / Math.log(1 + RANK_SCALE))
-  return NEAR_MIN * D + (NEAR_MAX - NEAR_MIN) * D * f
-}
+// ---- 言葉の四角 ----
 
-/** 中心に近いほど大きい（15〜18px） */
-function fontFor(distance: number, D: number): number {
-  const t = Math.min(1, Math.max(0, (distance - NEAR_MIN * D) / ((NEAR_MAX - NEAR_MIN) * D)))
-  return MAX_FONT - (MAX_FONT - MIN_FONT) * t
-}
-
-/** 言葉の四角の大きさ（幅 ≒ 文字数 × 文字の大きさ、高さ ≒ 文字の大きさ × 1.4。ボタンの余白を少し足す） */
+/** 言葉の四角の大きさ（幅 ≒ 文字数 × 文字の大きさ、高さ ≒ 文字の大きさ × 1.4。余白を少し足す） */
 export function wordSize(text: string, font: number): { w: number; h: number } {
   return { w: [...text].length * font + 12, h: font * 1.4 }
-}
-
-/** つながりと近い言葉を交互に並べる（片方が尽きたら、残りを続ける） */
-function interleave<A, B>(a: A[], b: B[]): (['link', A] | ['near', B])[] {
-  const out: (['link', A] | ['near', B])[] = []
-  for (let i = 0; i < Math.max(a.length, b.length); i++) {
-    if (i < a.length) out.push(['link', a[i]])
-    if (i < b.length) out.push(['near', b[i]])
-  }
-  return out
-}
-
-/** 重なった四角を、少しずつ押し離す。center は動かさない（中心の言葉の四角）。完璧でなくてよい */
-function relax(items: Placed[], center: Center): void {
-  const boxes = items.map((p) => wordSize(p.text, p.font))
-  const cbox = wordSize(center.word, CENTER_FONT)
-  for (let round = 0; round < RELAX_ROUNDS; round++) {
-    let moved = false
-    for (let i = 0; i < items.length; i++) {
-      // 中心の言葉とは、こちらだけが動く
-      moved = push(items[i], boxes[i], center, cbox, 1) || moved
-      for (let j = i + 1; j < items.length; j++) {
-        moved = push(items[i], boxes[i], items[j], boxes[j], 0.5, true) || moved
-      }
-    }
-    if (!moved) break
-  }
 }
 
 type Box = { w: number; h: number }
 
 /** a と b の四角が重なっていたら、重なりの小さい軸の向きに a を share の割合だけ動かす（both なら b も逆向きに） */
-function push(a: Point, ab: Box, b: Point, bb: Box, share: number, both = false): boolean {
+function push(a: Point, ab: Box, b: Point, bb: Box, share: number, both: boolean): boolean {
   const ox = (ab.w + bb.w) / 2 - Math.abs(a.x - b.x)
   const oy = (ab.h + bb.h) / 2 - Math.abs(a.y - b.y)
   if (ox <= 0 || oy <= 0) return false
@@ -122,55 +57,157 @@ function push(a: Point, ab: Box, b: Point, bb: Box, share: number, both = false)
   return true
 }
 
-/** 中心のまわりに、つながりと近い言葉を配る。同じ入力なら、いつも同じ配置 */
-export function placeAround(
-  center: Center,
-  links: LinkedWord[],
-  similar: SimilarWord[],
-  D: number,
-): Placed[] {
-  const order = interleave(links, similar)
-  const n = order.length
-  const start = ((hashString(center.word) % 3600) / 3600) * Math.PI * 2
-  const items: Placed[] = order.map((entry, i) => {
-    const angle = start + (Math.PI * 2 * i) / n
-    const distance =
-      entry[0] === 'link' ? LINK_RATIO * D : nearDistance(entry[1].rank, D)
-    return {
-      text: entry[1].text,
-      kind: entry[0],
-      rank: entry[0] === 'near' ? entry[1].rank : undefined,
-      font: fontFor(distance, D),
-      x: center.x + Math.cos(angle) * distance,
-      y: center.y + Math.sin(angle) * distance,
+/** 重なった四角を、少しずつ押し離す。fixed の数だけ先頭の言葉は動かさない。完璧でなくてよい */
+function relax(points: Point[], boxes: Box[], fixed: number): void {
+  const rounds = points.length > BIG_NET ? RELAX_ROUNDS_BIG : RELAX_ROUNDS
+  for (let round = 0; round < rounds; round++) {
+    let moved = false
+    for (let i = 0; i < points.length; i++) {
+      for (let j = i + 1; j < points.length; j++) {
+        if (i < fixed && j < fixed) continue
+        if (i < fixed) moved = push(points[j], boxes[j], points[i], boxes[i], 1, false) || moved
+        else moved = push(points[i], boxes[i], points[j], boxes[j], 0.5, true) || moved
+      }
     }
+    if (!moved) break
+  }
+}
+
+// ---- 網の配置 ----
+
+export type PlacedNode = Point & { text: string; start: boolean; index: number }
+
+/**
+ * 網を放射状に置く。同じ入力なら、いつも同じ配置。
+ * 始まりの言葉は、1語なら真ん中、2語以上は小さな円。子は、親の扇の中に、段ごとに外へ置く。
+ */
+export function placeNet(work: Pick<Work, 'nodes' | 'start_words'>): PlacedNode[] {
+  const nodes = work.nodes
+  const n = work.start_words.length
+  const children = new Map<string, string[]>()
+  for (const node of nodes) {
+    if (node.parent === null) continue
+    children.set(node.parent, [...(children.get(node.parent) ?? []), node.text])
+  }
+  // 子の下にある言葉の数（自分を含む）。扇を分ける重み
+  const weight = new Map<string, number>()
+  const weigh = (text: string): number => {
+    const w = 1 + (children.get(text) ?? []).reduce((sum, c) => sum + weigh(c), 0)
+    weight.set(text, w)
+    return w
+  }
+  work.start_words.forEach((s) => weigh(s))
+
+  // 段ごとの半径
+  const depthOf = new Map(nodes.map((nd) => [nd.text, nd.depth]))
+  const widthByDepth = new Map<number, number>()
+  for (const nd of nodes) {
+    const w = wordSize(nd.text, nd.depth === 0 ? START_FONT : WORD_FONT).w + WORD_GAP
+    widthByDepth.set(nd.depth, (widthByDepth.get(nd.depth) ?? 0) + w)
+  }
+  const maxDepth = Math.max(0, ...nodes.map((nd) => nd.depth))
+  const radius: number[] = [n === 1 ? 0 : START_RING]
+  for (let d = 1; d <= maxDepth; d++) {
+    const needed = (widthByDepth.get(d) ?? 0) / (2 * Math.PI)
+    radius[d] = Math.max(radius[d - 1] + RING_STEP, needed)
+  }
+
+  const pos = new Map<string, Point>()
+  const place = (text: string, from: number, to: number) => {
+    const depth = depthOf.get(text) ?? 0
+    const angle = (from + to) / 2
+    pos.set(text, { x: Math.cos(angle) * radius[depth], y: Math.sin(angle) * radius[depth] })
+    const kids = children.get(text) ?? []
+    const total = kids.reduce((sum, k) => sum + (weight.get(k) ?? 1), 0)
+    let start = from
+    for (const k of kids) {
+      const span = ((to - from) * (weight.get(k) ?? 1)) / total
+      place(k, start, start + span)
+      start += span
+    }
+  }
+  const slice = (2 * Math.PI) / n
+  work.start_words.forEach((s, k) => {
+    const center = -Math.PI / 2 + slice * k
+    place(s, center - slice / 2, center + slice / 2)
   })
-  relax(items, center)
-  return items
+
+  const placed: PlacedNode[] = nodes.map((nd, index) => ({
+    text: nd.text,
+    start: nd.depth === 0,
+    index,
+    ...(pos.get(nd.text) ?? { x: 0, y: 0 }),
+  }))
+  relax(
+    placed,
+    placed.map((p) => wordSize(p.text, p.start ? START_FONT : WORD_FONT)),
+    n,
+  )
+  return placed
 }
 
-/** 掛け合わせで出た言葉を、2語の真ん中のまわりに、小さな円の形で並べる */
-export function placeBlend(mid: Point, texts: string[], D: number): (Point & { text: string })[] {
-  const radius = Math.max(60, 0.09 * D)
-  return texts.map((text, i) => {
-    const angle = -Math.PI / 2 + (Math.PI * 2 * i) / texts.length
-    return { text, x: mid.x + Math.cos(angle) * radius, y: mid.y + Math.sin(angle) * radius }
+// ---- 線の太さ ----
+
+/** 線ごとの太さの段（0〜9）。edges と同じ順で返す */
+export function edgeLevels(
+  edges: Pick<WorkEdge, 'score' | 'random'>[],
+  method: WidthMethod = WIDTH_METHOD,
+): number[] {
+  const count = edges.length
+  const levels = new Array<number>(count).fill(0)
+  if (count === 0) return levels
+  if (method === 'rank') {
+    const order = edges.map((_, i) => i).sort((a, b) => edges[b].score - edges[a].score || a - b)
+    const top = Math.ceil(count * TOP_RATIO)
+    for (let p = 0; p < top; p++) {
+      levels[order[p]] = LEVELS - 1 - Math.floor((p * (LEVELS - 1)) / top)
+    }
+    return levels
+  }
+  // 'minmax': 意外な枝は、最小・最大の計算から外す（点数がとても低く、ふつうの線が全部太い側に寄るため）
+  const normal = edges.filter((e) => !e.random).map((e) => e.score)
+  if (normal.length === 0) return levels
+  const min = Math.min(...normal)
+  const max = Math.max(...normal)
+  if (max === min) return levels
+  edges.forEach((e, i) => {
+    if (e.random) return
+    levels[i] = Math.min(LEVELS - 1, Math.floor(((e.score - min) / (max - min)) * LEVELS))
   })
+  return levels
 }
 
-export const mid = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
-
-/** ふだんのカメラ: 中心の言葉が画面の真ん中に来る */
-export function followCamera(center: Point): Camera {
-  return { cx: center.x, cy: center.y, scale: 1 }
+/** 段 → 線の太さ（画面の px）。段 0 が 1px、段 9 が 8px */
+export function edgeWidth(level: number): number {
+  return WIDTH_MIN + (level * (WIDTH_MAX - WIDTH_MIN)) / (LEVELS - 1)
 }
 
-/** 点が全部、言葉を置く場所に入るように引く（縮める）。大きくはしない（scale は 1 まで） */
-export function fitCamera(
-  points: Point[],
-  size: Size,
-  margin = 50, // 言葉の大きさの分の余白（世界の座標）
-): Camera {
+// ---- 間引き ----
+
+/** 文字を何個に1個出すか。拡大率が SHOW_ALL_SCALE 以上なら 1（全部）。縮めるほど大きくなる */
+export function labelStep(scale: number): number {
+  return scale >= SHOW_ALL_SCALE ? 1 : Math.ceil(SHOW_ALL_SCALE / scale)
+}
+
+/** この言葉の文字を出すか。始まりの言葉はいつも出す。ほかは nodes の順で step 個に1個 */
+export function showsLabel(node: Pick<PlacedNode, 'start' | 'index'>, step: number): boolean {
+  return node.start || node.index % step === 0
+}
+
+// ---- カメラ ----
+
+const clampScale = (s: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, s))
+
+/** 最初のカメラ: 始まりの言葉たちの真ん中を中心に、拡大率 1 */
+export function homeCamera(points: Point[]): Camera {
+  if (points.length === 0) return { cx: 0, cy: 0, scale: 1 }
+  const cx = points.reduce((s, p) => s + p.x, 0) / points.length
+  const cy = points.reduce((s, p) => s + p.y, 0) / points.length
+  return { cx, cy, scale: 1 }
+}
+
+/** 点が全部、画面に入るように引く（縮める）。大きくはしない（scale は 1 まで） */
+export function fitCamera(points: Point[], size: Size, margin = 60): Camera {
   if (points.length === 0) return { cx: 0, cy: 0, scale: 1 }
   const xs = points.map((p) => p.x)
   const ys = points.map((p) => p.y)
@@ -178,17 +215,32 @@ export function fitCamera(
   const maxX = Math.max(...xs) + margin
   const minY = Math.min(...ys) - margin
   const maxY = Math.max(...ys) + margin
-  const availW = Math.max(1, size.w - FIELD_PAD.left - FIELD_PAD.right)
-  const availH = Math.max(1, size.h - FIELD_PAD.top - FIELD_PAD.bottom)
-  const scale = Math.min(1, availW / (maxX - minX), availH / (maxY - minY))
-  // 点の範囲の真ん中を、カメラの中心にする（画面では、言葉を置く場所の真ん中に来る）
+  const scale = clampScale(
+    Math.min(1, Math.max(1, size.w) / (maxX - minX), Math.max(1, size.h) / (maxY - minY)),
+  )
   return { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, scale }
 }
 
-/** カメラ用の div の transform。カメラの中心が、言葉を置く場所の真ん中に来る */
+/** 画面の上で dx, dy（px）だけ、網を動かす */
+export function panBy(cam: Camera, dx: number, dy: number): Camera {
+  return { ...cam, cx: cam.cx - dx / cam.scale, cy: cam.cy - dy / cam.scale }
+}
+
+/** factor 倍に拡大縮小する。画面の点 at の下にある世界の点は、動かさない */
+export function zoomAt(cam: Camera, factor: number, at: Point, size: Size): Camera {
+  const scale = clampScale(cam.scale * factor)
+  const ax = at.x - size.w / 2
+  const ay = at.y - size.h / 2
+  return {
+    cx: cam.cx + ax / cam.scale - ax / scale,
+    cy: cam.cy + ay / cam.scale - ay / scale,
+    scale,
+  }
+}
+
+/** カメラ用の div の transform。カメラの中心が、画面の真ん中に来る */
 export function cameraTransform(cam: Camera, size: Size): string {
-  const a = anchor(size)
-  const tx = a.x - cam.cx * cam.scale
-  const ty = a.y - cam.cy * cam.scale
+  const tx = size.w / 2 - cam.cx * cam.scale
+  const ty = size.h / 2 - cam.cy * cam.scale
   return `translate(${tx}px, ${ty}px) scale(${cam.scale})`
 }
