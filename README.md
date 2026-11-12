@@ -27,6 +27,7 @@
 - [x] 000 試作（[docs/specs/000-hello.md](docs/specs/000-hello.md)）
 - [x] 001 Claude の UI/UX 案「言葉の中を歩く」（[docs/specs/001-ui-proposal.md](docs/specs/001-ui-proposal.md)）
 - [x] 002 MVP の土台: よく使う語 約1.9万語の語彙表・DB の版と作り直しの手順（[docs/specs/002-foundation.md](docs/specs/002-foundation.md)）
+- [x] 003 MVP の網: 始まりの画面・網を作って保存・線の太さ・意外な枝・移動と拡大縮小（[docs/specs/003-net.md](docs/specs/003-net.md)）
 
 ## 準備
 
@@ -84,20 +85,28 @@ cd backend && uv run fastapi dev app/main.py                           # :8000
 cd frontend && npm run dev                                             # :5173
 ```
 
-embedder は無くても画面は動く（辞書にある言葉は、ベクトルが DB にあれば近い言葉が出る。新しい言葉の「近い言葉」「掛け合わせ」は出ない）。
+embedder は無くても画面は動く（辞書にある言葉は、ベクトルが DB にあれば網を作れる。辞書に無い新しい言葉は、枝なしで置かれ、「embedder を起動すると網を広げられます」と出る）。
+
+### 使い方
+
+1. **始まり**: 言葉を入れる（入力欄は「＋」で5つまで）。「札にする」で札になる。思いつかないときは「思いつかない（ランダム）」で、基本語（今は JMdict の「よく使う語」）の5語が札として入る
+2. **札を確かめる**: 札を押すと、入れる ⇄ 外す（半透明）が切り替わる（入れた札は5つまで）。「ランダムを選び直す」で、ランダムの札だけ引き直す。意外さのつまみ（近い ↔ 意外）を決めて「生成する」
+3. **網**: ドラッグで移動、ホイール・指2本で拡大縮小、右下の「＋」「−」「全体」。縮めると、文字が間引かれて小さな点になる。言葉を押しても、まだ何も起きない（ピックは 004）
 
 ### DB の作り直し
 
-次のどちらかのときに、DB を作り直す。001 のストックも消える:
+DB の形の版（`backend/app/db.py` の `SCHEMA_VERSION`）は、DB の中の `PRAGMA user_version` に持つ。
 
-- 語彙表（`backend/data/vocab_common.csv`・`vocab.csv`）を入れ替えたとき（読み込みは足すだけなので、古い言葉が残るため）
-- DB の形の版（`backend/app/db.py` の `SCHEMA_VERSION`）が変わったとき。版が違う DB では、バックエンドの起動と seed が止まり、同じコマンドが案内として出る
+- **表の足し引きだけの変更は、自動で移る**: 起動（とseed）のときに、古い版を `MIGRATIONS` の手順で新しい版に書き換える（言葉とベクトルはそのまま。seed はやり直さない）。003 では、版 1 → 2 で `works`・`tree_edges` を足し、`links`・`stock` を消す（001 のストックは消える）
+- **作り直しが要る**のは、次のとき:
+  - 語彙表（`backend/data/vocab_common.csv`・`vocab.csv`）を入れ替えたとき（読み込みは足すだけなので、古い言葉が残るため）
+  - 版 0（000・001 のころの DB）や、アプリより新しい版の DB。バックエンドの起動と seed が止まり、同じコマンドが案内として出る
 
 ```sh
 rm backend/data/idea.db && cd backend && uv run python -m app.seed
 ```
 
-- **002 をマージしたら、2人とも1回作り直す**（DB の形と語彙表が変わったため）
+- **003 をマージしたら**、002 の DB（版 1）は、バックエンドを起動すれば自動で版 2 になる（作り直さなくてよい）
 - ブランチを行き来するなど、作り直したくないときは、環境変数 `DB_PATH` で DB を分ける（例 `DB_PATH=data/other.db`。seed とバックエンドの両方に付ける）
 
 ## フォルダ構成
@@ -107,9 +116,9 @@ AGENTS.md        AI への共通ルール（Claude Code と Antigravity の両�
 CLAUDE.md        Claude Code 用（AGENTS.md を読み込む）
 GEMINI.md        Antigravity 用（計画の写し方と、Windows のセットアップへの案内）
 embedder/        言葉をベクトルにするサーバー（main.py。OpenAI 互換の /v1/embeddings）
-backend/         FastAPI（app/ ルート・DB・embedder 呼び出し・cos類似度・seed、data/ 語彙表と出典（NOTICE.md・licenses/ ライセンスの写し）、scripts/ 語彙表を作るスクリプト、tests/（data/ はテスト用の語彙表））
-frontend/        React + TypeScript + Vite（src/api.ts 通信、layout.ts 配置と距離の計算、useIdea.ts 状態と操作、components/ 部品）
-prototypes/      過去の試作の丸ごとの写し（000-hello/。直さない。動かし方は中の README）
+backend/         FastAPI（app/ ルート・DB（版と自動の移し方）・embedder 呼び出し・cos類似度・網を作る tree.py・seed、data/ 語彙表と出典（NOTICE.md・licenses/ ライセンスの写し）、scripts/ 語彙表を作るスクリプト、tests/（data/ はテスト用の語彙表））
+frontend/        React + TypeScript + Vite（src/api.ts 通信、layout.ts 網の配置・線の太さ・カメラの計算、useIdea.ts 状態と操作、components/ 部品）
+prototypes/      過去の試作の丸ごとの写し（000-hello/・001-ui-proposal/。直さない。動かし方は中の README）
 docs/
   concept.md     アプリの構想
   decisions.md   アプリの中身で決まったこと（仕様書はここから書く）
@@ -163,6 +172,13 @@ PR を出したとき・PR に push したときに、GitHub がテストとビ�
 
 ## メモ
 
+- 003 の網（2026-11-12。Mac・M1。本物の embedder と、1.9万語の DB で確かめた）
+  - 網の大きさ: 5語・2段・6本で、線は 210 本（5 ×（6 ＋ 30 × 6））。言葉は、近い言葉が重なる分だけ減る（130〜170語。最大 215語）。作る時間は、最初の1回が約1.1秒（ベクトルの読み込みが入る）、2回目以降は約0.3秒。同じ seed なら同じ網になる
+  - 意外さのつまみ: 段4（30%）で、210 本のうち 68 本（32%）が意外な枝。意外な枝の点数は、近い枝（0.90〜0.98）より低く、0.81 から。ruri の点数は狭い幅に固まるので、意外な枝でも 0.8 台になる
+  - 線の太さ（`layout.ts` の `WIDTH_METHOD` で切り替え）: **rank** は、210 本のうち 189 本が一番細く、上位の21本だけが太い（段 9 が3本）。つまみを動かしても、段ごとの数はほぼ変わらない。**minmax** は、意外な枝を除いた最小〜最大を10段に広げるので、1〜9 段に連続して散らばり、全体に太めに見える（つまみが 0 のとき 5・11・8・19・37・51・31・28・9・11 本）。どちらを採るかは決めていない（2人で見て決める）
+  - 縮めた画面（拡大率 0.17 で 7 個に1個）は、文字が全体の1〜2割、残りは点。始まりの言葉は縮めても同じ大きさなので、「全体」では始まりの言葉どうしが重なる（始まりの言葉は、いつも出す決まりのため）。間引き方は sii-nph と相談する
+  - 画面の動作確認は、ヘッドレスの Chrome を DevTools Protocol で操作して行った（入力 → 札 → ランダム → 生成 → ホイールで縮める → ドラッグ → 全体）。リポジトリには入れていない
+  - つまずいた点: 網の画面の始まりの言葉のクラス名 `.start` が、始まりの画面の `.start` と同じで、CSS がぶつかった（`.origin` に変えた）
 - 002 の土台（2026-11-10。Mac・M1）
   - `vocab_common.csv` は19,167語（約1.3MB）。`vocab.csv` の200語のうち、よく使う語の150語は重なるので、DB は19,217語。作るのは `backend/scripts/build_common_vocab.py`（整え方は `sample_jmdict.py` と同じ）
   - seed: 約1分14秒（ベクトル19,217本）。2回目は約0.5秒で何も増えない。DB は約82MB
@@ -172,7 +188,7 @@ PR を出したとき・PR に push したときに、GitHub がテストとビ�
 - 属性付け用の200語（2026-11-10）
   - JMdict（2026-11-02、21.9万項目）を、名詞・形容詞・動詞にしぼり、古い語・俗語・固有名詞などの印を除くと約17.1万語（よく使う語の印つきは約1.9万語）。そこから150語＋50語を無作為に選んだ（`backend/scripts/sample_jmdict.py`、種 20261110）。付け方は [docs/labeling-200.md](docs/labeling-200.md)
   - 地名（ブリスベン・ヒマラヤ）は、JMdict で固有名詞の印が付いていないことがあり、混ざる
-  - links（人が書いたつながり）はアプリから外していく（`docs/decisions.md` の「7.」）。`links.csv` が無くても読み込める。今までの200語と80組は、テスト用に `backend/tests/data/` に移した
+  - links（人が書いたつながり）は、003 で表・読み込み・API を全部外した（`docs/decisions.md` の「7.」）。今までの200語は、テスト用に `backend/tests/data/` に移した
   - 無作為の200語どうしでは、近い言葉はゆるい（「冬」→ 冬物 0.96、ウッド 0.89）
 - 000 の試作（2026-11-03）
   - 語彙表: vocab.csv は200語、links.csv は中心の10語×8（80本）。中心の語どうし（夜-月 など）は、片方の向きだけに書く（`links` は向きなしで、逆向きの重複は読み込みで飛ばすため）
