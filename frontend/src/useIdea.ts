@@ -27,6 +27,10 @@ export type Card = { text: string; on: boolean; random: boolean }
 export type LineGroup = { width: number; coords: Float32Array }
 /** 配置: 放射状か、地図（バックエンドの座標） */
 export type LayoutKind = 'radial' | 'map'
+/** 表示する線: 木の線だけ（各言葉の最初の親 → 子）／次の段へ行く線まで／全部。始まりの言葉どうしの線は、いつも出す */
+export type LineMode = 'tree' | 'next' | 'all'
+/** 線の太さを比べる範囲: 全部の線で比べるか、表示する線だけで比べるか */
+export type WidthBasis = 'all' | 'shown'
 
 export const MAX_START = 5 // 始まりの言葉の数（バックエンドの MAX_START_WORDS と同じ）
 export const LEVEL_COUNT = 5 // 意外さのつまみの段の数（バックエンドの RANDOM_RATES と同じ）
@@ -64,6 +68,8 @@ export function useIdea(size: Size) {
   const [inputs, setInputs] = useState<string[]>([''])
   const [cards, setCards] = useState<Card[]>([])
   const [level, setLevel] = useState(0)
+  const [lineMode, setLineMode] = useState<LineMode>('tree')
+  const [widthBasis, setWidthBasis] = useState<WidthBasis>('all')
   const [net, setNet] = useState<Net | null>(null)
   const [busy, setBusy] = useState(false)
   const [camera, setCamera] = useState<Camera>(() => homeCamera([]))
@@ -292,17 +298,33 @@ export function useIdea(size: Size) {
   const lines: LineGroup[] = useMemo(() => {
     if (!net) return []
     const at = new Map(placed.map((p) => [p.text, p]))
-    const levels = edgeLevels(net.work.edges)
+    const depthOf = new Map(net.work.nodes.map((n) => [n.text, n.depth]))
+    const firstParent = new Map(net.work.nodes.map((n) => [n.text, n.parent]))
+    const edges = net.work.edges
+    const isShown = (e: api.WorkEdge) => {
+      const dp = depthOf.get(e.parent) ?? 0
+      const dc = depthOf.get(e.child) ?? 0
+      if (dp === 0 && dc === 0) return true // 始まりの言葉どうしの線は、いつも出す
+      if (lineMode === 'all') return true
+      if (lineMode === 'tree') return firstParent.get(e.child) === e.parent
+      return Math.abs(dp - dc) === 1
+    }
+    const shown = edges.map((_, i) => i).filter((i) => isShown(edges[i]))
+    // 太さの段は、全部の線で数えるか、表示する線だけで数える
+    const levels = new Map<number, number>()
+    const basis = widthBasis === 'all' ? edges.map((_, i) => i) : shown
+    const basisLevels = edgeLevels(basis.map((i) => edges[i]))
+    basis.forEach((i, k) => levels.set(i, basisLevels[k]))
     const byLevel: number[][] = Array.from({ length: LEVELS }, () => [])
-    net.work.edges.forEach((e, i) => {
-      const a = at.get(e.parent)
-      const b = at.get(e.child)
-      if (a && b) byLevel[levels[i]].push(a.x, a.y, b.x, b.y)
-    })
+    for (const i of shown) {
+      const a = at.get(edges[i].parent)
+      const b = at.get(edges[i].child)
+      if (a && b) byLevel[levels.get(i) ?? 0].push(a.x, a.y, b.x, b.y)
+    }
     return byLevel
       .map((coords, level) => ({ width: edgeWidth(level), coords: Float32Array.from(coords) }))
       .filter((g) => g.coords.length > 0)
-  }, [net, placed])
+  }, [net, placed, lineMode, widthBasis])
 
   return {
     screen,
@@ -328,6 +350,10 @@ export function useIdea(size: Size) {
     layout: net?.kind ?? 'radial',
     hasMap,
     setLayout,
+    lineMode,
+    setLineMode,
+    widthBasis,
+    setWidthBasis,
     pan,
     zoom,
     showAll,
