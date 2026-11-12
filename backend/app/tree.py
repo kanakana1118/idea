@@ -79,6 +79,16 @@ def _build(
     edges: list[tuple[int, int, float, bool]] = []
     frontier = [i for i in start_ids if i in index]
 
+    # 始まりの言葉どうしは、全部の組に線を引く（入れた順。前の言葉が親）。枝を出す前に引くので、枝の本数には数えない
+    for a in range(len(frontier)):
+        for b in range(a + 1, len(frontier)):
+            pa, pb = frontier[a], frontier[b]
+            if frozenset((pa, pb)) in linked:
+                continue
+            score = float(matrix[index[pa]] @ matrix[index[pb]])
+            edges.append((pa, pb, round(score, 4), False))
+            linked.add(frozenset((pa, pb)))
+
     for _ in range(depth):
         if not frontier:
             break

@@ -63,6 +63,7 @@ function App() {
           onIn={() => idea.zoom(1.5, undefined, true)}
           onOut={() => idea.zoom(1 / 1.5, undefined, true)}
           onAll={idea.showAll}
+          onText={idea.showText}
         />
       )}
       {idea.notice && (

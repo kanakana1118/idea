@@ -221,6 +221,11 @@ export function fitCamera(points: Point[], size: Size, margin = 60): Camera {
   return { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, scale }
 }
 
+/** 今の中心のまま、拡大率だけを SHOW_ALL_SCALE（全部の文字が出る、いちばん縮めた状態）にする */
+export function textCamera(cam: Camera): Camera {
+  return { ...cam, scale: SHOW_ALL_SCALE }
+}
+
 /** 画面の上で dx, dy（px）だけ、網を動かす */
 export function panBy(cam: Camera, dx: number, dy: number): Camera {
   return { ...cam, cx: cam.cx - dx / cam.scale, cy: cam.cy - dy / cam.scale }

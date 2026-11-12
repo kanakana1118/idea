@@ -72,6 +72,16 @@ def test_start_words_get_linked_without_new_words(seeded):
     assert [e["child"] for e in work["edges"] if e["parent"] == "月"] == ["宵", "星"]
 
 
+def test_all_start_words_are_linked_to_each_other(seeded):
+    work = post(seeded, words=["夜", "月", "星"], depth=1, branches=1).json()
+    check_graph(work)
+    pairs = {frozenset((e["parent"], e["child"])) for e in work["edges"]}
+    for pair in ({"夜", "月"}, {"夜", "星"}, {"月", "星"}):
+        assert frozenset(pair) in pairs
+    # 始まりの言葉どうしの線が先（入れた順）。枝の本数には数えない
+    assert [(e["parent"], e["child"]) for e in work["edges"][:3]] == [("夜", "月"), ("夜", "星"), ("月", "星")]
+
+
 def test_same_seed_same_net(seeded):
     make_common()
     first = post(seeded, words=["夜", "月"], level=4, seed=7).json()

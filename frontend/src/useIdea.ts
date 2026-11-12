@@ -5,6 +5,7 @@ import {
   edgeLevels,
   edgeWidth,
   fitCamera,
+  textCamera,
   homeCamera,
   panBy,
   placeNet,
@@ -213,6 +214,11 @@ export function useIdea(size: Size) {
     setCamera(fitCamera(net.placed, size))
   }, [net, size])
 
+  const showText = useCallback(() => {
+    setAnimating(true)
+    setCamera((c) => textCamera(c))
+  }, [])
+
   // ---- 描くための値 ----
   const lines: Line[] = useMemo(() => {
     if (!net) return []
@@ -263,6 +269,7 @@ export function useIdea(size: Size) {
     pan,
     zoom,
     showAll,
+    showText,
     health,
     backendDown,
     notice,
