@@ -11,10 +11,11 @@ export const START_FONT = 20 // 始まりの言葉の文字の大きさ（px）
 export const WORD_FONT = 14 // ほかの言葉
 export const DOT_RADIUS = 2.5 // 間引いた言葉の点（px）
 const START_RING = 120 // 始まりの言葉が2語以上のときの、円の半径
-const RING_STEP = 220 // 段ごとに外へ広げる最小の幅
+const RING_STEP = 220 // 段ごとに外へ広げる幅
+const RING_GAP = 40 // 1つの段を何本かの輪に分けるときの、輪と輪の幅
 const WORD_GAP = 16 // 言葉の四角どうしの余白（円周に並べるときの見積もり）
 const RELAX_ROUNDS = 30
-const RELAX_ROUNDS_BIG = 12 // 言葉が多い網では、押し離しの回数を減らす
+const RELAX_ROUNDS_BIG = 40 // 言葉が多い網では、押し離しの回数を減らす
 const BIG_NET = 800
 const GRID_W = 120 // 押し離しで、近くの言葉だけ比べるためのマス目の大きさ（世界の座標）
 const GRID_H = 48
@@ -126,25 +127,10 @@ export function placeNet(work: Pick<Work, 'nodes' | 'start_words'>): PlacedNode[
   }
   work.start_words.forEach((s) => weigh(s))
 
-  // 段ごとの半径
-  const depthOf = new Map(nodes.map((nd) => [nd.text, nd.depth]))
-  const widthByDepth = new Map<number, number>()
-  for (const nd of nodes) {
-    const w = wordSize(nd.text, nd.depth === 0 ? START_FONT : WORD_FONT).w + WORD_GAP
-    widthByDepth.set(nd.depth, (widthByDepth.get(nd.depth) ?? 0) + w)
-  }
-  const maxDepth = nodes.reduce((m, nd) => Math.max(m, nd.depth), 0)
-  const radius: number[] = [n === 1 ? 0 : START_RING]
-  for (let d = 1; d <= maxDepth; d++) {
-    const needed = (widthByDepth.get(d) ?? 0) / (2 * Math.PI)
-    radius[d] = Math.max(radius[d - 1] + RING_STEP, needed)
-  }
-
-  const pos = new Map<string, Point>()
+  // 角度: 親の扇を、子の下にある言葉の数に比べて分ける
+  const angleOf = new Map<string, number>()
   const place = (text: string, from: number, to: number) => {
-    const depth = depthOf.get(text) ?? 0
-    const angle = (from + to) / 2
-    pos.set(text, { x: Math.cos(angle) * radius[depth], y: Math.sin(angle) * radius[depth] })
+    angleOf.set(text, (from + to) / 2)
     const kids = children.get(text) ?? []
     const total = kids.reduce((sum, k) => sum + (weight.get(k) ?? 1), 0)
     let start = from
@@ -159,6 +145,35 @@ export function placeNet(work: Pick<Work, 'nodes' | 'start_words'>): PlacedNode[
     const center = -Math.PI / 2 + slice * k
     place(s, center - slice / 2, center + slice / 2)
   })
+
+  // 半径: 段ごとに、前の段の外側 ＋ RING_STEP から始める。言葉が円周に入りきらない段は、
+  // 輪を k 本に分け（RING_GAP ずつ外へ）、角度の順に1語ずつ別の輪へ振り分ける（千鳥）
+  const byDepth = new Map<number, string[]>()
+  const widthByDepth = new Map<number, number>()
+  for (const nd of nodes) {
+    const list = byDepth.get(nd.depth)
+    if (list) list.push(nd.text)
+    else byDepth.set(nd.depth, [nd.text])
+    const w = wordSize(nd.text, nd.depth === 0 ? START_FONT : WORD_FONT).w + WORD_GAP
+    widthByDepth.set(nd.depth, (widthByDepth.get(nd.depth) ?? 0) + w)
+  }
+  const maxDepth = nodes.reduce((m, nd) => Math.max(m, nd.depth), 0)
+  const radiusOf = new Map<string, number>()
+  let outer = n === 1 ? 0 : START_RING
+  for (const text of byDepth.get(0) ?? []) radiusOf.set(text, outer)
+  for (let d = 1; d <= maxDepth; d++) {
+    const base = outer + RING_STEP
+    const texts = (byDepth.get(d) ?? []).sort((a, b) => (angleOf.get(a) ?? 0) - (angleOf.get(b) ?? 0))
+    const rings = Math.max(1, Math.ceil((widthByDepth.get(d) ?? 0) / (2 * Math.PI * base)))
+    texts.forEach((text, i) => radiusOf.set(text, base + (i % rings) * RING_GAP))
+    outer = base + (rings - 1) * RING_GAP
+  }
+  const pos = new Map<string, Point>()
+  for (const nd of nodes) {
+    const angle = angleOf.get(nd.text) ?? 0
+    const r = radiusOf.get(nd.text) ?? 0
+    pos.set(nd.text, { x: Math.cos(angle) * r, y: Math.sin(angle) * r })
+  }
 
   const placed: PlacedNode[] = nodes.map((nd, index) => ({
     text: nd.text,
