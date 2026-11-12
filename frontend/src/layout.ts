@@ -26,7 +26,7 @@ const TOP_RATIO = 0.1 // 'rank' で、太くする線の割合
 
 /** 線の太さの決め方。'rank' は点数の順位（上位1割を9段、残りは一番細い）、'minmax' は最小〜最大を10段に広げる */
 export type WidthMethod = 'rank' | 'minmax'
-export const WIDTH_METHOD: WidthMethod = 'rank'
+export const WIDTH_METHOD: WidthMethod = 'minmax'
 
 // ---- 言葉の四角 ----
 
