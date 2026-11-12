@@ -7,6 +7,12 @@
 
 ---
 
+## 2026-11-12 17:00〜19:30　kanakana1118（kanakana1118 の PC・Claude Code）
+
+- やったこと: 003 の上に試作 `feat/003-canvas` を作った。語彙表の全部の言葉（1.9万語）を網に入れ（枝を広げ、届かなかった言葉は一番近い言葉に1本つなぐ）、網の画面を Canvas で描き直し、放射状と UMAP の地図（`app.make_map`・embedder の `/v1/umap`）を切り替えられるようにした。ほかに、始まりの言葉どうしの線と「文字全部」のボタンも 003 に足した。仕様書は `docs/specs/003-canvas.md`、計画は `docs/plan/20261112-1812_canvas-all-words.md`
+- 決まったこと: DB の版は上げず、`word_positions` を起動のときに足す（版3は 004 で使う見込み）。段は気にしない
+- 次: sii-nph と、生成した網だけの版と見比べて、採用するか決める（push と PR は、まだ決めていない）
+
 ## 2026-11-12 09:57〜11:40　kanakana1118（kanakana1118 の PC・Claude Code）
 
 - やったこと: MVP 003 網を実装した。DB を版 2 にし（`works`・`tree_edges` を足し、`links`・`stock` を消す。版 1 の DB は起動時に自動で移る）、`POST /api/works`（網を作って保存）・`GET /api/works/{id}`・`GET /api/start/random` を作り、001 の API を消した。画面は、始まり（入力 → 札 → 確かめる）と網（移動・拡大縮小・間引き・線の太さ）に置き換え、001 の画面は `prototypes/001-ui-proposal/` に写した。仕様書は `docs/specs/003-net.md`、計画は `docs/plan/20261112-0957_mvp-003-net.md`

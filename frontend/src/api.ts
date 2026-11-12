@@ -8,7 +8,13 @@ export type Health = {
   vectors: number
 }
 
-export type WorkNode = { text: string; depth: number; parent: string | null }
+/** maps: 地図の座標（地図の名前 → [x, y]）。地図が無ければ空 */
+export type WorkNode = {
+  text: string
+  depth: number
+  parent: string | null
+  maps: Record<string, [number, number]>
+}
 export type WorkEdge = { parent: string; child: string; score: number; random: boolean }
 export type WorkSettings = { depth: number; branches: number; level: number; random_rate: number }
 

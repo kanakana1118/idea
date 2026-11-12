@@ -29,6 +29,25 @@ function App() {
             <button type="button" onClick={idea.restart}>
               始まりに戻る
             </button>
+            <div className="layout-switch">
+              <span>配置</span>
+              <button
+                type="button"
+                className={idea.layout === 'radial' ? 'on' : undefined}
+                onClick={() => idea.setLayout('radial')}
+              >
+                放射状
+              </button>
+              <button
+                type="button"
+                className={idea.layout === 'map' ? 'on' : undefined}
+                disabled={!idea.hasMap}
+                onClick={() => idea.setLayout('map')}
+              >
+                地図
+              </button>
+              {!idea.hasMap && <span className="hint">地図は未作成（uv run python -m app.make_map）</span>}
+            </div>
           </>
         ) : null}
         <Status health={idea.health} backendDown={idea.backendDown} />

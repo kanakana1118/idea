@@ -241,58 +241,8 @@ button.add {
   cursor: grabbing;
 }
 
-/* カメラ: 世界の座標を、transform で動かす。--inv（拡大率の逆数）で、文字・線・点を画面の上で同じ大きさにする */
-.camera {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 0;
-  height: 0;
-  transform-origin: 0 0;
-}
-
-.camera.animating {
-  transition: transform 400ms ease;
-}
-
-.lines {
-  position: absolute;
-  left: 0;
-  top: 0;
-  overflow: visible;
-  pointer-events: none;
-}
-
-.edge {
-  stroke: var(--line);
-  stroke-linecap: round;
-  stroke-width: calc(var(--w) * var(--inv) * 1px);
-}
-
-.node {
-  position: absolute;
-  left: 0;
-  top: 0;
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-.node.word {
-  font-size: 14px;
-  color: var(--word);
-}
-
-.node.origin {
-  font-size: 20px;
-  font-weight: 700;
-  color: var(--text);
-}
-
-.node.dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--trail);
+.net-canvas {
+  display: block;
 }
 
 .zoom-buttons {
@@ -305,8 +255,18 @@ button.add {
   gap: 8px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .camera.animating {
-    transition: none;
-  }
+.layout-switch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.layout-switch .hint {
+  text-align: left;
+}
+
+button.on {
+  border-color: var(--accent);
+  color: var(--accent);
 }

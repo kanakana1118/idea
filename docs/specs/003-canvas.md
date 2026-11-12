@@ -48,8 +48,8 @@ CREATE TABLE IF NOT EXISTS word_positions (
 
 ## 完成の条件
 
-- [ ] 1〜5語から、語彙表の全部の言葉が入った網ができる
-- [ ] `make_map` で地図が DB に入り、放射状と地図を切り替えられる
-- [ ] 1.9万語で、移動・拡大縮小がカクつかない（かかった時間を README のメモに書く）
-- [ ] `uv run pytest`・`npm run lint`・`npm run build` が通る
-- [ ] README・仕様書・tasks.md・worklog を直した
+- [x] 1〜5語から、語彙表の全部の言葉が入った網ができる
+- [x] `make_map` で地図が DB に入り、放射状と地図を切り替えられる
+- [x] 1.9万語で、移動・拡大縮小がカクつかない（かかった時間を README のメモに書く）
+- [x] `uv run pytest`・`npm run lint`・`npm run build` が通る
+- [x] README・仕様書・tasks.md・worklog を直した

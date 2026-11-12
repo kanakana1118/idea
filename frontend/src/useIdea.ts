@@ -4,10 +4,12 @@ import * as api from './api'
 import {
   edgeLevels,
   edgeWidth,
+  LEVELS,
   fitCamera,
   textCamera,
   homeCamera,
   panBy,
+  placeMap,
   placeNet,
   zoomAt,
   type Camera,
@@ -21,13 +23,19 @@ export type { Size } from './layout'
 export type Screen = 'input' | 'confirm' | 'net'
 /** 札: 始まりの言葉の候補。on は「入れた」、off（半透明）は「外した」 */
 export type Card = { text: string; on: boolean; random: boolean }
-export type Line = { key: string; x1: number; y1: number; x2: number; y2: number; width: number }
+/** 線。太さの段（0〜9）ごとに、[x1, y1, x2, y2, …] を並べた配列 */
+export type LineGroup = { width: number; coords: Float32Array }
+/** 配置: 放射状か、地図（バックエンドの座標） */
+export type LayoutKind = 'radial' | 'map'
 
 export const MAX_START = 5 // 始まりの言葉の数（バックエンドの MAX_START_WORDS と同じ）
 export const LEVEL_COUNT = 5 // 意外さのつまみの段の数（バックエンドの RANDOM_RATES と同じ）
 const NOTICE_MS = 4000
 
-type Net = { work: api.Work; placed: PlacedNode[] }
+type Net = { work: api.Work; radial: PlacedNode[]; map: PlacedNode[] | null; kind: LayoutKind }
+
+export const MAP_NAME = 'umap' // 地図の名前（バックエンドの make_map の LAYOUT）
+const MOVE_MS = 400 // ボタンでカメラを動かす時間
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -59,7 +67,8 @@ export function useIdea(size: Size) {
   const [net, setNet] = useState<Net | null>(null)
   const [busy, setBusy] = useState(false)
   const [camera, setCamera] = useState<Camera>(() => homeCamera([]))
-  const [animating, setAnimating] = useState(false) // ボタンで動かすときだけ、カメラをなめらかに動かす
+  const cameraRef = useRef(camera)
+  const animFrame = useRef<number | undefined>(undefined)
   const [health, setHealth] = useState<api.Health | null>(null)
   const [backendDown, setBackendDown] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
@@ -92,6 +101,51 @@ export function useIdea(size: Size) {
       window.clearTimeout(noticeTimer.current)
     }
   }, [])
+
+  // ---- 網のカメラ（ドラッグ・ホイール・指は、すぐ動かす。ボタンだけ、なめらかに動かす） ----
+  const stopMove = useCallback(() => {
+    if (animFrame.current !== undefined) cancelAnimationFrame(animFrame.current)
+    animFrame.current = undefined
+  }, [])
+
+  /** カメラをすぐ動かす（動いている途中なら止める） */
+  const setCameraNow = useCallback(
+    (c: Camera) => {
+      stopMove()
+      cameraRef.current = c
+      setCamera(c)
+    },
+    [stopMove],
+  )
+
+  /** カメラを、MOVE_MS かけて動かす（動きを減らす設定のときは、すぐ） */
+  const moveCameraTo = useCallback(
+    (to: Camera) => {
+      stopMove()
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        setCameraNow(to)
+        return
+      }
+      const from = cameraRef.current
+      const started = performance.now()
+      const step = (now: number) => {
+        const t = Math.min(1, (now - started) / MOVE_MS)
+        const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2
+        const c = {
+          cx: from.cx + (to.cx - from.cx) * e,
+          cy: from.cy + (to.cy - from.cy) * e,
+          scale: from.scale * Math.pow(to.scale / from.scale, e), // 拡大率は倍率で動かす
+        }
+        cameraRef.current = c
+        setCamera(c)
+        animFrame.current = t < 1 ? requestAnimationFrame(step) : undefined
+      }
+      animFrame.current = requestAnimationFrame(step)
+    },
+    [stopMove, setCameraNow],
+  )
+
+  useEffect(() => stopMove, [stopMove])
 
   // ---- 入力 ----
   const setInput = useCallback(
@@ -170,10 +224,9 @@ export function useIdea(size: Size) {
     setBusy(true)
     try {
       const work = await api.createWork({ words, level })
-      const placed = placeNet(work)
-      setNet({ work, placed })
-      setAnimating(false)
-      setCamera(homeCamera(placed.filter((p) => p.start)))
+      const radial = placeNet(work)
+      setNet({ work, radial, map: null, kind: 'radial' })
+      setCameraNow(homeCamera(radial.filter((p) => p.start)))
       setScreen('net')
       if (work.notice) showNotice(work.notice)
       void refreshHealth()
@@ -183,66 +236,73 @@ export function useIdea(size: Size) {
     } finally {
       setBusy(false)
     }
-  }, [cards, level, busy, showNotice, refreshHealth])
+  }, [cards, level, busy, showNotice, refreshHealth, setCameraNow])
 
   /** 「始まりに戻る」: 中身を空にして、入力へ */
   const restart = useCallback(() => {
+    stopMove()
     setNet(null)
     setCards([])
     setInputs([''])
     setLevel(0)
     setScreen('input')
-  }, [])
+  }, [stopMove])
 
-  // ---- 網のカメラ（ドラッグ・ホイール・指は、なめらかに動かさない。ボタンだけ動かす） ----
-  const pan = useCallback((dx: number, dy: number) => {
-    setAnimating(false)
-    setCamera((c) => panBy(c, dx, dy))
-  }, [])
+  // ---- 網のカメラ（続き） ----
+  const pan = useCallback(
+    (dx: number, dy: number) => setCameraNow(panBy(cameraRef.current, dx, dy)),
+    [setCameraNow],
+  )
 
   const zoom = useCallback(
     (factor: number, at?: Point, animate = false) => {
-      setAnimating(animate)
-      setCamera((c) => zoomAt(c, factor, at ?? { x: size.w / 2, y: size.h / 2 }, size))
+      const to = zoomAt(cameraRef.current, factor, at ?? { x: size.w / 2, y: size.h / 2 }, size)
+      if (animate) moveCameraTo(to)
+      else setCameraNow(to)
     },
-    [size],
+    [size, moveCameraTo, setCameraNow],
+  )
+
+  const placed = useMemo(
+    () => (net ? (net.kind === 'map' && net.map ? net.map : net.radial) : []),
+    [net],
   )
 
   const showAll = useCallback(() => {
-    if (!net) return
-    setAnimating(true)
-    setCamera(fitCamera(net.placed, size))
-  }, [net, size])
+    if (net) moveCameraTo(fitCamera(placed, size))
+  }, [net, placed, size, moveCameraTo])
 
-  const showText = useCallback(() => {
-    setAnimating(true)
-    setCamera((c) => textCamera(c))
-  }, [])
+  const showText = useCallback(() => moveCameraTo(textCamera(cameraRef.current)), [moveCameraTo])
+
+  /** 配置を切り替える。最初のカメラ（始まりの言葉たちが中心・拡大率 1）に戻す */
+  const setLayout = useCallback(
+    (kind: LayoutKind) => {
+      if (!net || net.kind === kind) return
+      const map = net.map ?? (kind === 'map' ? placeMap(net.work, MAP_NAME) : null)
+      if (kind === 'map' && !map) return
+      const next = kind === 'map' && map ? map : net.radial
+      setNet({ ...net, map, kind })
+      setCameraNow(homeCamera(next.filter((p) => p.start)))
+    },
+    [net, setCameraNow],
+  )
 
   // ---- 描くための値 ----
-  const lines: Line[] = useMemo(() => {
+  const hasMap = !!net && net.work.nodes.every((n) => !!n.maps[MAP_NAME])
+  const lines: LineGroup[] = useMemo(() => {
     if (!net) return []
-    const at = new Map(net.placed.map((p) => [p.text, p]))
+    const at = new Map(placed.map((p) => [p.text, p]))
     const levels = edgeLevels(net.work.edges)
-    return net.work.edges
-      .map((e, i) => ({ e, level: levels[i] }))
-      .sort((a, b) => a.level - b.level) // 太い線を上に重ねる
-      .flatMap(({ e, level }) => {
-        const a = at.get(e.parent)
-        const b = at.get(e.child)
-        if (!a || !b) return []
-        return [
-          {
-            key: `${e.parent}>${e.child}`,
-            x1: a.x,
-            y1: a.y,
-            x2: b.x,
-            y2: b.y,
-            width: edgeWidth(level),
-          },
-        ]
-      })
-  }, [net])
+    const byLevel: number[][] = Array.from({ length: LEVELS }, () => [])
+    net.work.edges.forEach((e, i) => {
+      const a = at.get(e.parent)
+      const b = at.get(e.child)
+      if (a && b) byLevel[levels[i]].push(a.x, a.y, b.x, b.y)
+    })
+    return byLevel
+      .map((coords, level) => ({ width: edgeWidth(level), coords: Float32Array.from(coords) }))
+      .filter((g) => g.coords.length > 0)
+  }, [net, placed])
 
   return {
     screen,
@@ -262,10 +322,12 @@ export function useIdea(size: Size) {
     restart,
     busy,
     work: net?.work ?? null,
-    placed: net?.placed ?? [],
+    placed,
     lines,
     camera,
-    animating,
+    layout: net?.kind ?? 'radial',
+    hasMap,
+    setLayout,
     pan,
     zoom,
     showAll,

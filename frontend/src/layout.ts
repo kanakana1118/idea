@@ -14,9 +14,12 @@ const START_RING = 120 // 始まりの言葉が2語以上のときの、円の�
 const RING_STEP = 220 // 段ごとに外へ広げる最小の幅
 const WORD_GAP = 16 // 言葉の四角どうしの余白（円周に並べるときの見積もり）
 const RELAX_ROUNDS = 30
-const RELAX_ROUNDS_BIG = 3 // 言葉が多い網では、押し離しの回数を減らす
+const RELAX_ROUNDS_BIG = 12 // 言葉が多い網では、押し離しの回数を減らす
 const BIG_NET = 800
-export const MIN_SCALE = 0.05
+const GRID_W = 120 // 押し離しで、近くの言葉だけ比べるためのマス目の大きさ（世界の座標）
+const GRID_H = 48
+const MAP_AREA_RATIO = 2 // 地図: 言葉の四角の面積の合計に対する、広がりの面積の倍率
+export const MIN_SCALE = 0.001 // 1.9万語の全体が入る大きさ
 export const MAX_SCALE = 2
 export const SHOW_ALL_SCALE = 1 // この拡大率以上なら、全部の文字を出す（配置は拡大率 1 で重ならないようにしてある）
 export const LEVELS = 10 // 線の太さの段の数
@@ -57,16 +60,39 @@ function push(a: Point, ab: Box, b: Point, bb: Box, share: number, both: boolean
   return true
 }
 
-/** 重なった四角を、少しずつ押し離す。fixed の数だけ先頭の言葉は動かさない。完璧でなくてよい */
+/** 重なった四角を、少しずつ押し離す。fixed の数だけ先頭の言葉は動かさない。完璧でなくてよい。
+ * 言葉が多いので、マス目に分けて、同じマスにある言葉どうしだけ比べる */
 function relax(points: Point[], boxes: Box[], fixed: number): void {
   const rounds = points.length > BIG_NET ? RELAX_ROUNDS_BIG : RELAX_ROUNDS
   for (let round = 0; round < rounds; round++) {
-    let moved = false
+    const grid = new Map<number, number[]>()
     for (let i = 0; i < points.length; i++) {
-      for (let j = i + 1; j < points.length; j++) {
-        if (i < fixed && j < fixed) continue
-        if (i < fixed) moved = push(points[j], boxes[j], points[i], boxes[i], 1, false) || moved
-        else moved = push(points[i], boxes[i], points[j], boxes[j], 0.5, true) || moved
+      const p = points[i]
+      const hw = boxes[i].w / 2
+      const hh = boxes[i].h / 2
+      const x0 = Math.floor((p.x - hw) / GRID_W)
+      const x1 = Math.floor((p.x + hw) / GRID_W)
+      const y0 = Math.floor((p.y - hh) / GRID_H)
+      const y1 = Math.floor((p.y + hh) / GRID_H)
+      for (let gx = x0; gx <= x1; gx++) {
+        for (let gy = y0; gy <= y1; gy++) {
+          const key = gx * 100003 + gy
+          const cell = grid.get(key)
+          if (cell) cell.push(i)
+          else grid.set(key, [i])
+        }
+      }
+    }
+    let moved = false
+    for (const cell of grid.values()) {
+      for (let a = 0; a < cell.length; a++) {
+        for (let b = a + 1; b < cell.length; b++) {
+          const i = Math.min(cell[a], cell[b])
+          const j = Math.max(cell[a], cell[b])
+          if (i < fixed && j < fixed) continue
+          if (i < fixed) moved = push(points[j], boxes[j], points[i], boxes[i], 1, false) || moved
+          else moved = push(points[i], boxes[i], points[j], boxes[j], 0.5, true) || moved
+        }
       }
     }
     if (!moved) break
@@ -87,7 +113,9 @@ export function placeNet(work: Pick<Work, 'nodes' | 'start_words'>): PlacedNode[
   const children = new Map<string, string[]>()
   for (const node of nodes) {
     if (node.parent === null) continue
-    children.set(node.parent, [...(children.get(node.parent) ?? []), node.text])
+    const list = children.get(node.parent)
+    if (list) list.push(node.text)
+    else children.set(node.parent, [node.text])
   }
   // 子の下にある言葉の数（自分を含む）。扇を分ける重み
   const weight = new Map<string, number>()
@@ -105,7 +133,7 @@ export function placeNet(work: Pick<Work, 'nodes' | 'start_words'>): PlacedNode[
     const w = wordSize(nd.text, nd.depth === 0 ? START_FONT : WORD_FONT).w + WORD_GAP
     widthByDepth.set(nd.depth, (widthByDepth.get(nd.depth) ?? 0) + w)
   }
-  const maxDepth = Math.max(0, ...nodes.map((nd) => nd.depth))
+  const maxDepth = nodes.reduce((m, nd) => Math.max(m, nd.depth), 0)
   const radius: number[] = [n === 1 ? 0 : START_RING]
   for (let d = 1; d <= maxDepth; d++) {
     const needed = (widthByDepth.get(d) ?? 0) / (2 * Math.PI)
@@ -143,6 +171,42 @@ export function placeNet(work: Pick<Work, 'nodes' | 'start_words'>): PlacedNode[
     placed.map((p) => wordSize(p.text, p.start ? START_FONT : WORD_FONT)),
     n,
   )
+  return placed
+}
+
+/** 地図の配置。バックエンドの座標を、言葉の四角が収まる広さに広げ、重なりを押し離す。始まりの言葉は動かさない */
+export function placeMap(
+  work: Pick<Work, 'nodes' | 'start_words'>,
+  layout = 'umap',
+): PlacedNode[] | null {
+  const nodes = work.nodes
+  if (nodes.length === 0 || nodes.some((nd) => !nd.maps[layout])) return null
+  const raw = nodes.map((nd) => nd.maps[layout])
+  let minX = Infinity
+  let maxX = -Infinity
+  let minY = Infinity
+  let maxY = -Infinity
+  for (const [x, y] of raw) {
+    if (x < minX) minX = x
+    if (x > maxX) maxX = x
+    if (y < minY) minY = y
+    if (y > maxY) maxY = y
+  }
+  const boxes = nodes.map((nd) => wordSize(nd.text, nd.depth === 0 ? START_FONT : WORD_FONT))
+  const area = boxes.reduce((sum, b) => sum + b.w * b.h, 0) * MAP_AREA_RATIO
+  const spanX = Math.max(maxX - minX, 1e-6)
+  const spanY = Math.max(maxY - minY, 1e-6)
+  const k = Math.sqrt(area / (spanX * spanY))
+  const cx = (minX + maxX) / 2
+  const cy = (minY + maxY) / 2
+  const placed: PlacedNode[] = nodes.map((nd, index) => ({
+    text: nd.text,
+    start: nd.depth === 0,
+    index,
+    x: (raw[index][0] - cx) * k,
+    y: (raw[index][1] - cy) * k,
+  }))
+  relax(placed, boxes, work.start_words.length)
   return placed
 }
 
@@ -209,12 +273,20 @@ export function homeCamera(points: Point[]): Camera {
 /** 点が全部、画面に入るように引く（縮める）。大きくはしない（scale は 1 まで） */
 export function fitCamera(points: Point[], size: Size, margin = 60): Camera {
   if (points.length === 0) return { cx: 0, cy: 0, scale: 1 }
-  const xs = points.map((p) => p.x)
-  const ys = points.map((p) => p.y)
-  const minX = Math.min(...xs) - margin
-  const maxX = Math.max(...xs) + margin
-  const minY = Math.min(...ys) - margin
-  const maxY = Math.max(...ys) + margin
+  let minX = Infinity
+  let maxX = -Infinity
+  let minY = Infinity
+  let maxY = -Infinity
+  for (const p of points) {
+    if (p.x < minX) minX = p.x
+    if (p.x > maxX) maxX = p.x
+    if (p.y < minY) minY = p.y
+    if (p.y > maxY) maxY = p.y
+  }
+  minX -= margin
+  maxX += margin
+  minY -= margin
+  maxY += margin
   const scale = clampScale(
     Math.min(1, Math.max(1, size.w) / (maxX - minX), Math.max(1, size.h) / (maxY - minY)),
   )
