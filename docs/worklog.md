@@ -7,6 +7,13 @@
 
 ---
 
+## 2026-11-12 09:57〜11:40　kanakana1118（kanakana1118 の PC・Claude Code）
+
+- やったこと: MVP 003 網を実装した。DB を版 2 にし（`works`・`tree_edges` を足し、`links`・`stock` を消す。版 1 の DB は起動時に自動で移る）、`POST /api/works`（網を作って保存）・`GET /api/works/{id}`・`GET /api/start/random` を作り、001 の API を消した。画面は、始まり（入力 → 札 → 確かめる）と網（移動・拡大縮小・間引き・線の太さ）に置き換え、001 の画面は `prototypes/001-ui-proposal/` に写した。仕様書は `docs/specs/003-net.md`、計画は `docs/plan/20261112-0957_mvp-003-net.md`
+- 決まったこと: 表の足し引きだけの版の変更は自動で移す（Windows の seed 約17分を毎回かけないため）。網の言葉を押しても 003 では何も起きない。最初のカメラは、始まりの言葉たちを中心に、全部の文字が見える拡大率 1。縮めたときは、文字を画面で同じ大きさのまま「N 個に1個」に間引き、残りは点
+- 分かったこと: 5語・2段・6本で、網は約0.3秒（最初の1回は約1.1秒）。線の太さは rank だと大半が一番細く、minmax だと連続して散らばる（比べた結果は README のメモ）。「全体」では始まりの言葉どうしが重なる
+- 次: 線の太さ（rank か minmax か）と間引き方を、sii-nph と相談して決める。004 ピックと削る（仕様書から）
+
 ## 2026-11-10 22:56〜23:30　kanakana1118（kanakana1118 の PC・Claude Code）
 
 - やったこと: MVP 002 土台を実装した。JMdict のよく使う語 19,167語を `backend/data/vocab_common.csv` に書き出すスクリプト（`build_common_vocab.py`）、2つの語彙表をまとめて読み込む処理（合わせて19,217語）、`words.common` 列、DB の形の版（`PRAGMA user_version`）と、版が違う DB で止まって作り直しの案内を出す処理を作った。README・AGENTS.md・NOTICE.md・tasks.md・machines.md を合わせた。仕様書は `docs/specs/002-foundation.md`、計画は `docs/plan/20261110-2300_mvp-002-foundation.md`
