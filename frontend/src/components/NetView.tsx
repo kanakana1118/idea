@@ -36,7 +36,7 @@ const Words = memo(function Words({ placed, step }: { placed: PlacedNode[]; step
         }
         if (!showsLabel(p, step)) return <span key={p.text} className="node dot" style={style} />
         return (
-          <span key={p.text} className={p.start ? 'node start' : 'node word'} style={style}>
+          <span key={p.text} className={p.start ? 'node origin' : 'node word'} style={style}>
             {p.text}
           </span>
         )

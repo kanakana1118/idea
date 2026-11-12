@@ -282,7 +282,7 @@ button.add {
   color: var(--word);
 }
 
-.node.start {
+.node.origin {
   font-size: 20px;
   font-weight: 700;
   color: var(--text);
