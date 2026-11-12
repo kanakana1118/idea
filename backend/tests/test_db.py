@@ -32,10 +32,10 @@ def two_files(tmp_path):
     return vocab, common
 
 
-def load(vocab, common, links=None):
+def load(vocab, common):
     with db.connect() as conn:
         conn.execute("DELETE FROM words")
-        return db.load_vocab(conn, vocab, links or vocab.parent / "none.csv", common)
+        return db.load_vocab(conn, vocab, common)
 
 
 def rows():
@@ -65,7 +65,7 @@ def test_load_twice_updates_all(client, two_files):
     vocab, common = two_files
     load(vocab, common)
     with db.connect() as conn:
-        again = db.load_vocab(conn, vocab, vocab.parent / "none.csv", common)
+        again = db.load_vocab(conn, vocab, common)
     assert again["words_added"] == 0 and again["words_updated"] == 5
     assert len(rows()) == 5
 
@@ -104,7 +104,7 @@ def test_old_db_stops_with_guide_and_is_not_changed(tmp_path, monkeypatch, fake)
     with pytest.raises(db.SchemaVersionError) as e:
         db.init_db()
     message = str(e.value)
-    assert "この DB の版 0・いまの版 1" in message
+    assert f"この DB の版 0・いまの版 {db.SCHEMA_VERSION}" in message
     assert f"rm {old}" in message and "app.seed" in message
 
     with pytest.raises(SystemExit) as exit_info:
@@ -124,3 +124,80 @@ def test_seed_prints_guide_for_old_db(tmp_path, monkeypatch, fake, capsys):
     with pytest.raises(SystemExit):
         seed.run()
     assert "DB を作り直してください" in capsys.readouterr().out
+
+
+def shape(path):
+    """DB の表の一覧と、各表の列（PRAGMA table_info）。"""
+    conn = sqlite3.connect(path)
+    names = [
+        r[0]
+        for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+        )
+    ]
+    result = {n: [tuple(c[1:]) for c in conn.execute(f"PRAGMA table_info({n})")] for n in names}
+    conn.close()
+    return result
+
+
+def make_v1_db(path):
+    """MVP 002 のころの DB（版 1。links と stock がある）に、言葉とベクトルを入れたもの。"""
+    conn = sqlite3.connect(path)
+    conn.executescript(
+        "CREATE TABLE words (id INTEGER PRIMARY KEY, text TEXT UNIQUE NOT NULL,"
+        " attrs TEXT NOT NULL DEFAULT '{}', origin TEXT NOT NULL, common INTEGER NOT NULL DEFAULT 0);"
+        "CREATE TABLE links (from_id INTEGER, to_id INTEGER, PRIMARY KEY (from_id, to_id));"
+        "CREATE TABLE embeddings (word_id INTEGER PRIMARY KEY, model TEXT NOT NULL, vector BLOB NOT NULL);"
+        "CREATE TABLE stock (id INTEGER PRIMARY KEY, text TEXT UNIQUE NOT NULL, created_at TEXT NOT NULL);"
+        "INSERT INTO words (text, origin, common) VALUES ('夜', 'vocab', 1);"
+        "INSERT INTO links VALUES (1, 1);"
+        "INSERT INTO embeddings VALUES (1, 'm', x'00000000');"
+        "INSERT INTO stock (text, created_at) VALUES ('月', 'x');"
+        "PRAGMA user_version = 1;"
+    )
+    conn.commit()
+    conn.close()
+
+
+def test_v1_db_is_migrated_to_current(tmp_path, monkeypatch, capsys):
+    old = tmp_path / "v1.db"
+    make_v1_db(old)
+    monkeypatch.setenv("DB_PATH", str(old))
+    db.init_db()
+    assert "版 1 から 2 に移しました" in capsys.readouterr().out
+    with db.connect() as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
+        # 言葉とベクトルは、そのまま残る
+        assert conn.execute("SELECT text, common FROM words").fetchall()[0]["text"] == "夜"
+        assert conn.execute("SELECT COUNT(*) FROM embeddings").fetchone()[0] == 1
+    tables = shape(old)
+    assert "links" not in tables and "stock" not in tables
+    assert {"works", "tree_edges"} <= set(tables)
+    # 2回目に開いても何も起きない
+    db.init_db()
+    assert capsys.readouterr().out == ""
+
+
+def test_migrated_db_has_same_shape_as_new_db(tmp_path, monkeypatch):
+    old = tmp_path / "v1.db"
+    make_v1_db(old)
+    monkeypatch.setenv("DB_PATH", str(old))
+    db.init_db()
+    new = tmp_path / "new.db"
+    monkeypatch.setenv("DB_PATH", str(new))
+    db.init_db()
+    assert shape(old) == shape(new)
+
+
+def test_newer_db_stops_and_is_not_changed(tmp_path, monkeypatch):
+    path = tmp_path / "newer.db"
+    make_v1_db(path)
+    conn = sqlite3.connect(path)
+    conn.execute(f"PRAGMA user_version = {db.SCHEMA_VERSION + 1}")
+    conn.commit()
+    conn.close()
+    monkeypatch.setenv("DB_PATH", str(path))
+    before = path.read_bytes()
+    with pytest.raises(db.SchemaVersionError):
+        db.init_db()
+    assert path.read_bytes() == before
