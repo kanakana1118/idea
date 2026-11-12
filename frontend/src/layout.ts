@@ -11,7 +11,8 @@ export const START_FONT = 20 // 始まりの言葉の文字の大きさ（px）
 export const WORD_FONT = 14 // ほかの言葉
 export const DOT_RADIUS = 2.5 // 間引いた言葉の点（px）
 const START_RING = 120 // 始まりの言葉が2語以上のときの、円の半径
-const RING_STEP = 220 // 段ごとに外へ広げる幅
+const FIRST_STEP = 120 // 始まりの言葉から、1段目までの幅
+const RING_STEP = 220 // 2段目から先、段ごとに外へ広げる幅
 const RING_GAP = 26 // 1つの段を何本かの輪に分けるときの、輪と輪の幅
 const WORD_GAP = 16 // 言葉の四角どうしの余白（円周に並べるときの見積もり）
 const RELAX_ROUNDS = 30
@@ -162,7 +163,7 @@ export function placeNet(work: Pick<Work, 'nodes' | 'start_words'>): PlacedNode[
   let outer = n === 1 ? 0 : START_RING
   for (const text of byDepth.get(0) ?? []) radiusOf.set(text, outer)
   for (let d = 1; d <= maxDepth; d++) {
-    const base = outer + RING_STEP
+    const base = outer + (d === 1 ? FIRST_STEP : RING_STEP)
     const texts = (byDepth.get(d) ?? []).sort((a, b) => (angleOf.get(a) ?? 0) - (angleOf.get(b) ?? 0))
     const rings = Math.max(1, Math.ceil((widthByDepth.get(d) ?? 0) / (2 * Math.PI * base)))
     texts.forEach((text, i) => radiusOf.set(text, base + (i % rings) * RING_GAP))
