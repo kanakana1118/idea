@@ -8,6 +8,7 @@ import {
   LEVEL_COUNT,
   typedWords,
   useIdea,
+  type LabelMode,
   type LineMode,
   type Size,
   type WidthBasis,
@@ -17,6 +18,10 @@ const LINE_MODES: [LineMode, string][] = [
   ['tree', '木だけ'],
   ['next', '次の段まで'],
   ['all', 'すべて'],
+]
+const LABEL_MODES: [LabelMode, string][] = [
+  ['step', 'N個に1個'],
+  ['free', '重ならないものだけ'],
 ]
 const WIDTH_BASES: [WidthBasis, string][] = [
   ['all', '全部の線で比べる'],
@@ -73,6 +78,19 @@ function App() {
                   type="button"
                   className={idea.lineMode === mode ? 'on' : undefined}
                   onClick={() => idea.setLineMode(mode)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="layout-switch">
+              <span>文字</span>
+              {LABEL_MODES.map(([mode, label]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  className={idea.labelMode === mode ? 'on' : undefined}
+                  onClick={() => idea.setLabelMode(mode)}
                 >
                   {label}
                 </button>

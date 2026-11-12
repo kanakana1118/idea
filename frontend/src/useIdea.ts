@@ -29,6 +29,8 @@ export type LineGroup = { width: number; coords: Float32Array }
 export type LayoutKind = 'radial' | 'map'
 /** 表示する線: 木の線だけ（各言葉の最初の親 → 子）／次の段へ行く線まで／全部。始まりの言葉どうしの線は、いつも出す */
 export type LineMode = 'tree' | 'next' | 'all'
+/** 文字の間引き方: N 個に1個（拡大率で決まる）／重ならないものだけ出す（画面の上で重なる文字を点にする） */
+export type LabelMode = 'step' | 'free'
 /** 線の太さを比べる範囲: 全部の線で比べるか、表示する線だけで比べるか */
 export type WidthBasis = 'all' | 'shown'
 
@@ -70,6 +72,7 @@ export function useIdea(size: Size) {
   const [level, setLevel] = useState(0)
   const [lineMode, setLineMode] = useState<LineMode>('tree')
   const [widthBasis, setWidthBasis] = useState<WidthBasis>('all')
+  const [labelMode, setLabelMode] = useState<LabelMode>('free')
   const [net, setNet] = useState<Net | null>(null)
   const [busy, setBusy] = useState(false)
   const [camera, setCamera] = useState<Camera>(() => homeCamera([]))
@@ -354,6 +357,8 @@ export function useIdea(size: Size) {
     setLineMode,
     widthBasis,
     setWidthBasis,
+    labelMode,
+    setLabelMode,
     pan,
     zoom,
     showAll,

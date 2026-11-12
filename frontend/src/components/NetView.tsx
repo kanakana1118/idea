@@ -1,5 +1,13 @@
 import { useEffect, useRef, type PointerEvent } from 'react'
-import { DOT_RADIUS, START_FONT, WORD_FONT, labelStep, showsLabel, type Point } from '../layout'
+import {
+  DOT_RADIUS,
+  START_FONT,
+  WORD_FONT,
+  labelStep,
+  showsLabel,
+  wordSize,
+  type Point,
+} from '../layout'
 import type { Size, useIdea } from '../useIdea'
 
 type Idea = ReturnType<typeof useIdea>
@@ -11,7 +19,35 @@ const cssVar = (name: string, fallback: string) =>
   getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
 
 /** 網を Canvas に描く。線は見える分だけを太さごとに1本の道にまとめ、言葉は画面の上で同じ大きさにする */
-type Scene = Pick<Idea, 'camera' | 'placed' | 'lines'>
+type Scene = Pick<Idea, 'camera' | 'placed' | 'lines' | 'labelMode'>
+
+type Rect = { x: number; y: number; w: number; h: number }
+const LABEL_CELL_W = 90 // 重なりを調べるマス目（画面の px）
+const LABEL_CELL_H = 30
+
+/** 文字の四角を、すでに出した文字と重ならないときだけ登録して true を返す */
+function claim(grid: Map<number, Rect[]>, r: Rect): boolean {
+  const x0 = Math.floor((r.x - r.w / 2) / LABEL_CELL_W)
+  const x1 = Math.floor((r.x + r.w / 2) / LABEL_CELL_W)
+  const y0 = Math.floor((r.y - r.h / 2) / LABEL_CELL_H)
+  const y1 = Math.floor((r.y + r.h / 2) / LABEL_CELL_H)
+  for (let gx = x0; gx <= x1; gx++) {
+    for (let gy = y0; gy <= y1; gy++) {
+      for (const o of grid.get(gx * 100003 + gy) ?? []) {
+        if (Math.abs(r.x - o.x) < (r.w + o.w) / 2 && Math.abs(r.y - o.y) < (r.h + o.h) / 2) return false
+      }
+    }
+  }
+  for (let gx = x0; gx <= x1; gx++) {
+    for (let gy = y0; gy <= y1; gy++) {
+      const key = gx * 100003 + gy
+      const cell = grid.get(key)
+      if (cell) cell.push(r)
+      else grid.set(key, [r])
+    }
+  }
+  return true
+}
 
 function draw(canvas: HTMLCanvasElement, scene: Scene, size: Size): void {
   const dpr = window.devicePixelRatio || 1
@@ -23,7 +59,7 @@ function draw(canvas: HTMLCanvasElement, scene: Scene, size: Size): void {
   }
   const ctx = canvas.getContext('2d')
   if (!ctx) return
-  const { camera, placed, lines } = scene
+  const { camera, placed, lines, labelMode } = scene
   const s = camera.scale
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.clearRect(0, 0, width, height)
@@ -69,11 +105,16 @@ function draw(canvas: HTMLCanvasElement, scene: Scene, size: Size): void {
   ctx.fillStyle = cssVar('--trail', '#6b6f8a')
   ctx.beginPath()
   const labels = []
+  const taken = new Map<number, Rect[]>()
   for (const p of placed) {
     const sx = (p.x - camera.cx) * s + size.w / 2
     const sy = (p.y - camera.cy) * s + size.h / 2
     if (sx < -100 || sx > size.w + 100 || sy < -30 || sy > size.h + 30) continue
-    if (showsLabel(p, step)) {
+    // 文字を出すか: 「N個に1個」は番号で決める。「重ならないものだけ」は、nodes の順（始まりの言葉が先）に、重ならなければ出す
+    const box = wordSize(p.text, p.start ? START_FONT : WORD_FONT)
+    const show =
+      labelMode === 'free' ? claim(taken, { x: sx, y: sy, w: box.w, h: box.h }) : showsLabel(p, step)
+    if (show) {
       labels.push({ p, sx, sy })
     } else {
       ctx.moveTo(sx + DOT_RADIUS, sy)
@@ -93,7 +134,7 @@ const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 
 /** 網。ドラッグで移動、ホイールとピンチで拡大縮小。言葉を押しても、003 では何も起きない */
 export function NetView({ idea, size }: { idea: Idea; size: Size }) {
-  const { camera, placed, lines, pan, zoom } = idea
+  const { camera, placed, lines, labelMode, pan, zoom } = idea
   const ref = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const pointers = useRef(new Map<number, Point>())
@@ -102,10 +143,10 @@ export function NetView({ idea, size }: { idea: Idea; size: Size }) {
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       const canvas = canvasRef.current
-      if (canvas) draw(canvas, { camera, placed, lines }, size)
+      if (canvas) draw(canvas, { camera, placed, lines, labelMode }, size)
     })
     return () => cancelAnimationFrame(frame)
-  }, [camera, placed, lines, size])
+  }, [camera, placed, lines, labelMode, size])
 
   useEffect(() => {
     // ホイールは、ページのスクロールやブラウザの拡大を止めるため、passive にしない
