@@ -7,6 +7,12 @@
 
 ---
 
+## 2026-11-15 02:30〜02:40　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code）
+
+- 決まったこと: 004 のピックは、003 の辿った言葉（`trail`）と同じものにする。現在地はピックの最後。別のピックの操作は作らない（もともとの「ピック＝足跡」の決まりどおり）
+- やったこと: `docs/decisions.md`（「2.」）・`docs/tasks.md`・`docs/mvp.md`（「7.」）に書き足した。計画は `docs/plan/20261115-0234_pick-is-trail.md`
+- 次: 004 の仕様書で、ピック済みの言葉をもう一度押したときの動き・外したときの線と先の言葉・始まりの言葉を数えるかを決める
+
 ## 2026-11-15 01:45〜02:20　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code）
 
 - やったこと: sii-nph が属性を付けた200語（彩度の列つき。溶岩の hot_cold「10」は本人に確かめて 1）を `vocab.csv` に入れた。ruri のベクトルの上の推定（値の言葉・説明文・プロトタイプ法・kNN・線形プローブと、その組み合わせ）を、5分割の交差検証を3回で比べた（`backend/scripts/attr_eval.py`）。約1.9万語に振った見本・カテゴリの3つの案の比べ・前置きつきのベクトルの比べも行い、`docs/attr-eval.md` にまとめた。計画は `docs/plan/20261115-0145_attr-estimate-eval.md`
