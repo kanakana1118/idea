@@ -86,9 +86,10 @@ def test_start_words_get_linked_without_new_words(seeded):
     assert [n["text"] for n in work["nodes"][:2]] == ["夜", "月"]
     assert sum(1 for e in work["edges"] if {e["parent"], e["child"]} == {"夜", "月"}) == 1
     # 月は、すでに夜と線があるので、夜の隣になった言葉（宵・星）は使わず、新しい言葉を2本出す
-    night = {e["child"] for e in work["edges"] if e["parent"] == "夜"}
-    moon = [e["child"] for e in work["edges"] if e["parent"] == "月"]
-    assert len(moon) == 2 and not set(moon) & night
+    # 始まりの言葉が複数なので、枝は 2 ＋ 1 本ずつ
+    night = {n["text"] for n in work["nodes"] if n["parent"] == "夜"}
+    moon = {n["text"] for n in work["nodes"] if n["parent"] == "月"}
+    assert len(night) == 3 and len(moon) == 3 and not moon & night
 
 
 def test_all_start_words_are_linked_to_each_other(seeded):
@@ -136,6 +137,37 @@ def test_near_starts_for_words_close_to_a_start_word(seeded):
     assert [x["start"] for x in near] == ["月"] and near[0]["score"] >= tree.NEAR_START_SCORE
     assert nodes["夜"]["near_starts"] == [] and nodes["月"]["near_starts"] == []
     assert all(n["near_starts"] == [] for n in work["nodes"] if n["related"])
+
+
+def test_multi_start_words_get_one_more_branch_with_a_word_between(seeded):
+    # 夜と猫は近くない。それでも、夜の枝の1本は、夜と猫の双方に（できるだけ）近い言葉にして、猫へも線を引く
+    work = post(seeded, words=["夜", "猫"], branches=3, level=0).json()
+    nodes = {n["text"]: n for n in work["nodes"]}
+    night = [n for n in work["nodes"] if n["parent"] == "夜"]
+    assert len(night) == 4  # 3 ＋ 1
+    linked = [n for n in night if any(x["start"] == "猫" for x in n["near_starts"])]
+    assert len(linked) == 1  # 猫への線は、双方に近い1語だけ（近さが 0.9 に届かなくても付く）
+    assert linked[0]["near_starts"][0]["score"] < tree.NEAR_START_SCORE
+    # 近い順の枝（宵・月・星）は、その1語のあとに続く
+    assert {"宵", "月", "星"} <= {n["text"] for n in night} or len({"宵", "月", "星"} & {n["text"] for n in night}) >= 2
+    assert nodes["夜"]["near_starts"] == []
+
+
+def test_expand_with_several_start_words_links_to_each_start_word(seeded):
+    work = post(seeded, words=["夜", "猫"], branches=3, level=0, seed=3).json()
+    word = next(n["text"] for n in work["nodes"] if n["parent"] == "夜" and not n["related"])
+    grown = seeded.post(f"/api/works/{work['id']}/expand", json={"word": word}).json()
+    kids = [n for n in grown["nodes"] if n["parent"] == word]
+    assert len(kids) == 3 + tree.MULTI_START_EXTRA
+    # 現在地（この言葉）と、始まりの言葉それぞれ（夜・猫）の双方に近い言葉が1語ずつあり、その始まりの言葉への線がある
+    for start in ("夜", "猫"):
+        assert sum(1 for n in kids if any(x["start"] == start for x in n["near_starts"])) >= 1
+    check_graph(grown)
+
+
+def test_single_start_word_has_no_extra_branch(seeded):
+    work = post(seeded, words=["夜"], branches=3).json()
+    assert len([n for n in work["nodes"] if n["parent"] == "夜"]) == 3
 
 
 def test_first_net_is_only_the_first_level(seeded):

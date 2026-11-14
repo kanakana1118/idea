@@ -25,6 +25,7 @@ MAX_SEED = 2147483647
 RANDOM_START_COUNT = 5  # ランダムな始まりの候補の数
 RANDOM_PICK_TRIES = 20  # 意外な枝で、網にまだ無い基本語を探す回数
 RELATED_PER_PAIR = 3  # 「間の言葉」: 始まりの言葉の組ごとに出す言葉の数
+MULTI_START_EXTRA = 1  # 始まりの言葉が複数のとき、1つの言葉から出す枝を増やす数（6本 → 7本）
 NEAR_START_SCORE = 0.9  # 言葉と始まりの言葉の cos類似度がこれ以上なら、画面で線を引く（選んでいない始まりの言葉に戻りやすくする）
 
 NOTICE_NO_EMBEDDER = "ベクトルのサーバー（embedder）を起動すると、網を広げられます（広げられなかった言葉: {words}）"
@@ -128,6 +129,44 @@ def _pick(
     return new_words
 
 
+def _pick_between(
+    ctx: _Context,
+    parent: int,
+    others: list[int],
+    limit: int,
+    in_net: set[int],
+    linked: set[frozenset[int]],
+    edges: list[tuple[int, int, float, bool]],
+    blocked: frozenset[int] | set[int] = frozenset(),
+) -> list[int]:
+    """parent（現在地）と、others の始まりの言葉それぞれの双方に、できるだけ近い言葉を、始まりの言葉ごとに1語ずつ
+    （最大 limit 語）選ぶ。近さは、2語との cos類似度の小さいほう（双方に近いほど大きい）。
+    枝は parent から引き、あわせて、その始まりの言葉への線も足す（始まりの言葉に戻りやすくするため）。
+    すでに網にある言葉と、blocked の言葉は選ばない。網に新しく入った言葉の id を返す。"""
+    if not others or limit <= 0:
+        return []
+    ids, matrix, index = ctx.ids, ctx.matrix, ctx.index
+    to_parent = matrix @ matrix[index[parent]]
+    to_starts = matrix @ matrix[[index[s] for s in others]].T  # 言葉 × 始まりの言葉
+    new_words: list[int] = []
+    for k, start in enumerate(others[:limit]):
+        scores = np.where(ctx.near_ok, np.minimum(to_parent, to_starts[:, k]), -np.inf)
+        for taken in list(in_net) + list(blocked) + [parent]:
+            if taken in index:
+                scores[index[taken]] = -np.inf
+        pos = int(np.argmax(scores))
+        if np.isneginf(scores[pos]):
+            break
+        word = int(ids[pos])
+        edges.append((parent, word, round(float(to_parent[pos]), 4), False))
+        edges.append((start, word, round(float(to_starts[pos, k]), 4), False))
+        linked.add(frozenset((parent, word)))
+        linked.add(frozenset((start, word)))
+        in_net.add(word)
+        new_words.append(word)
+    return new_words
+
+
 def _link_starts(
     ctx: _Context,
     frontier: list[int],
@@ -166,11 +205,15 @@ def _build_first(
     edges: list[tuple[int, int, float, bool]] = []
     frontier = [i for i in start_ids if i in ctx.index]
     _link_starts(ctx, frontier, linked, edges)
+    total = branches + (MULTI_START_EXTRA if len(frontier) >= 2 else 0)
     for parent in frontier:
+        # 始まりの言葉が複数のとき、枝の一部は、この言葉とほかの始まりの言葉それぞれの双方に近い言葉にする
+        others = [s for s in frontier if s != parent]
+        slots = len(_pick_between(ctx, parent, others, total, in_net, linked, edges))
         scores = np.where(ctx.near_ok, ctx.matrix @ ctx.matrix[ctx.index[parent]], -np.inf)
         scores[ctx.index[parent]] = -np.inf
         _pick(
-            ctx, _word_rng(seed, parent), parent, scores, branches, random_rate, in_net, linked, edges,
+            ctx, _word_rng(seed, parent), parent, scores, total - slots, random_rate, in_net, linked, edges,
             new_only=True,
         )
     return edges
@@ -208,8 +251,11 @@ def expand_work(conn: sqlite3.Connection, work_id: int, word: str) -> dict:
     scores = np.where(ctx.near_ok, ctx.matrix @ ctx.matrix[ctx.index[wid]], -np.inf)
     scores[ctx.index[wid]] = -np.inf
     edges: list[tuple[int, int, float, bool]] = []
+    total = settings["branches"] + (MULTI_START_EXTRA if len(start_ids) >= 2 else 0)
+    others = [s for s in start_ids if s != wid and s in ctx.index] if len(start_ids) >= 2 else []
+    slots = len(_pick_between(ctx, wid, others, total, in_net, linked, edges, blocked=between))
     _pick(
-        ctx, _word_rng(work["seed"], wid), wid, scores, settings["branches"],
+        ctx, _word_rng(work["seed"], wid), wid, scores, total - slots,
         settings["random_rate"], in_net, linked, edges, blocked=between, new_only=True,
     )
     last = conn.execute(
@@ -397,9 +443,14 @@ def _between_words(
 
 
 def _add_near_starts(
-    conn: sqlite3.Connection, nodes: list[dict], word_id: dict[str, int], start_words: list[str]
+    conn: sqlite3.Connection,
+    nodes: list[dict],
+    word_id: dict[str, int],
+    start_words: list[str],
+    forced: dict[str, dict[str, float]],
 ) -> None:
     """各言葉に near_starts を付ける: 近さ（cos類似度）が NEAR_START_SCORE 以上の始まりの言葉と、その点数。
+    forced（保存した、始まりの言葉への線。現在地と始まりの言葉の双方に近い言葉）は、近さによらず入れる。
     始まりの言葉・組の間の言葉・親が始まりの言葉のときのその親（すでに線がある）は、入れない。"""
     for node in nodes:
         node["near_starts"] = []
@@ -413,11 +464,13 @@ def _add_near_starts(
         if node["depth"] == 0 or node["related"] or wid not in index:
             continue
         scores = start_matrix @ matrix[index[wid]]
-        node["near_starts"] = [
-            {"start": w, "score": round(float(x), 3)}
+        found = {
+            w: round(float(x), 3)
             for (w, _), x in zip(starts, scores)
             if x >= NEAR_START_SCORE and w != node["parent"]
-        ]
+        }
+        found.update(forced.get(node["text"], {}))
+        node["near_starts"] = [{"start": w, "score": x} for w, x in found.items() if w != node["parent"]]
 
 
 def get_work(conn: sqlite3.Connection, work_id: int, notice: str | None = None) -> dict | None:
@@ -465,7 +518,13 @@ def get_work(conn: sqlite3.Connection, work_id: int, notice: str | None = None) 
             nodes.append(
                 {"text": r["child"], "depth": depth_of[r["child"]], "parent": r["parent"], "related": []}
             )
-    _add_near_starts(conn, nodes, word_id, start_words)
+    # 保存した、始まりの言葉への線（親ではない始まりの言葉から、すでに網にある言葉への線）
+    first_parent = {n["text"]: n["parent"] for n in nodes}
+    forced: dict[str, dict[str, float]] = {}
+    for r in rows:
+        if r["parent"] in start_set and r["child"] not in start_set and first_parent.get(r["child"]) != r["parent"]:
+            forced.setdefault(r["child"], {})[r["parent"]] = round(r["score"], 3)
+    _add_near_starts(conn, nodes, word_id, start_words, forced)
     _add_maps(conn, nodes, word_id)
     return {
         "id": work["id"],
