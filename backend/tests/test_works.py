@@ -38,8 +38,8 @@ def test_single_word_children_in_order(seeded):
     assert work["start_words"] == ["夜"]
     assert [e["child"] for e in work["edges"][:3]] == ["宵", "月", "星"]
     assert all(e["parent"] == "夜" and e["random"] is False for e in work["edges"][:3])
-    assert work["nodes"][0] == {"text": "夜", "depth": 0, "parent": None, "maps": {}}
-    assert work["nodes"][1] == {"text": "宵", "depth": 1, "parent": "夜", "maps": {}}
+    assert work["nodes"][0] == {"text": "夜", "depth": 0, "parent": None, "related": [], "maps": {}}
+    assert work["nodes"][1] == {"text": "宵", "depth": 1, "parent": "夜", "related": [], "maps": {}}
     assert work["notice"] is None
     check_graph(work)
 
@@ -99,6 +99,23 @@ def test_all_start_words_are_linked_to_each_other(seeded):
     assert [(e["parent"], e["child"]) for e in work["edges"][:3]] == [("夜", "月"), ("夜", "星"), ("月", "星")]
 
 
+def test_related_words_are_near_to_two_or_more_start_words(seeded, monkeypatch):
+    monkeypatch.setattr(tree, "RELATED_TOP", 2)
+    work = post(seeded, words=["夜", "月"], branches=1).json()
+    related = {n["text"]: n["related"] for n in work["nodes"]}
+    # 夜にも月にも近い上位2語は、宵と星
+    assert related["宵"] == ["夜", "月"] and related["星"] == ["夜", "月"]
+    assert sum(1 for r in related.values() if r) == 2
+    got = seeded.get(f"/api/works/{work['id']}").json()
+    assert got["nodes"] == work["nodes"]
+
+
+def test_related_is_empty_for_one_start_word(seeded, monkeypatch):
+    monkeypatch.setattr(tree, "RELATED_TOP", 2)
+    work = post(seeded, words=["夜"], branches=1).json()
+    assert all(n["related"] == [] for n in work["nodes"])
+
+
 def test_same_seed_same_net(seeded):
     make_common()
     first = post(seeded, words=["夜", "月"], level=4, seed=7).json()
@@ -156,7 +173,7 @@ def test_unknown_word_embedder_down(client, fake):
     assert res.status_code == 201
     work = res.json()
     assert work["edges"] == []
-    assert work["nodes"] == [{"text": "新しい言葉", "depth": 0, "parent": None, "maps": {}}]
+    assert work["nodes"] == [{"text": "新しい言葉", "depth": 0, "parent": None, "related": [], "maps": {}}]
     assert "embedder" in work["notice"] and "新しい言葉" in work["notice"]
     again = client.get(f"/api/works/{work['id']}").json()
     assert again["notice"] is None

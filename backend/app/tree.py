@@ -24,6 +24,7 @@ RANDOM_RATES = [0, 0.05, 0.10, 0.20, 0.30]  # 意外さのつまみの段ごと�
 MAX_SEED = 2147483647
 RANDOM_START_COUNT = 5  # ランダムな始まりの候補の数
 RANDOM_PICK_TRIES = 20  # 意外な枝で、網にまだ無い基本語を探す回数
+RELATED_TOP = 300  # 「関連」: 始まりの言葉ごとに、近い順の上位何語を見るか
 
 NOTICE_NO_EMBEDDER = "ベクトルのサーバー（embedder）を起動すると、網を広げられます（広げられなかった言葉: {words}）"
 JST = timezone(timedelta(hours=9))
@@ -228,6 +229,33 @@ def _add_maps(conn: sqlite3.Connection, nodes: list[dict], word_id: dict[str, in
             node["maps"][make_map.LAYOUT] = [round(pos[0], 3), round(pos[1], 3)]
 
 
+def _add_related(
+    conn: sqlite3.Connection, nodes: list[dict], word_id: dict[str, int], start_words: list[str]
+) -> None:
+    """各言葉に related を付ける: その言葉を、近い順の上位 RELATED_TOP 語に含む始まりの言葉（入れた順）。
+    2つ以上のときだけ入れる。始まりの言葉どうしは数えない。保存せず、返すたびに計算する。"""
+    ids, matrix, index = vectors.load(conn)
+    starts = [(w, word_id[w]) for w in start_words if w in word_id and word_id[w] in index]
+    if len(starts) < 2 or len(ids) == 0:
+        return
+    vocab = [r["id"] for r in conn.execute("SELECT id FROM words WHERE origin = 'vocab'")]
+    usable = np.isin(ids, np.array(vocab, dtype=np.int64))
+    for _, sid in starts:
+        usable[index[sid]] = False  # 始まりの言葉は、関連の相手に数えない
+    owners: dict[int, list[str]] = {}
+    for text, sid in starts:
+        scores = np.where(usable, matrix @ matrix[index[sid]], -np.inf)
+        top = _top_order(scores, min(RELATED_TOP, int(usable.sum())))
+        for pos in top:
+            if np.isneginf(scores[pos]):
+                break
+            owners.setdefault(int(ids[pos]), []).append(text)
+    for node in nodes:
+        found = owners.get(word_id.get(node["text"], -1), [])
+        if len(found) >= 2:
+            node["related"] = found
+
+
 def get_work(conn: sqlite3.Connection, work_id: int, notice: str | None = None) -> dict | None:
     """作業の形を返す。無ければ None。nodes と edges は、保存した線の順から作り直す。"""
     work = conn.execute("SELECT * FROM works WHERE id = ?", (work_id,)).fetchone()
@@ -240,7 +268,7 @@ def get_work(conn: sqlite3.Connection, work_id: int, notice: str | None = None) 
         (work_id,),
     ).fetchall()
     start_words = json.loads(work["start_words"])
-    nodes = [{"text": w, "depth": 0, "parent": None} for w in start_words]
+    nodes = [{"text": w, "depth": 0, "parent": None, "related": []} for w in start_words]
     word_id = {}
     for w in start_words:
         row = db.get_word(conn, w)
@@ -252,8 +280,11 @@ def get_work(conn: sqlite3.Connection, work_id: int, notice: str | None = None) 
         word_id[r["child"]] = r["child_word_id"]
         if r["child"] not in depth_of:
             depth_of[r["child"]] = depth_of[r["parent"]] + 1
-            nodes.append({"text": r["child"], "depth": depth_of[r["child"]], "parent": r["parent"]})
+            nodes.append(
+                {"text": r["child"], "depth": depth_of[r["child"]], "parent": r["parent"], "related": []}
+            )
     _add_maps(conn, nodes, word_id)
+    _add_related(conn, nodes, word_id, start_words)
     return {
         "id": work["id"],
         "status": work["status"],
