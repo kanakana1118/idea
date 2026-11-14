@@ -7,19 +7,19 @@
 
 ---
 
-## 2026-11-15 13:00〜13:20　kanakana1118（kanakana1118 の PC・Claude Code）
+## 2026-11-15 01:30〜01:40　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code）
 
 - やったこと: PR #14（003）のマージの前に、`feat/003-canvas` に `origin/main` を取り込んだ（#12 の Windows 手順書と #13 の skill が入った）。コンフリクトは `README.md`（「DB の作り直し」の注意書き。002 の DB は自動で版 2 になる、という行と、Windows は 003 のマージ後に1回作り直す、という行の両方を残した）と `docs/worklog.md`（両方の回を残し、新しい順に並べた）の2か所。コードは無関係で、自動で混ざった
 - 確かめたこと: `uv run pytest`（46 件）・`npm run lint`・`npm run build` が通る
 - 次: push して PR #14 を更新する。マージは、指示があったときに行う
 
-## 2026-11-15 12:00〜13:00　kanakana1118（kanakana1118 の PC・Claude Code）
+## 2026-11-15 12:00〜13:00　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code）
 
 - やったこと: 003 を終えた。`feat/003-canvas` の最終形を、配置は放射状だけ・線は木だけ・太さは全部の線で比べる（`minmax`）・文字の間引き方は2つとも残す、に決め、使わないものを外した（UMAP の地図と `make_map`・`word_positions` の表・embedder の `umap-learn`・全部の言葉の網の作り方 `full`・全部の言葉の配置 `placeNet`/`placeMap`・組の間の言葉・線と太さと配置の切り替えボタン）。DB の版は 2 のまま（表の変更は無い）。仕様書は `docs/specs/003-canvas.md` に最終形で書き直し、003-net.md には置き換わった点を足した
 - 決まったこと: 003 は、最初の網は始まりの言葉の1段目だけ・言葉を選ぶたびに `expand` で広げる・現在地・辿った線・始まりの言葉が複数のときの7本と双方に近い言葉・始まりの言葉への線。sii-nph のフィードバック（2026-11-14）を受けた
 - 次: 文字の間引き方・閾値などを sii-nph と決める。004（ピックと削る）と現在地の関係を決める（`docs/tasks.md`）。PR は、`feat/003-net` と `feat/003-canvas` のどちらを先にするか決める
 
-## 2026-11-15 00:08〜01:30　kanakana1118（kanakana1118 の PC・Claude Code）
+## 2026-11-15 00:08〜01:30　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code）
 
 - やったこと: sii-nph のフィードバックを、試作 `feat/003-canvas` に入れた。現在地（1つだけ。言葉を押すと移り、カメラが寄る）・現在地から3段目まで（木の線）の表示と、1段目は濃く2・3段目は薄い強さ・複数の始まりの言葉に関連する言葉（近い順の上位300語で数える。API は `nodes[].related`）の強調と、始まりの言葉の重心からの線。仕様書は `docs/specs/003-canvas.md` の「8.」、計画は `docs/plan/20261115-0008_current-location.md`
 - 決まったこと: 作るのは現在地だけ（ピックは 004）。段は木の線だけで数える。関連は近さで数える
