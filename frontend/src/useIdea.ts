@@ -34,17 +34,13 @@ export type Marker = {
   index: number
   start: boolean
   current: boolean
-  related: boolean // 2つ以上の始まりの言葉に関連する言葉
   font: number
   bold: boolean
-  color: 'accent' | 'text' | 'related' | 'word'
+  color: 'accent' | 'text' | 'word'
   alpha: number
 }
-/** 関連の線: 関連する始まりの言葉の真ん中から、その言葉へ */
-export type RelatedLine = { x1: number; y1: number; x2: number; y2: number; width: number; alpha: number }
-
-const RELATED_FONT = 14 // 組の間の言葉の文字: 14 ＋ 2 ×（関連する始まりの言葉の数 − 1）px
-const RELATED_FONT_STEP = 2
+/** 線分（辿った線・始まりの言葉への線） */
+export type Segment = { x1: number; y1: number; x2: number; y2: number; width: number; alpha: number }
 
 /** 配置: 放射状か、地図（バックエンドの座標） */
 export type LayoutKind = 'radial' | 'map'
@@ -330,7 +326,7 @@ export function useIdea(size: Size) {
     const nodes = net.work.nodes
     const all = revealLayout(nodes, startPositions(net.work, net.kind, MAP_NAME) ?? [], trail)
     // 残すのは、始まりの言葉・辿った言葉・現在地の隣（いまの選択肢）。選ばれなかった選択肢は消す。
-    // 最初の1手を選ぶまでは、始まりの言葉それぞれの隣と、組の間の言葉も、選択肢として出す
+    // 最初の1手（始まりの言葉以外の言葉）を選ぶまでは、始まりの言葉それぞれの隣も、選択肢として出す
     const adj = new Map<string, string[]>()
     for (const n of nodes) {
       if (n.parent === null) continue
@@ -343,7 +339,6 @@ export function useIdea(size: Size) {
     for (const t of now ? (adj.get(now) ?? []) : []) keep.add(t)
     if (trail.length <= 1) {
       for (const s of starts) for (const t of adj.get(s) ?? []) keep.add(t)
-      for (const n of nodes) if (n.related.length === 2) keep.add(n.text)
     }
     return new Map([...all].filter(([text]) => keep.has(text)))
   }, [net, trail])
@@ -353,9 +348,8 @@ export function useIdea(size: Size) {
     const none = {
       markers: [] as Marker[],
       lines: [] as LineGroup[],
-      relatedLines: [] as RelatedLine[],
-      trailLines: [] as RelatedLine[],
-      nearLines: [] as RelatedLine[],
+      trailLines: [] as Segment[],
+      nearLines: [] as Segment[],
     }
     if (!net) return none
     const nodes = net.work.nodes
@@ -363,7 +357,7 @@ export function useIdea(size: Size) {
     const startSet = new Set(nodes.filter((n) => n.depth === 0).map((n) => n.text))
     const walked = new Set(trail)
 
-    // 描く言葉。文字の場所を取る順: 現在地 → 始まりの言葉 → 組の間の言葉 → 辿った言葉 → ほかの出ている言葉
+    // 描く言葉。文字の場所を取る順: 現在地 → 始まりの言葉 → 辿った言葉 → ほかの出ている言葉
     const ranked: { m: Marker; rank: number }[] = []
     nodes.forEach((n, index) => {
       const p = reveal.get(n.text)
@@ -372,25 +366,13 @@ export function useIdea(size: Size) {
       const isCurrent = n.text === current
       const base = { text: n.text, x: p.x, y: p.y, index, start: isStart, current: isCurrent }
       if (isCurrent) {
-        ranked.push({ rank: 0, m: { ...base, related: false, font: START_FONT, bold: true, color: 'accent', alpha: 1 } })
+        ranked.push({ rank: 0, m: { ...base, font: START_FONT, bold: true, color: 'accent', alpha: 1 } })
       } else if (isStart) {
-        ranked.push({ rank: 1, m: { ...base, related: false, font: START_FONT, bold: true, color: 'text', alpha: 1 } })
-      } else if (n.related.length === 2) {
-        ranked.push({
-          rank: 2,
-          m: {
-            ...base,
-            related: true,
-            font: RELATED_FONT + RELATED_FONT_STEP * (n.related.length - 1),
-            bold: false,
-            color: 'related',
-            alpha: 1,
-          },
-        })
+        ranked.push({ rank: 1, m: { ...base, font: START_FONT, bold: true, color: 'text', alpha: 1 } })
       } else {
         ranked.push({
-          rank: walked.has(n.text) ? 3 : 4,
-          m: { ...base, related: false, font: WORD_FONT, bold: false, color: 'word', alpha: 1 },
+          rank: walked.has(n.text) ? 2 : 3,
+          m: { ...base, font: WORD_FONT, bold: false, color: 'word', alpha: 1 },
         })
       }
     })
@@ -429,25 +411,8 @@ export function useIdea(size: Size) {
       .sort((a, b) => a[0] - b[0]) // 太い線を上に
       .map(([level, coords]) => ({ width: edgeWidth(level), alpha: 1, coords: Float32Array.from(coords) }))
 
-    // 組の間の言葉の線: 組の2語の真ん中から、その言葉へ
-    const relatedLines: RelatedLine[] = []
-    for (const n of nodes) {
-      if (n.related.length !== 2) continue
-      const p = reveal.get(n.text)
-      const ps = n.related.map((s) => reveal.get(s)).filter((q): q is Point => !!q)
-      if (!p || ps.length < 2) continue
-      relatedLines.push({
-        x1: (ps[0].x + ps[1].x) / 2,
-        y1: (ps[0].y + ps[1].y) / 2,
-        x2: p.x,
-        y2: p.y,
-        width: 2,
-        alpha: 0.7,
-      })
-    }
-
     // 辿った線: 辿った順に、言葉どうしをつなぐ（消さない）
-    const trailLines: RelatedLine[] = []
+    const trailLines: Segment[] = []
     for (let i = 1; i < trail.length; i++) {
       const a = reveal.get(trail[i - 1])
       const b = reveal.get(trail[i])
@@ -455,7 +420,7 @@ export function useIdea(size: Size) {
       trailLines.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, width: 3, alpha: 0.9 })
     }
     // 始まりの言葉への線: 出ている言葉が、始まりの言葉と一定以上に近いとき、その始まりの言葉へ（戻りやすくする）
-    const nearLines: RelatedLine[] = []
+    const nearLines: Segment[] = []
     for (const n of nodes) {
       const p = reveal.get(n.text)
       if (!p) continue
@@ -464,7 +429,7 @@ export function useIdea(size: Size) {
         if (q) nearLines.push({ x1: p.x, y1: p.y, x2: q.x, y2: q.y, width: 1.5, alpha: 0.4 })
       }
     }
-    return { markers, lines, relatedLines, trailLines, nearLines }
+    return { markers, lines, trailLines, nearLines }
   }, [net, reveal, trail, current, lineMode, widthBasis, allLevels])
 
   const showAll = useCallback(() => {
@@ -476,7 +441,14 @@ export function useIdea(size: Size) {
     (text: string) => {
       const p = reveal.get(text)
       if (!p) return
-      setTrail((t) => (t[t.length - 1] === text ? t : [...t, text]))
+      // 初期の現在地を決めている間（まだ始まりの言葉しか選んでいない）は、始まりの言葉を選び直すだけ。
+      // 辿った言葉には足さないので、初めから出ている言葉は消えない
+      const starts = new Set(net?.work.start_words ?? [])
+      setTrail((t) => {
+        if (t[t.length - 1] === text) return t
+        if (starts.has(text) && t.every((w) => starts.has(w))) return [text]
+        return [...t, text]
+      })
       moveCameraTo({ cx: p.x, cy: p.y, scale: cameraRef.current.scale })
       // まだ広げていない言葉は、次の段の言葉を作って、網に足す（作れたら、まわりに出る）
       const work = net?.work
@@ -510,7 +482,6 @@ export function useIdea(size: Size) {
     work: net?.work ?? null,
     markers: view.markers,
     lines: view.lines,
-    relatedLines: view.relatedLines,
     trailLines: view.trailLines,
     nearLines: view.nearLines,
     current,

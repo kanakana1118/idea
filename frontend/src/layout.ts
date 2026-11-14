@@ -236,7 +236,6 @@ const FAN_HALF = Math.PI * 0.75 // 子を広げる扇の、片側の最大の角
 const FAN_PER_CHILD = 0.35 // 子が少ないとき、1語あたりに使う扇の角度（片側は、語数 × この角度）
 const LOCAL_RING_GAP = 26 // 子が多くて1本の輪に入りきらないとき、輪と輪の間
 const WORD_W = 70 // 子の言葉の幅の見積もり（輪に入る数を決めるため）
-const RELATED_FAN = 0.6 // 組の間の言葉どうしの、向きの差（ラジアン）
 
 /**
  * 始まりの言葉の置き場所。放射状は、1語なら真ん中、2語以上は円（上から等間隔）。
@@ -275,7 +274,7 @@ export function startPositions(
 
 /**
  * 出ている言葉の座標。始まりの言葉（startPositions）から始め、始まりの言葉それぞれの隣（木の線でつながる言葉）と、
- * 始まりの言葉の組の間の言葉と、辿った言葉（trail の順）それぞれの隣を、そのつど、
+ * 辿った言葉（trail の順）それぞれの隣を、そのつど、
  * 長さ FIRST_LENGTH くらいの線で置く。同じ入力なら同じ座標。辿るほど、出ている言葉は増える（消えない）
  */
 export function revealLayout(
@@ -297,32 +296,6 @@ export function revealLayout(
   const pos = new Map<string, Point>(starts.map((p) => [p.text, { x: p.x, y: p.y }]))
   const gx = starts.reduce((sum, p) => sum + p.x, 0) / Math.max(1, starts.length)
   const gy = starts.reduce((sum, p) => sum + p.y, 0) / Math.max(1, starts.length)
-
-  // 始まりの言葉の組の間の言葉: 組の中点から、中心から離れる向き（2語のときは、2語の線に垂直）へ、扇のように並べる
-  const pairs = new Map<string, string[]>()
-  for (const nd of nodes) {
-    if (nd.related.length !== 2) continue
-    const key = nd.related.join('\u0000')
-    const list = pairs.get(key)
-    if (list) list.push(nd.text)
-    else pairs.set(key, [nd.text])
-  }
-  for (const [key, words] of pairs) {
-    const [a, b] = key.split('\u0000')
-    const pa = pos.get(a)
-    const pb = pos.get(b)
-    if (!pa || !pb) continue
-    const mx = (pa.x + pb.x) / 2
-    const my = (pa.y + pb.y) / 2
-    const out =
-      Math.hypot(mx - gx, my - gy) < 1
-        ? Math.atan2(pb.y - pa.y, pb.x - pa.x) - Math.PI / 2
-        : Math.atan2(my - gy, mx - gx)
-    words.forEach((w, k) => {
-      const angle = out + (k - (words.length - 1) / 2) * RELATED_FAN
-      if (!pos.has(w)) pos.set(w, { x: mx + Math.cos(angle) * FIRST_LENGTH, y: my + Math.sin(angle) * FIRST_LENGTH })
-    })
-  }
 
   /** word の、まだ出ていない隣を、word のまわりに置く（すでに出ている隣＝親と反対の向きへ扇に広げる） */
   const expand = (word: string) => {

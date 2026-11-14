@@ -13,8 +13,6 @@ export type WorkNode = {
   text: string
   depth: number
   parent: string | null
-  /** この言葉に関連する始まりの言葉（2つ以上のときだけ。それ以外は空） */
-  related: string[]
   /** 近さが一定以上の始まりの言葉（と点数）。始まりの言葉に戻りやすくする線に使う */
   near_starts: { start: string; score: number }[]
   maps: Record<string, [number, number]>

@@ -17,7 +17,7 @@ const cssVar = (name: string, fallback: string) =>
   getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
 
 /** 網を Canvas に描く。線は見える分だけを太さごとに1本の道にまとめ、言葉は画面の上で同じ大きさにする */
-type Scene = Pick<Idea, 'camera' | 'markers' | 'lines' | 'relatedLines' | 'trailLines' | 'nearLines' | 'labelMode'>
+type Scene = Pick<Idea, 'camera' | 'markers' | 'lines' | 'trailLines' | 'nearLines' | 'labelMode'>
 
 type Rect = { x: number; y: number; w: number; h: number }
 const LABEL_CELL_W = 90 // 重なりを調べるマス目（画面の px）
@@ -64,7 +64,7 @@ function draw(canvas: HTMLCanvasElement, scene: Scene, size: Size): Hit[] {
   }
   const ctx = canvas.getContext('2d')
   if (!ctx) return []
-  const { camera, markers, lines, relatedLines, trailLines, nearLines, labelMode } = scene
+  const { camera, markers, lines, trailLines, nearLines, labelMode } = scene
   const s = camera.scale
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.clearRect(0, 0, width, height)
@@ -102,17 +102,6 @@ function draw(canvas: HTMLCanvasElement, scene: Scene, size: Size): Hit[] {
     ctx.lineTo(l.x2, l.y2)
     ctx.stroke()
   }
-  // 関連の線（関連する始まりの言葉の真ん中から、その言葉へ）
-  ctx.strokeStyle = cssVar('--related', '#f4e0d0')
-  for (const l of relatedLines) {
-    if (outside(l.x1, l.y1, l.x2, l.y2)) continue
-    ctx.globalAlpha = l.alpha
-    ctx.lineWidth = l.width / s
-    ctx.beginPath()
-    ctx.moveTo(l.x1, l.y1)
-    ctx.lineTo(l.x2, l.y2)
-    ctx.stroke()
-  }
   // 辿った線（辿った順に、言葉どうしをつなぐ）
   ctx.strokeStyle = cssVar('--accent', '#9ad1ff')
   for (const l of trailLines) {
@@ -135,7 +124,6 @@ function draw(canvas: HTMLCanvasElement, scene: Scene, size: Size): Hit[] {
   const colors = {
     accent: cssVar('--accent', '#9ad1ff'),
     text: cssVar('--text', '#e9e6ff'),
-    related: cssVar('--related', '#f4e0d0'),
     word: cssVar('--word', '#ffd9a0'),
   }
   const taken = new Map<number, Rect[]>()
@@ -146,10 +134,10 @@ function draw(canvas: HTMLCanvasElement, scene: Scene, size: Size): Hit[] {
     const sx = (m.x - camera.cx) * s + size.w / 2
     const sy = (m.y - camera.cy) * s + size.h / 2
     if (sx < -100 || sx > size.w + 100 || sy < -30 || sy > size.h + 30) continue
-    // 文字を出すか: 現在地・始まりの言葉・関連する言葉は、重なっていてもなるべく出す。
+    // 文字を出すか: 現在地・始まりの言葉は、重なっていてもなるべく出す。
     // 「N個に1個」は番号で決める。「重ならないものだけ」は、場所を取る順（markers の順）に、重ならなければ出す
     const box = wordSize(m.text, m.font)
-    const always = m.current || m.start || m.related
+    const always = m.current || m.start
     const show =
       labelMode === 'free'
         ? claim(taken, { x: sx, y: sy, w: box.w, h: box.h }) || m.current
@@ -189,7 +177,7 @@ const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 
 /** 網。ドラッグで移動、ホイールとピンチで拡大縮小。言葉を押しても、003 では何も起きない */
 export function NetView({ idea, size }: { idea: Idea; size: Size }) {
-  const { camera, markers, lines, relatedLines, trailLines, nearLines, labelMode, pan, zoom, pickWord } = idea
+  const { camera, markers, lines, trailLines, nearLines, labelMode, pan, zoom, pickWord } = idea
   const ref = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const pointers = useRef(new Map<number, Point>())
@@ -202,12 +190,12 @@ export function NetView({ idea, size }: { idea: Idea; size: Size }) {
       const canvas = canvasRef.current
       if (canvas) hits.current = draw(
           canvas,
-          { camera, markers, lines, relatedLines, trailLines, nearLines, labelMode },
+          { camera, markers, lines, trailLines, nearLines, labelMode },
           size,
         )
     })
     return () => cancelAnimationFrame(frame)
-  }, [camera, markers, lines, relatedLines, trailLines, nearLines, labelMode, size])
+  }, [camera, markers, lines, trailLines, nearLines, labelMode, size])
 
   useEffect(() => {
     // ホイールは、ページのスクロールやブラウザの拡大を止めるため、passive にしない

@@ -38,8 +38,8 @@ def test_single_word_children_in_order(seeded):
     assert work["start_words"] == ["夜"]
     assert [e["child"] for e in work["edges"][:3]] == ["宵", "月", "星"]
     assert all(e["parent"] == "夜" and e["random"] is False for e in work["edges"][:3])
-    assert work["nodes"][0] == {"text": "夜", "depth": 0, "parent": None, "related": [], "near_starts": [], "maps": {}}
-    assert work["nodes"][1] == {"text": "宵", "depth": 1, "parent": "夜", "related": [], "near_starts": [], "maps": {}}
+    assert work["nodes"][0] == {"text": "夜", "depth": 0, "parent": None, "near_starts": [], "maps": {}}
+    assert work["nodes"][1] == {"text": "宵", "depth": 1, "parent": "夜", "near_starts": [], "maps": {}}
     assert work["notice"] is None
     check_graph(work)
 
@@ -102,33 +102,6 @@ def test_all_start_words_are_linked_to_each_other(seeded):
     assert [(e["parent"], e["child"]) for e in work["edges"][:3]] == [("夜", "月"), ("夜", "星"), ("月", "星")]
 
 
-def test_related_words_between_each_pair_of_start_words(seeded):
-    work = post(seeded, words=["夜", "月"], branches=8).json()
-    related = {n["text"]: n["related"] for n in work["nodes"] if n["related"]}
-    # 夜と月の間の言葉が、3語（近さが弱くても出す）。始まりの言葉の隣（1段目）は除く
-    assert len(related) == tree.RELATED_PER_PAIR
-    assert all(r == ["夜", "月"] for r in related.values())
-    neighbors = {n["text"] for n in work["nodes"] if n["parent"] in ("夜", "月")}
-    assert not set(related) & neighbors
-    got = seeded.get(f"/api/works/{work['id']}").json()
-    assert got["nodes"] == work["nodes"]
-
-
-def test_related_three_words_for_every_pair(seeded):
-    work = post(seeded, words=["夜", "月", "星"], branches=1).json()
-    related = {n["text"]: n["related"] for n in work["nodes"] if n["related"]}
-    pairs = [tuple(r) for r in related.values()]
-    assert len(related) == 3 * tree.RELATED_PER_PAIR  # 3つの組 × 3語。同じ言葉は1つの組だけ
-    for pair in (("夜", "月"), ("夜", "星"), ("月", "星")):
-        assert pairs.count(pair) == tree.RELATED_PER_PAIR
-    assert not set(related) & {"夜", "月", "星"}
-
-
-def test_related_is_empty_for_one_start_word(seeded):
-    work = post(seeded, words=["夜"], branches=1).json()
-    assert all(n["related"] == [] for n in work["nodes"])
-
-
 def test_near_starts_for_words_close_to_a_start_word(seeded):
     work = post(seeded, words=["夜", "月"], branches=3).json()
     nodes = {n["text"]: n for n in work["nodes"]}
@@ -136,7 +109,6 @@ def test_near_starts_for_words_close_to_a_start_word(seeded):
     near = nodes["宵"]["near_starts"]
     assert [x["start"] for x in near] == ["月"] and near[0]["score"] >= tree.NEAR_START_SCORE
     assert nodes["夜"]["near_starts"] == [] and nodes["月"]["near_starts"] == []
-    assert all(n["near_starts"] == [] for n in work["nodes"] if n["related"])
 
 
 def test_multi_start_words_get_one_more_branch_with_a_word_between(seeded):
@@ -155,7 +127,7 @@ def test_multi_start_words_get_one_more_branch_with_a_word_between(seeded):
 
 def test_expand_with_several_start_words_links_to_each_start_word(seeded):
     work = post(seeded, words=["夜", "猫"], branches=3, level=0, seed=3).json()
-    word = next(n["text"] for n in work["nodes"] if n["parent"] == "夜" and not n["related"])
+    word = next(n["text"] for n in work["nodes"] if n["parent"] == "夜")
     grown = seeded.post(f"/api/works/{work['id']}/expand", json={"word": word}).json()
     kids = [n for n in grown["nodes"] if n["parent"] == word]
     assert len(kids) == 3 + tree.MULTI_START_EXTRA
@@ -202,18 +174,6 @@ def test_expand_is_the_same_for_the_same_seed(seeded):
     second = post(seeded, words=["夜"], branches=3, seed=7).json()
     b = seeded.post(f"/api/works/{second['id']}/expand", json={"word": "月"}).json()
     assert a["edges"] == b["edges"]
-
-
-def test_expand_a_word_between_start_words(seeded):
-    work = post(seeded, words=["夜", "月"], branches=3).json()
-    between = [n["text"] for n in work["nodes"] if n["related"]]
-    assert len(between) == tree.RELATED_PER_PAIR
-    grown = seeded.post(f"/api/works/{work['id']}/expand", json={"word": between[0]}).json()
-    assert any(e["parent"] == between[0] for e in grown["edges"])
-    # 組の間の言葉は、広げても変わらない
-    assert [n["text"] for n in grown["nodes"] if n["related"]] == between
-    # 広げた言葉の枝に、組の間の言葉は入らない
-    assert not any(e["child"] in between for e in grown["edges"] if e["parent"] == between[0])
 
 
 def test_expand_errors(seeded):
@@ -281,7 +241,7 @@ def test_unknown_word_embedder_down(client, fake):
     assert res.status_code == 201
     work = res.json()
     assert work["edges"] == []
-    assert work["nodes"] == [{"text": "新しい言葉", "depth": 0, "parent": None, "related": [], "near_starts": [], "maps": {}}]
+    assert work["nodes"] == [{"text": "新しい言葉", "depth": 0, "parent": None, "near_starts": [], "maps": {}}]
     assert "embedder" in work["notice"] and "新しい言葉" in work["notice"]
     again = client.get(f"/api/works/{work['id']}").json()
     assert again["notice"] is None
