@@ -1,4 +1,4 @@
-"""語彙表（data/vocab_common.csv・vocab.csv・links.csv）を DB に読み込み、足りないベクトルを作る。
+"""語彙表（data/vocab_common.csv・vocab.csv）を DB に読み込み、足りないベクトルを作る。
 
 実行: cd backend && uv run python -m app.seed（embedder を起動してから）
 何度やり直しても同じ結果になる。ベクトルが無い言葉だけを作るので、途中から再開できる。
@@ -19,8 +19,7 @@ def run() -> dict[str, int]:
         print(e)
         raise SystemExit(1)
     print(
-        f"言葉: 追加 {loaded['words_added']}・更新 {loaded['words_updated']}（よく使う語 {common}） / "
-        f"つながり: 追加 {loaded['links_added']}・飛ばした {loaded['links_skipped']}"
+        f"言葉: 追加 {loaded['words_added']}・更新 {loaded['words_updated']}（よく使う語 {common}）"
     )
 
     model = config.embed_model()
@@ -54,12 +53,11 @@ def run() -> dict[str, int]:
         print("ベクトルは、全部の言葉に作ってあります")
     with db.connect() as conn:
         words = conn.execute("SELECT COUNT(*) FROM words").fetchone()[0]
-        links = conn.execute("SELECT COUNT(*) FROM links").fetchone()[0]
         vectors_n = conn.execute(
             "SELECT COUNT(*) FROM embeddings WHERE model = ?", (model,)
         ).fetchone()[0]
-    print(f"いま: 言葉 {words}・つながり {links}・ベクトル {vectors_n}")
-    return {"words": words, "links": links, "vectors": vectors_n, "common": common}
+    print(f"いま: 言葉 {words}・ベクトル {vectors_n}")
+    return {"words": words, "vectors": vectors_n, "common": common}
 
 
 if __name__ == "__main__":

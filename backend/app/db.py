@@ -11,10 +11,33 @@ import numpy as np
 
 from . import config
 
-# DB の形（表・列）を変えるたびに1つ上げる。000・001 の DB は版の番号を持たない（0）
-SCHEMA_VERSION = 1
+# DB の形（表・列）を変えるたびに1つ上げ、MIGRATIONS に前の版からの移し方を足す。000・001 の DB は版の番号を持たない（0）
+SCHEMA_VERSION = 2
 
-SCHEMA = """
+# 版 2 で足した表（新しい DB と、版 1 からの移し方の両方で使う）
+WORKS_TABLES = [
+    """CREATE TABLE IF NOT EXISTS works (
+    id INTEGER PRIMARY KEY,
+    start_words TEXT NOT NULL,
+    seed INTEGER NOT NULL,
+    settings TEXT NOT NULL,
+    model TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('draft', 'done')),
+    created_at TEXT NOT NULL
+)""",
+    """CREATE TABLE IF NOT EXISTS tree_edges (
+    work_id INTEGER NOT NULL,
+    ord INTEGER NOT NULL,
+    parent_word_id INTEGER NOT NULL,
+    child_word_id INTEGER NOT NULL,
+    score REAL NOT NULL,
+    is_random INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (work_id, ord)
+)""",
+]
+
+SCHEMA = (
+    """
 CREATE TABLE IF NOT EXISTS words (
     id INTEGER PRIMARY KEY,
     text TEXT UNIQUE NOT NULL,
@@ -22,22 +45,20 @@ CREATE TABLE IF NOT EXISTS words (
     origin TEXT NOT NULL,
     common INTEGER NOT NULL DEFAULT 0
 );
-CREATE TABLE IF NOT EXISTS links (
-    from_id INTEGER,
-    to_id INTEGER,
-    PRIMARY KEY (from_id, to_id)
-);
 CREATE TABLE IF NOT EXISTS embeddings (
     word_id INTEGER PRIMARY KEY,
     model TEXT NOT NULL,
     vector BLOB NOT NULL
 );
-CREATE TABLE IF NOT EXISTS stock (
-    id INTEGER PRIMARY KEY,
-    text TEXT UNIQUE NOT NULL,
-    created_at TEXT NOT NULL
-);
 """
+    + ";\n".join(WORKS_TABLES)
+    + ";\n"
+)
+
+# 「版 N から N+1 へ」の移し方。表・列の足し引きだけ書く（言葉とベクトルを変えるときは、作り直しの案内にする）
+MIGRATIONS: dict[int, list[str]] = {
+    1: [*WORKS_TABLES, "DROP TABLE IF EXISTS links", "DROP TABLE IF EXISTS stock"],
+}
 
 
 class SchemaVersionError(Exception):
@@ -61,7 +82,8 @@ def connect() -> Iterator[sqlite3.Connection]:
 
 
 def ensure_schema(conn: sqlite3.Connection) -> None:
-    """表の準備。新しい DB なら作って版を書く。版が違う DB は、書き換えずに SchemaVersionError で止める。"""
+    """表の準備。新しい DB なら作って版を書く。古い版は MIGRATIONS でたどれれば移す。
+    たどれない版（版 0・アプリより新しい版）は、書き換えずに SchemaVersionError で止める。"""
     tables = conn.execute(
         "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
     ).fetchone()[0]
@@ -70,11 +92,20 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
         conn.execute(f"PRAGMA user_version = {int(SCHEMA_VERSION)}")
         return
     version = conn.execute("PRAGMA user_version").fetchone()[0]
-    if version != SCHEMA_VERSION:
-        raise SchemaVersionError(
-            f"DB の形が古いか新しいため、使えません（この DB の版 {version}・いまの版 {SCHEMA_VERSION}）。"
-            f"DB を作り直してください: rm {config.db_path()} && cd backend && uv run python -m app.seed"
-        )
+    if version == SCHEMA_VERSION:
+        return
+    if version < SCHEMA_VERSION and all(v in MIGRATIONS for v in range(version, SCHEMA_VERSION)):
+        conn.execute("BEGIN")
+        for v in range(version, SCHEMA_VERSION):
+            for statement in MIGRATIONS[v]:
+                conn.execute(statement)
+        conn.execute(f"PRAGMA user_version = {int(SCHEMA_VERSION)}")
+        print(f"DB の形を、版 {version} から {SCHEMA_VERSION} に移しました")
+        return
+    raise SchemaVersionError(
+        f"DB の形が古いか新しいため、使えません（この DB の版 {version}・いまの版 {SCHEMA_VERSION}）。"
+        f"DB を作り直してください: rm {config.db_path()} && cd backend && uv run python -m app.seed"
+    )
 
 
 def init_db() -> None:
@@ -113,17 +144,15 @@ def merge_vocab(vocab_path: Path, common_path: Path) -> dict[str, dict]:
 def load_vocab(
     conn: sqlite3.Connection,
     vocab_path: Path | None = None,
-    links_path: Path | None = None,
     common_path: Path | None = None,
 ) -> dict[str, int]:
-    """vocab_common.csv・vocab.csv・links.csv を読み込む。何度やっても同じ結果になる。
+    """vocab_common.csv・vocab.csv を読み込む。何度やっても同じ結果になる。
 
-    戻り値: 件数のまとめ（words_added・words_updated・links_added・links_skipped）
+    戻り値: 件数のまとめ（words_added・words_updated）
     """
     vocab_path = vocab_path or config.DATA_DIR / "vocab.csv"
-    links_path = links_path or config.DATA_DIR / "links.csv"
     common_path = common_path or config.DATA_DIR / "vocab_common.csv"
-    result = {"words_added": 0, "words_updated": 0, "links_added": 0, "links_skipped": 0}
+    result = {"words_added": 0, "words_updated": 0}
 
     for text, item in merge_vocab(vocab_path, common_path).items():
         attrs_json = json.dumps(item["attrs"], ensure_ascii=False)
@@ -141,29 +170,6 @@ def load_vocab(
                 (text, attrs_json, common),
             )
             result["words_added"] += 1
-
-    # links.csv は無くてもよい（アプリから外していく途中。docs/decisions.md の「7.」）
-    if not links_path.exists():
-        return result
-
-    ids = {r["text"]: r["id"] for r in conn.execute("SELECT id, text FROM words")}
-    for row in read_csv(links_path):
-        a, b = (row.get("from") or "").strip(), (row.get("to") or "").strip()
-        if a not in ids or b not in ids:
-            print(f"vocab.csv に無い言葉があるので、つながりを飛ばしました: {a} - {b}")
-            result["links_skipped"] += 1
-            continue
-        if a == b:
-            continue
-        # 向きなしとして扱うので、逆向きがあれば足さない
-        exists = conn.execute(
-            "SELECT 1 FROM links WHERE (from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?)",
-            (ids[a], ids[b], ids[b], ids[a]),
-        ).fetchone()
-        if exists:
-            continue
-        conn.execute("INSERT INTO links (from_id, to_id) VALUES (?, ?)", (ids[a], ids[b]))
-        result["links_added"] += 1
     return result
 
 
@@ -192,13 +198,3 @@ def save_vector(conn: sqlite3.Connection, word_id: int, model: str, vector: np.n
         "ON CONFLICT(word_id) DO UPDATE SET model = excluded.model, vector = excluded.vector",
         (word_id, model, vector_to_blob(vector)),
     )
-
-
-def linked_words(conn: sqlite3.Connection, word_id: int) -> list[sqlite3.Row]:
-    return conn.execute(
-        "SELECT w.id, w.text FROM words w WHERE w.id IN ("
-        " SELECT to_id FROM links WHERE from_id = :id"
-        " UNION SELECT from_id FROM links WHERE to_id = :id"
-        ") ORDER BY w.id",
-        {"id": word_id},
-    ).fetchall()

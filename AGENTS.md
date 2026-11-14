@@ -8,8 +8,8 @@
 - MVP の範囲・DB・API・画面と、切り分けの順番（002〜005）は `docs/mvp.md`。MVP の仕様書は、ここから書く
 - 構成: 画面（`frontend/` React + TypeScript + Vite :5173）→ バックエンド（`backend/` FastAPI :8000）→ SQLite と embedder（`embedder/` 言葉をベクトルにするサーバー :7997）
 - 準備と起動のしかたは README.md
-- 画面（`frontend/src/`）: 通信は `api.ts`、配置と距離の計算（純粋な関数）は `layout.ts`、状態と操作は `useIdea.ts`、描くだけの部品は `components/`。新しいライブラリは、指示なしに入れない
-- `prototypes/` は、過去の試作の丸ごとの写し（例: `prototypes/000-hello/`）。中は直さない（読むだけ）。直すのは本体の `embedder/`・`backend/`・`frontend/`
+- 画面（`frontend/src/`）: 通信は `api.ts`、網の配置・線の太さ・カメラの計算（純粋な関数）は `layout.ts`、状態と操作は `useIdea.ts`、描くだけの部品は `components/`。新しいライブラリは、指示なしに入れない
+- `prototypes/` は、過去の試作の丸ごとの写し（例: `prototypes/000-hello/`・`001-ui-proposal/`）。中は直さない（読むだけ）。直すのは本体の `embedder/`・`backend/`・`frontend/`
 
 ## 話し方
 
@@ -109,7 +109,7 @@ AI の記憶（Claude Code のメモリ、Antigravity の Knowledge）は各PC�
 - ベクトルは、同じモデルで作ったものどうしでしか比べない（DB にモデル名を残す。モデルを替えたら seed をやり直す）
 - torch などの重いライブラリは `embedder/` にだけ入れる。`backend/` には入れない
 - DB（`idea.db`）とベクトルは共有しない。共有するのは語彙表（`backend/data/vocab_common.csv`・`vocab.csv`）だけで、DB は各自のPCで語彙表から作る。語彙表の方針は `docs/decisions.md` の「8.」
-- DB の形（表・列）を変えたら、`backend/app/db.py` の `SCHEMA_VERSION` を1つ上げる（版が違う DB では起動が止まり、作り直しの案内が出る。手順は README の「DB の作り直し」）
+- DB の形（表・列）を変えたら、`backend/app/db.py` の `SCHEMA_VERSION` を1つ上げ、`MIGRATIONS` に前の版からの移し方を書く（起動のときに自動で移る。書いていいのは表・列の足し引きだけ。言葉とベクトルの作り直しが要る変更は書かず、作り直しの案内に任せる。移した DB と新しい DB の形が同じかは、`test_db.py` が確かめる）。手順は README の「DB の作り直し」
 - 語彙表は `backend/scripts/` のスクリプトで作る（元のデータ `backend/data/raw/` はコミットしない）。入れ替えたら、DB を消して seed をやり直す（読み込みは足すだけ）。`vocab.csv` は人が属性を付けるので、`sample_jmdict.py` は動かし直さない（上書きで属性が消える）。テストは `backend/tests/data/` の決まった語彙表で動かす
 - `.env`・APIキー・`*.db` はコミットしない
 

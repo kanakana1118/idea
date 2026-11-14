@@ -1,0 +1,413 @@
+/* 「言葉の中を歩く」（仕様書 001）の見た目。色は変数にして、ここに置く */
+:root {
+  --bg: #0f1222;
+  --text: #e9e6ff;
+  --link: #9ad1ff;
+  --near: #ffd9a0;
+  --blend: #c7a6ff;
+  --trail: #6b6f8a;
+  --line-faint: rgba(233, 230, 255, 0.2);
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, sans-serif;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+
+/* ---- 場（画面いっぱい）とカメラ ---- */
+.field {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+
+.camera {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+  transition: transform 600ms ease;
+}
+
+.lines {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.lines line {
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1;
+}
+
+.link-line {
+  stroke: var(--link);
+  opacity: 0.45;
+}
+
+.edge {
+  stroke: var(--trail);
+  opacity: 0.6;
+}
+
+.edge.jump {
+  stroke-dasharray: 3 5;
+}
+
+.edge.blend {
+  stroke: var(--blend);
+}
+
+/* ---- 言葉 ---- */
+.word {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: nowrap;
+  transition: transform 200ms ease;
+}
+
+.word.dragging {
+  transition: none;
+  z-index: 10;
+}
+
+.word.inert {
+  pointer-events: none;
+}
+
+.word-button {
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.word.center .word-button {
+  color: var(--text);
+}
+.word.link .word-button {
+  color: var(--link);
+}
+.word.near .word-button {
+  color: var(--near);
+}
+.word.blend .word-button {
+  color: var(--blend);
+}
+.word.trail .word-button {
+  color: var(--trail);
+  touch-action: manipulation;
+}
+
+.word-button:hover {
+  filter: brightness(1.25);
+}
+
+.plus {
+  position: absolute;
+  left: 100%;
+  top: -8px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 18px;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.word:hover .plus,
+.word:focus-within .plus {
+  opacity: 1;
+}
+
+/* 指の画面（マウスを乗せられない）では、「＋」をいつも小さく出しておく */
+@media (hover: none) {
+  .plus {
+    opacity: 0.7;
+  }
+}
+
+.blend-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: var(--blend);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* ---- 動き ---- */
+.enter {
+  animation: fade-in 300ms ease;
+}
+
+.leave {
+  animation: fade-out 300ms ease forwards;
+  pointer-events: none;
+}
+
+.word.pulsing {
+  animation:
+    fade-in 300ms ease,
+    pulse 1.2s ease-in-out 300ms infinite;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.4;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .camera,
+  .word {
+    transition: none;
+  }
+  .enter,
+  .word.pulsing {
+    animation: none;
+  }
+  .leave {
+    display: none;
+  }
+}
+
+/* ---- 上: 入力欄・ベクトルの状態 ---- */
+.top {
+  position: fixed;
+  top: 12px;
+  left: 16px;
+  right: 16px;
+  z-index: 20;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.top > * {
+  pointer-events: auto;
+}
+
+.search {
+  flex: 0 1 260px;
+  min-width: 0;
+}
+
+.search input {
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--line-faint);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg) 80%, white 4%);
+}
+
+.search input::placeholder {
+  color: var(--trail);
+}
+
+/* まだ何も入れていないとき: 真ん中に大きく */
+.search.big {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  pointer-events: none;
+}
+
+.search.big > * {
+  pointer-events: auto;
+}
+
+.search.big input {
+  width: min(480px, calc(100vw - 32px));
+  padding: 14px 18px;
+  font-size: 22px;
+}
+
+.hint {
+  margin: 0;
+  color: var(--trail);
+}
+
+.status {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--trail);
+}
+.dot.up {
+  background: #6ee7a8;
+}
+.dot.down {
+  background: #ff8a8a;
+}
+
+/* ---- 下: つまみ・跡を見る・ストック ---- */
+.controls {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px;
+  pointer-events: none;
+}
+
+.controls > * {
+  pointer-events: auto;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.slider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.slider input {
+  width: 220px;
+  max-width: 50vw;
+  accent-color: var(--near);
+}
+
+.trail-button,
+.stock-item button {
+  padding: 4px 12px;
+  border: 1px solid var(--line-faint);
+  border-radius: 999px;
+  background: transparent;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.trail-button[aria-pressed='true'] {
+  border-color: var(--trail);
+  background: color-mix(in srgb, var(--trail) 30%, transparent);
+}
+
+button:disabled,
+input:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.stock {
+  align-self: flex-start; /* 横いっぱいにしない（後ろの言葉を押せるように） */
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-height: 34px;
+  min-width: 160px;
+  font-size: 13px;
+}
+
+.stock-title {
+  color: var(--trail);
+}
+
+.stock-item {
+  display: inline-flex;
+}
+
+.stock-item button:first-child {
+  border-right: 0;
+  border-radius: 999px 0 0 999px;
+  color: var(--near);
+}
+
+.stock-item .remove {
+  padding: 4px 8px;
+  border-radius: 0 999px 999px 0;
+  color: var(--trail);
+}
+
+.notice {
+  position: fixed;
+  left: 50%;
+  bottom: 120px;
+  z-index: 30;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 32px);
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg) 85%, white 10%);
+  font-size: 14px;
+}

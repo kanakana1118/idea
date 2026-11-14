@@ -1,94 +1,95 @@
-// 「言葉の中を歩く」画面の状態と操作。画面の部品（components/）は、ここから受け取った値を描くだけにする。
+// 画面の状態と操作（始まり → 確かめる → 網）。画面の部品（components/）は、ここから受け取った値を描くだけにする。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as api from './api'
 import {
-  fieldD,
+  MAX_EDGE,
+  START_FONT,
+  WORD_FONT,
+  edgeLevels,
+  edgeWidth,
   fitCamera,
-  followCamera,
-  mid,
-  placeAround,
-  placeBlend,
+  textCamera,
+  homeCamera,
+  panBy,
+  revealLayout,
+  startPositions,
+  zoomAt,
   type Camera,
-  type Center,
-  type Placed,
   type Point,
+  type Size,
 } from './layout'
 
-export const LEVELS = [0, 8, 24, 60, 120] // 意外さのつまみの段ごとの offset
-const NEAR_LIMIT = 10
+export type { Size } from './layout'
+
+export type Screen = 'input' | 'confirm' | 'net'
+/** 札: 始まりの言葉の候補。on は「入れた」、off（半透明）は「外した」 */
+export type Card = { text: string; on: boolean; random: boolean }
+/** 線。太さの段（0〜9）ごとに、[x1, y1, x2, y2, …] を並べた配列 */
+export type LineGroup = { width: number; alpha: number; coords: Float32Array }
+/** 描く言葉。priority の小さい順に、文字の場所を取る（重ならないものだけ出すとき） */
+export type Marker = {
+  text: string
+  x: number
+  y: number
+  index: number
+  start: boolean
+  current: boolean
+  font: number
+  bold: boolean
+  color: 'accent' | 'text' | 'word'
+  alpha: number
+}
+/** 線分（辿った線・始まりの言葉への線） */
+export type Segment = { x1: number; y1: number; x2: number; y2: number; width: number; alpha: number }
+
+/** 文字の間引き方: N 個に1個（拡大率で決まる）／重ならないものだけ出す（画面の上で重なる文字を点にする） */
+export type LabelMode = 'step' | 'free'
+export const MAX_START = 5 // 始まりの言葉の数（バックエンドの MAX_START_WORDS と同じ）
+export const LEVEL_COUNT = 5 // 意外さのつまみの段の数（バックエンドの RANDOM_RATES と同じ）
 const NOTICE_MS = 4000
-const LEAVE_MS = 300
-const DEBOUNCE_MS = 200
-const JUMP_RATIO = 0.6 // 入力欄・ストックで飛ぶとき、今の中心から右へ 0.6 × D
 
-export type EdgeKind = 'walk' | 'jump' | 'blend'
-export type Edge = { from: string; to: string; kind: EdgeKind }
-export type Trail = { points: Record<string, Point>; edges: Edge[] }
+type Net = { work: api.Work }
 
-/** 今、まわりに見せている言葉の組。center は、この組を配置した中心の座標 */
-export type Scene = Center & {
-  links: api.LinkedWord[]
-  similar: api.SimilarWord[]
-  linkGen: number // つながりが入れ替わるたびに増える（React の key に使う）
-  nearGen: number // 近い言葉が入れ替わるたびに増える
+const MOVE_MS = 400 // ボタンでカメラを動かす時間
+
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
+
+/** 空でない言葉を、同じものは1つにして並べる */
+export function typedWords(inputs: string[]): string[] {
+  return [...new Set(inputs.map((v) => v.trim()).filter(Boolean))]
 }
 
-export type Shown = Placed & { key: string; origin: Point }
-export type BlendView = { a: string; b: string; mid: Point; words: string[] }
-
-export type Size = { w: number; h: number }
-
-function sceneItems(scene: Scene, D: number): Shown[] {
-  const origin = { x: scene.x, y: scene.y }
-  return placeAround(scene, scene.links, scene.similar, D).map((p) => ({
-    ...p,
-    origin,
-    key: `${p.kind}${p.kind === 'link' ? scene.linkGen : scene.nearGen}:${p.text}`,
-  }))
-}
-
-/** state と ref を同じ値にして持つ（非同期の処理が、いちばん新しい値を読めるように） */
-function useStateRef<T>(initial: T) {
-  const [value, setValue] = useState(initial)
-  const ref = useRef(value)
-  const set = useCallback((next: T) => {
-    ref.current = next
-    setValue(next)
-  }, [])
-  return [value, set, ref] as const
-}
-
-function useLatest<T>(value: T) {
-  const ref = useRef(value)
-  useEffect(() => {
-    ref.current = value
-  })
-  return ref
+/** base の札に、ランダムの語を足す。すでにある言葉は足さない。入れた札が5つになったら、残りは外した札 */
+function mergeRandom(base: Card[], words: string[]): Card[] {
+  const seen = new Set(base.map((c) => c.text))
+  let on = base.filter((c) => c.on).length
+  const added: Card[] = []
+  for (const text of words) {
+    if (seen.has(text)) continue
+    seen.add(text)
+    const isOn = on < MAX_START
+    if (isOn) on++
+    added.push({ text, on: isOn, random: true })
+  }
+  return [...base, ...added]
 }
 
 export function useIdea(size: Size) {
-  const D = fieldD(size)
-  const sizeRef = useLatest(size)
-
-  const [center, setCenter, centerRef] = useStateRef<Center | null>(null)
-  const [scene, setSceneState, sceneRef] = useStateRef<Scene | null>(null)
-  const [leaving, setLeaving] = useState<Shown[]>([])
-  const [trail, setTrail, trailRef] = useStateRef<Trail>({ points: {}, edges: [] })
-  const [blend, setBlend] = useState<BlendView | null>(null)
-  const [overview, setOverview] = useState(false)
-  const [level, setLevelState, levelRef] = useStateRef(0)
-  const [stock, setStock] = useState<api.StockItem[]>([])
+  const [screen, setScreen] = useState<Screen>('input')
+  const [inputs, setInputs] = useState<string[]>([''])
+  const [cards, setCards] = useState<Card[]>([])
+  const [level, setLevel] = useState(0)
+  const [labelMode, setLabelMode] = useState<LabelMode>('free')
+  const [trail, setTrail] = useState<string[]>([]) // 辿った言葉（押した順）。最後が現在地（1つだけ）
+  const [net, setNet] = useState<Net | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [camera, setCamera] = useState<Camera>(() => homeCamera([]))
+  const cameraRef = useRef(camera)
+  const animFrame = useRef<number | undefined>(undefined)
   const [health, setHealth] = useState<api.Health | null>(null)
   const [backendDown, setBackendDown] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
-
-  const reqRef = useRef(0) // 古い返事で、新しい結果を上書きしないための番号
-  const blendReqRef = useRef(0)
-  const genRef = useRef(0)
-  const cacheRef = useRef(new Map<string, api.Expanded>())
-  const leaveTimer = useRef<number | undefined>(undefined)
   const noticeTimer = useRef<number | undefined>(undefined)
-  const sliderTimer = useRef<number | undefined>(undefined)
 
   const showNotice = useCallback((text: string) => {
     setNotice(text)
@@ -105,251 +106,369 @@ export function useIdea(size: Size) {
     }
   }, [])
 
-  const refreshStock = useCallback(async () => {
-    try {
-      setStock(await api.listStock())
-    } catch {
-      // バックエンドが止まっているときは、health の表示で分かる
-    }
-  }, [])
-
   useEffect(() => {
-    // 最初の読み込み: embedder の状態とストックを取ってくる
+    // 最初の読み込み: embedder の状態を取ってくる
     let alive = true
     api
       .getHealth()
       .then((h) => alive && (setHealth(h), setBackendDown(false)))
       .catch(() => alive && setBackendDown(true))
-    api
-      .listStock()
-      .then((items) => alive && setStock(items))
-      .catch(() => {})
     return () => {
       alive = false
-      window.clearTimeout(leaveTimer.current)
       window.clearTimeout(noticeTimer.current)
-      window.clearTimeout(sliderTimer.current)
     }
   }, [])
 
-  // ---- まわりの言葉を入れ替える（消えるものは leaving に移して、300ms で消す） ----
-  const commitScene = useCallback(
-    (next: Scene | null) => {
-      const prev = sceneRef.current
-      if (prev) {
-        const Dnow = fieldD(sizeRef.current)
-        const kept = new Set(next ? sceneItems(next, Dnow).map((i) => i.key) : [])
-        setLeaving(sceneItems(prev, Dnow).filter((i) => !kept.has(i.key)))
-        window.clearTimeout(leaveTimer.current)
-        leaveTimer.current = window.setTimeout(() => setLeaving([]), LEAVE_MS)
-      }
-      setSceneState(next)
-    },
-    [sceneRef, sizeRef, setSceneState],
-  )
-
-  // ---- expand（同じ言葉・同じ offset は覚えておく） ----
-  const expandCached = useCallback(async (word: string, offset: number) => {
-    const key = `${word}|${offset}`
-    const hit = cacheRef.current.get(key)
-    if (hit) return hit
-    const data = await api.expand(word, { offset, limit: NEAR_LIMIT })
-    // notice があるとき（ベクトルが無い）は、あとで変わるので覚えない
-    if (!data.notice) cacheRef.current.set(key, data)
-    return data
+  // ---- 網のカメラ（ドラッグ・ホイール・指は、すぐ動かす。ボタンだけ、なめらかに動かす） ----
+  const stopMove = useCallback(() => {
+    if (animFrame.current !== undefined) cancelAnimationFrame(animFrame.current)
+    animFrame.current = undefined
   }, [])
 
-  /** つまみの段に合った近い言葉を取る。候補が足りなければ、一番遠い10語 */
-  const fetchNear = useCallback(
-    async (word: string, lv: number) => {
-      const offset = LEVELS[lv]
-      const first = await expandCached(word, offset)
-      if (offset > 0 && first.total > 0 && offset + NEAR_LIMIT > first.total) {
-        const farthest = Math.max(0, first.total - NEAR_LIMIT)
-        if (farthest !== offset) return expandCached(word, farthest)
-      }
-      return first
+  /** カメラをすぐ動かす（動いている途中なら止める） */
+  const setCameraNow = useCallback(
+    (c: Camera) => {
+      stopMove()
+      cameraRef.current = c
+      setCamera(c)
     },
-    [expandCached],
+    [stopMove],
   )
 
-  const refreshNear = useCallback(async () => {
-    const s = sceneRef.current
-    const c = centerRef.current
-    if (!s || !c || s.word !== c.word) return // 歩いている最中。着いたあとで入れ替える
-    const id = ++reqRef.current
-    const lv = levelRef.current
+  /** カメラを、MOVE_MS かけて動かす（動きを減らす設定のときは、すぐ） */
+  const moveCameraTo = useCallback(
+    (to: Camera) => {
+      stopMove()
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        setCameraNow(to)
+        return
+      }
+      const from = cameraRef.current
+      const started = performance.now()
+      const step = (now: number) => {
+        const t = Math.min(1, (now - started) / MOVE_MS)
+        const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2
+        const c = {
+          cx: from.cx + (to.cx - from.cx) * e,
+          cy: from.cy + (to.cy - from.cy) * e,
+          scale: from.scale * Math.pow(to.scale / from.scale, e), // 拡大率は倍率で動かす
+        }
+        cameraRef.current = c
+        setCamera(c)
+        animFrame.current = t < 1 ? requestAnimationFrame(step) : undefined
+      }
+      animFrame.current = requestAnimationFrame(step)
+    },
+    [stopMove, setCameraNow],
+  )
+
+  useEffect(() => stopMove, [stopMove])
+
+  /** 出ている言葉が全部入るカメラ（拡大率は 1 まで） */
+  const fitToReveal = useCallback(
+    (work: api.Work, walked: string[]): Camera => {
+      const pos = revealLayout(work.nodes, startPositions(work), walked)
+      return fitCamera([...pos.values()], size)
+    },
+    [size],
+  )
+
+  // ---- 入力 ----
+  const setInput = useCallback(
+    (i: number, value: string) => setInputs((cur) => cur.map((v, k) => (k === i ? value : v))),
+    [],
+  )
+  const addInput = useCallback(
+    () => setInputs((cur) => (cur.length < MAX_START ? [...cur, ''] : cur)),
+    [],
+  )
+  const removeInput = useCallback(
+    (i: number) => setInputs((cur) => (cur.length > 1 ? cur.filter((_, k) => k !== i) : cur)),
+    [],
+  )
+
+  const typedCards = useCallback(
+    (): Card[] => typedWords(inputs).map((text) => ({ text, on: true, random: false })),
+    [inputs],
+  )
+
+  /** 「札にする」 */
+  const toCards = useCallback(() => {
+    const base = typedCards()
+    if (base.length === 0) return
+    setCards(base)
+    setScreen('confirm')
+  }, [typedCards])
+
+  /** 「思いつかない」: 入力した言葉の札に、ランダムの5語を足す */
+  const toCardsRandom = useCallback(async () => {
+    setBusy(true)
     try {
-      const data = await fetchNear(s.word, lv)
-      if (id !== reqRef.current) return
-      commitScene({ ...s, similar: data.similar, nearGen: ++genRef.current })
-      if (data.notice) showNotice(data.notice)
+      const words = await api.randomStart()
+      setCards(mergeRandom(typedCards(), words))
+      setScreen('confirm')
     } catch (e) {
-      if (id === reqRef.current) showNotice(e instanceof Error ? e.message : String(e))
+      showNotice(message(e))
+    } finally {
+      setBusy(false)
     }
-  }, [sceneRef, centerRef, levelRef, fetchNear, commitScene, showNotice])
+  }, [typedCards, showNotice])
 
-  // ---- 歩く・飛ぶ ----
-  const go = useCallback(
-    async (word: string, at: Point | null, kind: EdgeKind) => {
-      const cur = centerRef.current
-      if (cur && cur.word === word) return
-      const t = trailRef.current
-      const known = t.points[word]
-      const pos = known ?? at ?? { x: 0, y: 0 }
-      const edge: Edge | null = cur ? { from: cur.word, to: word, kind } : null
-      const dup = edge && t.edges.some((e) => e.from === edge.from && e.to === edge.to && e.kind === kind)
-      setTrail({
-        points: known ? t.points : { ...t.points, [word]: pos },
-        edges: edge && !dup ? [...t.edges, edge] : t.edges,
-      })
-      blendReqRef.current++
-      setBlend(null)
-      setOverview(false)
-      setCenter({ word, ...pos })
-
-      const id = ++reqRef.current
-      const lv = levelRef.current
-      let next: Scene
-      try {
-        const data = await fetchNear(word, lv)
-        if (id !== reqRef.current) return
-        next = {
-          word,
-          ...pos,
-          links: data.links,
-          similar: data.similar,
-          linkGen: ++genRef.current,
-          nearGen: ++genRef.current,
-        }
-        if (data.notice) showNotice(data.notice)
-        void refreshHealth()
-      } catch (e) {
-        if (id !== reqRef.current) return
-        next = { word, ...pos, links: [], similar: [], linkGen: ++genRef.current, nearGen: ++genRef.current }
-        showNotice(e instanceof Error ? e.message : String(e))
-        void refreshHealth()
+  // ---- 確かめる ----
+  const toggleCard = useCallback(
+    (i: number) => {
+      const card = cards[i]
+      if (!card) return
+      if (!card.on && cards.filter((c) => c.on).length >= MAX_START) {
+        showNotice(`入れられる札は${MAX_START}つまでです`)
+        return
       }
-      commitScene(next)
-      // 待っている間につまみが動いていたら、着いてから入れ替える
-      if (levelRef.current !== lv) void refreshNear()
+      setCards(cards.map((c, k) => (k === i ? { ...c, on: !c.on } : c)))
     },
-    [centerRef, trailRef, levelRef, setTrail, setCenter, fetchNear, commitScene, showNotice, refreshHealth, refreshNear],
+    [cards, showNotice],
   )
 
-  /** まわりの言葉・掛け合わせの言葉を押した: その場所へ歩く */
-  const walkTo = useCallback((word: string, at: Point, kind: 'walk' | 'blend' = 'walk') => go(word, at, kind), [go])
+  /** 「選び直す」: ランダムの札だけを、新しい5語に入れ替える */
+  const reroll = useCallback(async () => {
+    setBusy(true)
+    try {
+      const words = await api.randomStart()
+      setCards((cur) => mergeRandom(cur.filter((c) => !c.random), words))
+    } catch (e) {
+      showNotice(message(e))
+    } finally {
+      setBusy(false)
+    }
+  }, [showNotice])
 
-  /** 跡の点を押した: その点へ歩いて戻る */
-  const walkBack = useCallback((word: string) => go(word, null, 'walk'), [go])
+  const back = useCallback(() => setScreen('input'), [])
 
-  /** 入力欄・ストックから: 今の中心から右へ 0.6 × D の所に置いて、そこへ飛ぶ */
-  const jump = useCallback(
-    (word: string) => {
-      const cur = centerRef.current
-      const Dnow = fieldD(sizeRef.current)
-      return go(word, cur ? { x: cur.x + JUMP_RATIO * Dnow, y: cur.y } : { x: 0, y: 0 }, 'jump')
-    },
-    [centerRef, sizeRef, go],
+  /** 「生成する」: 入れた札で網を作って、網の画面へ */
+  const generate = useCallback(async () => {
+    const words = cards.filter((c) => c.on).map((c) => c.text)
+    if (words.length === 0 || busy) return
+    setBusy(true)
+    try {
+      const work = await api.createWork({ words, level })
+      const first = work.start_words[0] ?? ''
+      setNet({ work })
+      setTrail(first ? [first] : [])
+      setCameraNow(fitToReveal(work, first ? [first] : []))
+      setScreen('net')
+      if (work.notice) showNotice(work.notice)
+      void refreshHealth()
+    } catch (e) {
+      showNotice(message(e))
+      void refreshHealth()
+    } finally {
+      setBusy(false)
+    }
+  }, [cards, level, busy, showNotice, refreshHealth, setCameraNow, fitToReveal])
+
+  /** 「始まりに戻る」: 中身を空にして、入力へ */
+  const restart = useCallback(() => {
+    stopMove()
+    setNet(null)
+    setTrail([])
+    setCards([])
+    setInputs([''])
+    setLevel(0)
+    setScreen('input')
+  }, [stopMove])
+
+  // ---- 網のカメラ（続き） ----
+  const pan = useCallback(
+    (dx: number, dy: number) => setCameraNow(panBy(cameraRef.current, dx, dy)),
+    [setCameraNow],
   )
 
-  // ---- 意外さのつまみ ----
-  const setLevel = useCallback(
-    (lv: number) => {
-      setLevelState(lv)
-      window.clearTimeout(sliderTimer.current)
-      sliderTimer.current = window.setTimeout(() => void refreshNear(), DEBOUNCE_MS)
+  const zoom = useCallback(
+    (factor: number, at?: Point, animate = false) => {
+      const to = zoomAt(cameraRef.current, factor, at ?? { x: size.w / 2, y: size.h / 2 }, size)
+      if (animate) moveCameraTo(to)
+      else setCameraNow(to)
     },
-    [setLevelState, refreshNear],
+    [size, moveCameraTo, setCameraNow],
   )
 
-  // ---- 掛け合わせ ----
-  const blendWords = useCallback(
-    async (a: string, b: string, from: Point, to: Point) => {
-      const id = ++blendReqRef.current
-      try {
-        const res = await api.blend(a, b, 6)
-        if (id !== blendReqRef.current) return
-        if (res.notice) showNotice(res.notice)
-        if (res.similar.length > 0) {
-          setBlend({ a, b, mid: mid(from, to), words: res.similar.map((s) => s.text) })
-        }
-      } catch (e) {
-        if (id === blendReqRef.current) showNotice(e instanceof Error ? e.message : String(e))
-      }
-    },
-    [showNotice],
-  )
-
-  // ---- ストック ----
-  const addToStock = useCallback(
-    async (text: string) => {
-      try {
-        await api.addStock(text)
-        await refreshStock()
-      } catch (e) {
-        showNotice(e instanceof Error ? e.message : String(e))
-      }
-    },
-    [refreshStock, showNotice],
-  )
-
-  const removeFromStock = useCallback(
-    async (id: number) => {
-      try {
-        await api.removeStock(id)
-        await refreshStock()
-      } catch (e) {
-        showNotice(e instanceof Error ? e.message : String(e))
-      }
-    },
-    [refreshStock, showNotice],
-  )
+  const showText = useCallback(() => moveCameraTo(textCamera(cameraRef.current)), [moveCameraTo])
 
   // ---- 描くための値 ----
-  const placed = useMemo(() => (scene ? sceneItems(scene, D) : []), [scene, D])
-  const stale = !!scene && !!center && scene.word !== center.word // まだ新しい言葉が届いていない
-  const loading = !!center && (!scene || scene.word !== center.word)
+  // 太さの段を「全部の線で比べる」ときの段（網が変わるときだけ数える）
+  const allLevels = useMemo(() => (net ? edgeLevels(net.work.edges) : []), [net])
 
-  const blendShown = useMemo(
-    () => (blend ? placeBlend(blend.mid, blend.words, D) : []),
-    [blend, D],
+  /** 出ている言葉の座標（始まりの言葉・その隣・組の間の言葉・辿った言葉の隣） */
+  const reveal = useMemo(() => {
+    if (!net) return new Map<string, Point>()
+    const nodes = net.work.nodes
+    const all = revealLayout(nodes, startPositions(net.work), trail)
+    // 残すのは、始まりの言葉・辿った言葉・現在地の隣（いまの選択肢）。選ばれなかった選択肢は消す。
+    // 最初の1手（始まりの言葉以外の言葉）を選ぶまでは、始まりの言葉それぞれの隣も、選択肢として出す
+    const adj = new Map<string, string[]>()
+    for (const n of nodes) {
+      if (n.parent === null) continue
+      adj.set(n.parent, [...(adj.get(n.parent) ?? []), n.text])
+      adj.set(n.text, [...(adj.get(n.text) ?? []), n.parent])
+    }
+    const starts = nodes.filter((n) => n.depth === 0).map((n) => n.text)
+    const keep = new Set<string>([...starts, ...trail])
+    const now = trail.length > 0 ? trail[trail.length - 1] : null
+    for (const t of now ? (adj.get(now) ?? []) : []) keep.add(t)
+    if (trail.length <= 1) {
+      for (const s of starts) for (const t of adj.get(s) ?? []) keep.add(t)
+    }
+    return new Map([...all].filter(([text]) => keep.has(text)))
+  }, [net, trail])
+  const current = trail.length > 0 ? trail[trail.length - 1] : null
+
+  const view = useMemo(() => {
+    const none = {
+      markers: [] as Marker[],
+      lines: [] as LineGroup[],
+      trailLines: [] as Segment[],
+      nearLines: [] as Segment[],
+    }
+    if (!net) return none
+    const nodes = net.work.nodes
+    const edges = net.work.edges
+    const startSet = new Set(nodes.filter((n) => n.depth === 0).map((n) => n.text))
+    const walked = new Set(trail)
+
+    // 描く言葉。文字の場所を取る順: 現在地 → 始まりの言葉 → 辿った言葉 → ほかの出ている言葉
+    const ranked: { m: Marker; rank: number }[] = []
+    nodes.forEach((n, index) => {
+      const p = reveal.get(n.text)
+      if (!p) return
+      const isStart = startSet.has(n.text)
+      const isCurrent = n.text === current
+      const base = { text: n.text, x: p.x, y: p.y, index, start: isStart, current: isCurrent }
+      if (isCurrent) {
+        ranked.push({ rank: 0, m: { ...base, font: START_FONT, bold: true, color: 'accent', alpha: 1 } })
+      } else if (isStart) {
+        ranked.push({ rank: 1, m: { ...base, font: START_FONT, bold: true, color: 'text', alpha: 1 } })
+      } else {
+        ranked.push({
+          rank: walked.has(n.text) ? 2 : 3,
+          m: { ...base, font: WORD_FONT, bold: false, color: 'word', alpha: 1 },
+        })
+      }
+    })
+    ranked.sort((a, b) => a.rank - b.rank || a.m.index - b.m.index)
+    const markers = ranked.map((r) => r.m)
+
+    // 網の線: 両端が出ている木の線だけ。太さの段は、全部の線で数える
+    const depthOf = new Map(nodes.map((n) => [n.text, n.depth]))
+    const firstParent = new Map(nodes.map((n) => [n.text, n.parent]))
+    const isShown = (e: api.WorkEdge) => {
+      if (!reveal.has(e.parent) || !reveal.has(e.child)) return false
+      const dp = depthOf.get(e.parent) ?? 0
+      const dc = depthOf.get(e.child) ?? 0
+      if (dp === 0 && dc === 0) return true // 始まりの言葉どうしの線は、いつも出す
+      const a = reveal.get(e.parent)
+      const b = reveal.get(e.child)
+      if (!a || !b || Math.hypot(a.x - b.x, a.y - b.y) > MAX_EDGE) return false // 長い線は描かない（辿っても、1段目の長さを保つ）
+      return firstParent.get(e.child) === e.parent // 木の線だけ
+    }
+    const shown = edges.map((_, i) => i).filter((i) => isShown(edges[i]))
+    const groups = new Map<number, number[]>()
+    shown.forEach((i) => {
+      const e = edges[i]
+      const a = reveal.get(e.parent)
+      const b = reveal.get(e.child)
+      if (!a || !b) return
+      const level = allLevels[i]
+      const list = groups.get(level)
+      if (list) list.push(a.x, a.y, b.x, b.y)
+      else groups.set(level, [a.x, a.y, b.x, b.y])
+    })
+    const lines = [...groups.entries()]
+      .sort((a, b) => a[0] - b[0]) // 太い線を上に
+      .map(([level, coords]) => ({ width: edgeWidth(level), alpha: 1, coords: Float32Array.from(coords) }))
+
+    // 辿った線: 辿った順に、言葉どうしをつなぐ（消さない）
+    const trailLines: Segment[] = []
+    for (let i = 1; i < trail.length; i++) {
+      const a = reveal.get(trail[i - 1])
+      const b = reveal.get(trail[i])
+      if (!a || !b || trail[i - 1] === trail[i]) continue
+      trailLines.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, width: 3, alpha: 0.9 })
+    }
+    // 始まりの言葉への線: 出ている言葉が、始まりの言葉と一定以上に近いとき、その始まりの言葉へ（戻りやすくする）
+    const nearLines: Segment[] = []
+    for (const n of nodes) {
+      const p = reveal.get(n.text)
+      if (!p) continue
+      for (const near of n.near_starts) {
+        const q = reveal.get(near.start)
+        if (q) nearLines.push({ x1: p.x, y1: p.y, x2: q.x, y2: q.y, width: 1.5, alpha: 0.4 })
+      }
+    }
+    return { markers, lines, trailLines, nearLines }
+  }, [net, reveal, trail, current, allLevels])
+
+  const showAll = useCallback(() => {
+    if (net) moveCameraTo(fitCamera([...reveal.values()], size))
+  }, [net, reveal, size, moveCameraTo])
+
+  /** 言葉を押して、現在地にする（辿った言葉に足す）。カメラがそこへ寄る（拡大率はそのまま） */
+  const pickWord = useCallback(
+    (text: string) => {
+      const p = reveal.get(text)
+      if (!p) return
+      // 初期の現在地を決めている間（まだ始まりの言葉しか選んでいない）は、始まりの言葉を選び直すだけ。
+      // 辿った言葉には足さないので、初めから出ている言葉は消えない
+      const starts = new Set(net?.work.start_words ?? [])
+      setTrail((t) => {
+        if (t[t.length - 1] === text) return t
+        if (starts.has(text) && t.every((w) => starts.has(w))) return [text]
+        return [...t, text]
+      })
+      moveCameraTo({ cx: p.x, cy: p.y, scale: cameraRef.current.scale })
+      // まだ広げていない言葉は、次の段の言葉を作って、網に足す（作れたら、まわりに出る）
+      const work = net?.work
+      if (work && !work.nodes.some((n) => n.parent === text)) {
+        api
+          .expandWork(work.id, text)
+          .then((grown) => setNet((cur) => (cur && cur.work.id === grown.id ? { ...cur, work: grown } : cur)))
+          .catch((e) => showNotice(message(e)))
+      }
+    },
+    [net, reveal, moveCameraTo, showNotice],
   )
 
-  const camera: Camera = useMemo(() => {
-    if (!center) return followCamera({ x: 0, y: 0 })
-    if (!overview) return followCamera(center)
-    return fitCamera([...Object.values(trail.points), center], size)
-  }, [center, overview, trail, size])
-
-  const stocked = useMemo(() => new Set(stock.map((s) => s.text)), [stock])
-
   return {
-    center,
-    scene,
-    placed,
-    leaving,
-    stale,
-    loading,
-    trail,
-    blend,
-    blendShown,
-    overview,
-    toggleOverview: () => setOverview((o) => !o),
-    camera,
+    screen,
+    inputs,
+    setInput,
+    addInput,
+    removeInput,
+    toCards,
+    toCardsRandom,
+    cards,
+    toggleCard,
+    reroll,
+    back,
     level,
     setLevel,
-    stock,
-    stocked,
+    generate,
+    restart,
+    busy,
+    work: net?.work ?? null,
+    markers: view.markers,
+    lines: view.lines,
+    trailLines: view.trailLines,
+    nearLines: view.nearLines,
+    current,
+    pickWord,
+    camera,
+    labelMode,
+    setLabelMode,
+    pan,
+    zoom,
+    showAll,
+    showText,
     health,
     backendDown,
     notice,
-    D,
-    walkTo,
-    walkBack,
-    jump,
-    blendWords,
-    addToStock,
-    removeFromStock,
   }
 }

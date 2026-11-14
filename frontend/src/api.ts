@@ -8,18 +8,38 @@ export type Health = {
   vectors: number
 }
 
-export type LinkedWord = { text: string }
-export type SimilarWord = { text: string; score: number; rank: number }
+export type WorkNode = {
+  text: string
+  depth: number
+  parent: string | null
+  /** 近さが一定以上の始まりの言葉（と点数）。始まりの言葉に戻りやすくする線に使う */
+  near_starts: { start: string; score: number }[]
+}
+export type WorkEdge = { parent: string; child: string; score: number; random: boolean }
+export type WorkSettings = { depth: number; branches: number; level: number; random_rate: number }
 
-export type Expanded = {
-  word: string
-  links: LinkedWord[]
-  similar: SimilarWord[]
-  total: number
+/** 作業（網）。nodes は、始まりの言葉 → 線の順に初めて出てきた言葉 */
+export type Work = {
+  id: number
+  status: 'draft' | 'done'
+  start_words: string[]
+  seed: number
+  settings: WorkSettings
+  model: string
+  created_at: string
+  nodes: WorkNode[]
+  edges: WorkEdge[]
   notice: string | null
 }
 
-export type StockItem = { id: number; text: string; created_at: string }
+export type CreateWorkInput = {
+  words: string[]
+  level?: number
+  depth?: number
+  branches?: number
+  random_rate?: number
+  seed?: number
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init)
@@ -41,41 +61,28 @@ export function getHealth(): Promise<Health> {
   return request<Health>('/api/health')
 }
 
-export type Blended = {
-  words: [string, string]
-  similar: SimilarWord[]
-  notice: string | null
+/** 基本語から、ランダムな始まりの候補（5語） */
+export async function randomStart(): Promise<string[]> {
+  return (await request<{ words: string[] }>('/api/start/random')).words
 }
 
-export function expand(
-  word: string,
-  { offset = 0, limit = 8 }: { offset?: number; limit?: number } = {},
-): Promise<Expanded> {
-  const q = new URLSearchParams({ word, offset: String(offset), limit: String(limit) })
-  return request<Expanded>(`/api/expand?${q}`)
-}
-
-// 2語の「あいだ」にある言葉。w を2回くり返す形で呼ぶ（言葉にカンマが入ってもよいように）
-export function blend(a: string, b: string, limit = 6): Promise<Blended> {
-  const q = new URLSearchParams()
-  q.append('w', a)
-  q.append('w', b)
-  q.set('limit', String(limit))
-  return request<Blended>(`/api/blend?${q}`)
-}
-
-export function listStock(): Promise<StockItem[]> {
-  return request<StockItem[]>('/api/stock')
-}
-
-export function addStock(text: string): Promise<StockItem> {
-  return request<StockItem>('/api/stock', {
+export function createWork(input: CreateWorkInput): Promise<Work> {
+  return request<Work>('/api/works', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text }),
+    body: JSON.stringify(input),
   })
 }
 
-export function removeStock(id: number): Promise<void> {
-  return request<void>(`/api/stock/${id}`, { method: 'DELETE' })
+/** 網の中の言葉を選ぶたびに、その言葉の次の段の言葉を作って、網に足す（更新した網が返る） */
+export function expandWork(id: number, word: string): Promise<Work> {
+  return request<Work>(`/api/works/${id}/expand`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ word }),
+  })
+}
+
+export function getWork(id: number): Promise<Work> {
+  return request<Work>(`/api/works/${id}`)
 }
