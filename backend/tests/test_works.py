@@ -51,7 +51,7 @@ def test_score_is_cosine(seeded):
 
 
 def test_all_vocab_words_are_in_net(seeded):
-    work = post(seeded, words=["夜"], branches=3, level=0).json()
+    work = post(seeded, words=["夜"], branches=3, level=0, full=True).json()
     check_graph(work)
     # 語彙表の200語が全部入る（枝で届かなかった言葉は、いちばん近い言葉に1本つながる）
     assert len(work["nodes"]) == 200
@@ -63,7 +63,7 @@ def test_all_vocab_words_are_in_net(seeded):
 
 
 def test_orphans_are_linked_to_nearest_net_word(seeded):
-    work = post(seeded, words=["夜"], branches=1, level=0).json()
+    work = post(seeded, words=["夜"], branches=1, level=0, full=True).json()
     # 枝は1本ずつなので、枝では届かない言葉が多い。それでも全部が入り、線は言葉の数−1本以上
     assert len(work["nodes"]) == 200
     assert not any(e["random"] for e in work["edges"])
@@ -85,8 +85,10 @@ def test_start_words_get_linked_without_new_words(seeded):
     check_graph(work)
     assert [n["text"] for n in work["nodes"][:2]] == ["夜", "月"]
     assert sum(1 for e in work["edges"] if {e["parent"], e["child"]} == {"夜", "月"}) == 1
-    # 月は、すでに夜と線があるので、夜以外の近い言葉を2本出す
-    assert [e["child"] for e in work["edges"] if e["parent"] == "月"] == ["宵", "星"]
+    # 月は、すでに夜と線があるので、夜の隣になった言葉（宵・星）は使わず、新しい言葉を2本出す
+    night = {e["child"] for e in work["edges"] if e["parent"] == "夜"}
+    moon = [e["child"] for e in work["edges"] if e["parent"] == "月"]
+    assert len(moon) == 2 and not set(moon) & night
 
 
 def test_all_start_words_are_linked_to_each_other(seeded):
@@ -126,6 +128,60 @@ def test_related_is_empty_for_one_start_word(seeded):
     assert all(n["related"] == [] for n in work["nodes"])
 
 
+def test_first_net_is_only_the_first_level(seeded):
+    work = post(seeded, words=["夜"], branches=3).json()
+    assert [n["text"] for n in work["nodes"]] == ["夜", "宵", "月", "星"]
+    assert [e["child"] for e in work["edges"]] == ["宵", "月", "星"]
+
+
+def test_expand_adds_the_next_level_once(seeded):
+    work = post(seeded, words=["夜"], branches=3, seed=1).json()
+    wid = work["id"]
+    res = seeded.post(f"/api/works/{wid}/expand", json={"word": "宵"})
+    assert res.status_code == 200
+    grown = res.json()
+    assert grown["id"] == wid
+    new_edges = grown["edges"][len(work["edges"]):]
+    assert 1 <= len(new_edges) <= 3 and all(e["parent"] == "宵" for e in new_edges)
+    check_graph(grown)
+    # 新しく網に入った言葉の親は、宵（すでに網にあった言葉への線は、線だけ増える）
+    old = {n["text"] for n in work["nodes"]}
+    nodes = {n["text"]: n for n in grown["nodes"]}
+    assert all(nodes[e["child"]]["parent"] == "宵" for e in new_edges if e["child"] not in old)
+    # もう一度広げても、何も変わらない（保存した網も同じ）
+    again = seeded.post(f"/api/works/{wid}/expand", json={"word": "宵"}).json()
+    assert again["edges"] == grown["edges"] and again["nodes"] == grown["nodes"]
+    assert seeded.get(f"/api/works/{wid}").json()["edges"] == grown["edges"]
+
+
+def test_expand_is_the_same_for_the_same_seed(seeded):
+    first = post(seeded, words=["夜"], branches=3, seed=7).json()
+    a = seeded.post(f"/api/works/{first['id']}/expand", json={"word": "月"}).json()
+    second = post(seeded, words=["夜"], branches=3, seed=7).json()
+    b = seeded.post(f"/api/works/{second['id']}/expand", json={"word": "月"}).json()
+    assert a["edges"] == b["edges"]
+
+
+def test_expand_a_word_between_start_words(seeded):
+    work = post(seeded, words=["夜", "月"], branches=3).json()
+    between = [n["text"] for n in work["nodes"] if n["related"]]
+    assert len(between) == tree.RELATED_PER_PAIR
+    grown = seeded.post(f"/api/works/{work['id']}/expand", json={"word": between[0]}).json()
+    assert any(e["parent"] == between[0] for e in grown["edges"])
+    # 組の間の言葉は、広げても変わらない
+    assert [n["text"] for n in grown["nodes"] if n["related"]] == between
+    # 広げた言葉の枝に、組の間の言葉は入らない
+    assert not any(e["child"] in between for e in grown["edges"] if e["parent"] == between[0])
+
+
+def test_expand_errors(seeded):
+    work = post(seeded, words=["夜"], branches=2).json()
+    assert seeded.post("/api/works/999/expand", json={"word": "夜"}).status_code == 404
+    assert seeded.post(f"/api/works/{work['id']}/expand", json={"word": "存在しない言葉"}).status_code == 400
+    assert seeded.post(f"/api/works/{work['id']}/expand", json={"word": ""}).status_code == 400
+    assert seeded.post(f"/api/works/{work['id']}/expand", json={}).status_code == 400
+
+
 def test_same_seed_same_net(seeded):
     make_common()
     first = post(seeded, words=["夜", "月"], level=4, seed=7).json()
@@ -138,7 +194,7 @@ def test_same_seed_same_net(seeded):
 
 def test_random_rate_one_makes_only_random_edges(seeded):
     common = make_common()
-    work = post(seeded, words=["夜"], depth=1, branches=4, random_rate=1).json()
+    work = post(seeded, words=["夜"], depth=1, branches=4, random_rate=1, full=True).json()
     check_graph(work)
     first = work["edges"][:4]
     assert all(e["parent"] == "夜" and e["random"] for e in first)

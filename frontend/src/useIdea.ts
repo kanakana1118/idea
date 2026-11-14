@@ -467,8 +467,16 @@ export function useIdea(size: Size) {
       if (!p) return
       setTrail((t) => (t[t.length - 1] === text ? t : [...t, text]))
       moveCameraTo({ cx: p.x, cy: p.y, scale: cameraRef.current.scale })
+      // まだ広げていない言葉は、次の段の言葉を作って、網に足す（作れたら、まわりに出る）
+      const work = net?.work
+      if (work && !work.nodes.some((n) => n.parent === text)) {
+        api
+          .expandWork(work.id, text)
+          .then((grown) => setNet((cur) => (cur && cur.work.id === grown.id ? { ...cur, work: grown } : cur)))
+          .catch((e) => showNotice(message(e)))
+      }
     },
-    [reveal, moveCameraTo],
+    [net, reveal, moveCameraTo, showNotice],
   )
 
   return {

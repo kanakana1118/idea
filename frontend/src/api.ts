@@ -41,6 +41,7 @@ export type CreateWorkInput = {
   branches?: number
   random_rate?: number
   seed?: number
+  full?: boolean // true なら、全部の言葉の網を作る（試作の比べ用）
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -73,6 +74,15 @@ export function createWork(input: CreateWorkInput): Promise<Work> {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
+  })
+}
+
+/** 網の中の言葉を選ぶたびに、その言葉の次の段の言葉を作って、網に足す（更新した網が返る） */
+export function expandWork(id: number, word: string): Promise<Work> {
+  return request<Work>(`/api/works/${id}/expand`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ word }),
   })
 }
 
