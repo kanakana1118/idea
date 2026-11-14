@@ -1,0 +1,712 @@
+"""200語の付け方（data/vocab.csv）に合わせて、属性の推定のしかたを比べ、DB の全部の言葉に振る。
+
+ruri のベクトル（DB にあるもの）の上で、次の方法を5分割の交差検証で比べる（numpy だけ）。
+  A 値の言葉との近さ / B 説明文との近さ（data/attr_descriptions.json）/ C プロトタイプ法 /
+  D kNN / E 線形プローブ（リッジ回帰）/ A〜E を混ぜたもの（F）/ 基準（一番多い値・平均をいつも答える）
+
+動かし方（A・B は embedder を使う。止まっていれば A・B を飛ばす）:
+  cd backend && uv run python scripts/attr_eval.py eval              # 比べる
+  cd backend && uv run python scripts/attr_eval.py eval --sanity     # 学習と答え合わせを同じ語にする（C・E がほぼ満点になるかの確かめ）
+  cd backend && uv run python scripts/attr_eval.py apply             # eval で一番よかった方法で、DB の全部の言葉に振る
+  cd backend && uv run python scripts/attr_eval.py clusters --k 15   # 全部の言葉を k 組に分け、組ごとの語と、カテゴリとの対応を見る
+  カテゴリの別の分け方を試す: --category-column 案1（data/category_drafts.csv の列を、category の正解にする）
+  前置きを付けたベクトルで試す: --prefix query か topic（初回は全部の言葉のベクトルを作り、data/vectors_*.npz に保存する）
+
+書き出すもの（どれもコミットしない。.gitignore）:
+  data/attr_eval_results.csv（全部の結果）・data/attr_eval_report.md（表）・
+  data/attr_estimates.csv と data/attr_samples.md（apply）・data/attr_clusters.md（clusters）
+"""
+
+import argparse
+import csv
+import itertools
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(BACKEND_DIR))
+
+from app import config, db, embed  # noqa: E402
+
+DATA_DIR = BACKEND_DIR / "data"
+VOCAB_PATH = DATA_DIR / "vocab.csv"
+DESC_PATH = DATA_DIR / "attr_descriptions.json"
+DRAFTS_PATH = DATA_DIR / "category_drafts.csv"
+RESULTS_PATH = DATA_DIR / "attr_eval_results.csv"
+REPORT_PATH = DATA_DIR / "attr_eval_report.md"
+ESTIMATES_PATH = DATA_DIR / "attr_estimates.csv"
+SAMPLES_PATH = DATA_DIR / "attr_samples.md"
+CLUSTERS_PATH = DATA_DIR / "attr_clusters.md"
+
+SEED = 20261115
+FOLDS = 5
+INNER_FOLDS = 4
+KNN_K = 5
+RIDGE_LAMBDAS = [0.01, 0.1, 1.0, 10.0, 100.0]
+WEIGHT_GRID = [0.0, 0.25, 0.5, 0.75, 1.0]
+BASE_METHODS = ["A", "B", "C", "D", "E"]
+BASELINE = "基準"
+TOP_BLENDS = 5
+SANITY = False  # --sanity のとき、E は一番弱い強さにする（覚え込めるかを見るため）
+
+# ruri-v3 の前置き。（言葉に付けるもの, 値の言葉・説明文に付けるもの）
+PREFIXES = {
+    "none": ("", ""),
+    "query": ("検索クエリ: ", "検索文書: "),
+    "topic": ("トピック: ", "トピック: "),
+}
+
+HUE_RING = ["赤", "黄赤", "黄", "黄緑", "緑", "青緑", "青", "青紫", "紫", "赤紫"]
+ATTRS: dict[str, dict] = {
+    "hue": {"type": "single", "values": HUE_RING + ["無彩色"]},
+    "season": {"type": "single", "values": ["春", "夏", "秋", "冬", "季節なし"]},
+    "category": {"type": "single", "values": None},  # 正解のデータから、多い順
+    "senses": {"type": "multi", "values": ["視覚", "聴覚", "触覚", "嗅覚", "味覚"], "at_least_one": True},
+    "emotions": {"type": "multi", "values": ["喜", "怒", "哀", "楽"], "none": "感情なし"},
+    "saturation": {"type": "number", "range": (0, 10), "step": 1},
+    "lightness": {"type": "number", "range": (0, 10), "step": 1},
+    "hot_cold": {"type": "number", "range": (-1, 1), "step": 0.1},
+    "wet_dry": {"type": "number", "range": (-1, 1), "step": 0.1},
+}
+MAIN_METRIC = {"single": ("値ごとの正解率の平均", True), "multi": ("F1の平均", True), "number": ("平均の誤差", False)}
+
+
+# ---------- 読み込み ----------
+
+
+def normalize(m: np.ndarray) -> np.ndarray:
+    norms = np.linalg.norm(m, axis=-1, keepdims=True)
+    norms[norms == 0] = 1.0
+    return m / norms
+
+
+def embed_many(texts: list[str]) -> np.ndarray | None:
+    out = []
+    for start in range(0, len(texts), 64):
+        vectors = embed.embed_texts(texts[start : start + 64])
+        if vectors is None:
+            return None
+        out.append(vectors)
+    return np.vstack(out) if out else np.zeros((0, 0), dtype=np.float32)
+
+
+def load_vectors(prefix: str) -> tuple[list[str], np.ndarray, dict[str, bool]]:
+    """DB の全部の言葉と、そのベクトル（長さ1）。前置きありは npz に作って取っておく。"""
+    model = config.embed_model()
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT w.text, w.common, e.vector FROM words w "
+            "JOIN embeddings e ON e.word_id = w.id AND e.model = ? ORDER BY w.id",
+            (model,),
+        ).fetchall()
+    words = [r["text"] for r in rows]
+    common = {r["text"]: bool(r["common"]) for r in rows}
+    if prefix == "none":
+        return words, normalize(np.vstack([db.blob_to_vector(r["vector"]) for r in rows])), common
+    cache = DATA_DIR / f"vectors_{prefix}.npz"
+    if cache.exists():
+        data = np.load(cache, allow_pickle=False)
+        if list(data["words"]) == words and str(data["model"]) == model:
+            return words, normalize(data["vectors"]), common
+    print(f"前置き「{PREFIXES[prefix][0]}」付きのベクトルを、{len(words)}語ぶん作ります（数分かかります）")
+    vectors = embed_many([PREFIXES[prefix][0] + w for w in words])
+    if vectors is None:
+        raise SystemExit("embedder が使えません。起動してから、もう一度実行してください")
+    np.savez(cache, words=np.array(words), vectors=vectors.astype(np.float32), model=np.array(model))
+    return words, normalize(vectors), common
+
+
+def load_labels(category_column: str | None) -> list[dict[str, str]]:
+    rows = db.read_csv(VOCAB_PATH)
+    if category_column:
+        drafts = {r["word"]: r for r in db.read_csv(DRAFTS_PATH)}
+        for row in rows:
+            row["category"] = drafts[row["word"]][category_column].strip()
+    return rows
+
+
+def attr_values(attr: str, rows: list[dict[str, str]]) -> list[str]:
+    if ATTRS[attr]["type"] == "number":
+        return ["値"]
+    values = ATTRS[attr]["values"]
+    if values is None:
+        counts: dict[str, int] = {}
+        for r in rows:
+            counts[r[attr]] = counts.get(r[attr], 0) + 1
+        values = sorted(counts, key=lambda v: (-counts[v], v))
+    return values
+
+
+def make_target(attr: str, rows: list[dict[str, str]], values: list[str]) -> np.ndarray:
+    kind = ATTRS[attr]["type"]
+    if kind == "single":
+        return np.array([values.index(r[attr]) for r in rows])
+    if kind == "multi":
+        y = np.zeros((len(rows), len(values)))
+        for i, r in enumerate(rows):
+            for v in r[attr].split("|"):
+                if v in values:
+                    y[i, values.index(v)] = 1
+        return y
+    return np.array([float(r[attr]) for r in rows])
+
+
+def text_anchors(attr: str, values: list[str], desc_key: str, prefix: str, cache: dict) -> dict[str, np.ndarray]:
+    """方法 A・B の目印のベクトル。値ごと（数の属性は high・low）の行。使えなければ空。"""
+    descs = json.loads(DESC_PATH.read_text(encoding="utf-8")).get(desc_key, {})
+    keys = ["high", "low"] if ATTRS[attr]["type"] == "number" else values
+    pre = PREFIXES[prefix][1]
+    words = [pre + descs.get(k, {}).get("word", k) for k in keys]
+    sentences = [[pre + s for s in descs.get(k, {}).get("descriptions", [])] for k in keys]
+    todo = [t for t in words + sum(sentences, []) if t not in cache]
+    if todo:
+        vectors = embed_many(todo)
+        if vectors is None:
+            return {}
+        cache.update(zip(todo, vectors))
+    anchors = {"A": normalize(np.vstack([cache[t] for t in words]))}
+    if all(sentences):
+        anchors["B"] = normalize(np.vstack([np.mean([cache[t] for t in s], axis=0) for s in sentences]))
+    return anchors
+
+
+# ---------- 方法（点数を出す） ----------
+
+
+def as_matrix(attr: str, y: np.ndarray, k: int) -> np.ndarray:
+    kind = ATTRS[attr]["type"]
+    if kind == "single":
+        return np.eye(k)[y]
+    if kind == "multi":
+        return y
+    return y[:, None]
+
+
+def score(method: str, attr: str, k: int, anchors: dict, xtr: np.ndarray, ytr: np.ndarray, xte: np.ndarray) -> np.ndarray:
+    """点数の行列（答える語の数 × 値の数。数の属性は 1 列）。"""
+    kind = ATTRS[attr]["type"]
+    if method in ("A", "B"):
+        t = anchors[method]
+        s = xte @ t.T
+        return (s[:, 0] - s[:, 1])[:, None] if kind == "number" else s
+    if method == BASELINE:
+        row = as_matrix(attr, ytr, k).mean(axis=0)
+        return np.tile(row, (len(xte), 1))
+    if method == "C":
+        if kind == "number":
+            order = np.argsort(ytr)
+            third = max(1, len(ytr) // 3)
+            direction = xtr[order[-third:]].mean(axis=0) - xtr[order[:third]].mean(axis=0)
+            return (xte @ direction)[:, None]
+        t = as_matrix(attr, ytr, k)
+        out = np.full((len(xte), k), -1.0)
+        for j in range(k):
+            pos = t[:, j] > 0
+            if not pos.any():
+                continue
+            c_pos = normalize(xtr[pos].mean(axis=0))
+            out[:, j] = xte @ c_pos
+            if kind == "multi" and (~pos).any():
+                out[:, j] -= xte @ normalize(xtr[~pos].mean(axis=0))
+        return out
+    if method == "D":
+        sims = xte @ xtr.T
+        top = np.argsort(-sims, axis=1)[:, :KNN_K]
+        w = np.clip(np.take_along_axis(sims, top, axis=1), 1e-6, None)
+        t = as_matrix(attr, ytr, k)
+        return np.einsum("nk,nkj->nj", w, t[top]) / w.sum(axis=1, keepdims=True)
+    if method == "E":
+        t = as_matrix(attr, ytr, k)
+        mx, mt = xtr.mean(axis=0), t.mean(axis=0)
+        xc, tc = xtr - mx, t - mt
+        s, u = np.linalg.eigh(xc @ xc.T)
+        s = np.clip(s, 0, None)
+        best = None
+        for lam in RIDGE_LAMBDAS[:1] if SANITY else RIDGE_LAMBDAS:  # 1つ抜きの誤差（式で出せる）が一番小さい強さを選ぶ
+            h = (u * (s / (s + lam))) @ u.T
+            resid = (tc - h @ tc) / np.clip(1 - np.diag(h), 1e-9, None)[:, None]
+            err = float((resid**2).mean())
+            if best is None or err < best[0]:
+                best = (err, lam)
+        alpha = (u / (s + best[1])) @ (u.T @ tc)
+        return (xte - mx) @ (xc.T @ alpha) + mt
+    raise ValueError(method)
+
+
+# ---------- 点数から答えへ（学習用の語で決める） ----------
+
+
+def best_threshold(s: np.ndarray, y: np.ndarray) -> float:
+    """F1 が一番高くなる境目。"""
+    order = np.argsort(-s)
+    ss, yy = s[order], y[order]
+    tp = np.cumsum(yy)
+    f1 = 2 * tp / (np.arange(1, len(yy) + 1) + yy.sum() + 1e-9)
+    i = int(np.argmax(f1))
+    nxt = ss[i + 1] if i + 1 < len(ss) else ss[i] - 1
+    return float((ss[i] + nxt) / 2)
+
+
+def fit_decoder(attr: str, s: np.ndarray, y: np.ndarray):
+    kind = ATTRS[attr]["type"]
+    if kind == "single":
+        return None
+    if kind == "multi":
+        return [best_threshold(s[:, j], y[:, j]) for j in range(s.shape[1])]
+    x = s[:, 0]
+    if x.std() < 1e-12:
+        return (0.0, float(y.mean()))
+    a, b = np.polyfit(x, y, 1)
+    return (float(a), float(b))
+
+
+def decode(attr: str, params, s: np.ndarray) -> np.ndarray:
+    info = ATTRS[attr]
+    if info["type"] == "single":
+        return s.argmax(axis=1)
+    if info["type"] == "multi":
+        p = (s > np.array(params)).astype(float)
+        if info.get("at_least_one"):
+            empty = p.sum(axis=1) == 0
+            p[empty, s[empty].argmax(axis=1)] = 1
+        return p
+    low, high = info["range"]
+    v = np.clip(params[0] * s[:, 0] + params[1], low, high)
+    return np.round(v / info["step"]) * info["step"]
+
+
+# ---------- 測る ----------
+
+
+def metrics(attr: str, pred: np.ndarray, y: np.ndarray, values: list[str]) -> dict:
+    kind = ATTRS[attr]["type"]
+    if kind == "single":
+        present = [j for j in range(len(values)) if (y == j).any()]
+        recall = {values[j]: float((pred[y == j] == j).mean()) for j in present}
+        out = {"正解率": float((pred == y).mean()), "値ごとの正解率の平均": float(np.mean(list(recall.values()))), "値ごとの正解率": recall}
+        if attr == "hue":
+            ring = len(HUE_RING)
+            near = []
+            for p, t in zip(pred, y):
+                if p >= ring or t >= ring:
+                    near.append(p == t)
+                else:
+                    d = abs(int(p) - int(t))
+                    near.append(min(d, ring - d) <= 1)
+            out["隣までの正解率"] = float(np.mean(near))
+        return out
+    if kind == "multi":
+        f1 = {}
+        for j, v in enumerate(values):
+            tp = float((pred[:, j] * y[:, j]).sum())
+            denom = float(pred[:, j].sum() + y[:, j].sum())
+            f1[v] = 2 * tp / denom if denom else 0.0
+        return {"F1の平均": float(np.mean(list(f1.values()))), "F1": f1, "全部一致": float((pred == y).all(axis=1).mean())}
+    corr = float(np.corrcoef(pred, y)[0, 1]) if pred.std() > 0 else 0.0
+    return {"平均の誤差": float(np.abs(pred - y).mean()), "相関": corr}
+
+
+def main_value(attr: str, m: dict) -> float:
+    return m[MAIN_METRIC[ATTRS[attr]["type"]][0]]
+
+
+def better(attr: str, a: float, b: float) -> bool:
+    return a > b if MAIN_METRIC[ATTRS[attr]["type"]][1] else a < b
+
+
+# ---------- 交差検証 ----------
+
+
+def make_folds(n: int, strat: np.ndarray | None, k: int, rng: np.random.Generator) -> np.ndarray:
+    """語ごとの組の番号。1つ選ぶ属性は、値ごとに組へ均等に配る（少ない値が1つの組に固まらないように）。"""
+    fold = np.zeros(n, dtype=int)
+    groups = [np.arange(n)] if strat is None else [np.flatnonzero(strat == v) for v in np.unique(strat)]
+    offset = int(rng.integers(k))
+    for g in groups:
+        g = rng.permutation(g)
+        fold[g] = (np.arange(len(g)) + offset) % k
+        offset = (offset + len(g)) % k
+    return fold
+
+
+def blend_configs(methods: list[str]) -> list[tuple[str, ...]]:
+    configs = [tuple(c) for c in itertools.combinations(methods, 2)]
+    if len(methods) > 2:
+        configs.append(tuple(methods))
+    return configs
+
+
+def weight_options(config: tuple[str, ...]) -> list[np.ndarray]:
+    if len(config) == 2:
+        return [np.array([w, 1 - w]) for w in WEIGHT_GRID]
+    return [np.array(w) for w in itertools.product(WEIGHT_GRID, repeat=len(config)) if sum(w) > 0]
+
+
+def zstats(s: np.ndarray) -> tuple[float, float]:
+    sd = float(s.std())
+    return float(s.mean()), sd if sd > 1e-12 else 1.0
+
+
+def choose_blend(attr, config, oof, ytr, values):
+    """学習用の語（の内側の交差検証の点数）だけで、混ぜる重みと、答えへの変え方を決める。"""
+    stats = {m: zstats(oof[m]) for m in config}
+    z = {m: (oof[m] - stats[m][0]) / stats[m][1] for m in config}
+    best = None
+    for w in weight_options(config):
+        s = sum(wi * z[m] for wi, m in zip(w, config))
+        params = fit_decoder(attr, s, ytr)
+        value = main_value(attr, metrics(attr, decode(attr, params, s), ytr, values))
+        if best is None or better(attr, value, best[0]):
+            best = (value, w, params)
+    return stats, best[1], best[2]
+
+
+def apply_blend(attr, config, stats, w, params, scores):
+    s = sum(wi * (scores[m] - stats[m][0]) / stats[m][1] for wi, m in zip(w, config))
+    return decode(attr, params, s), s
+
+
+def oof_scores(method, attr, k, anchors, x, y, rng) -> np.ndarray:
+    """交差検証の、答え合わせ側の点数を並べたもの（どの語も、自分を学習に使わずに出した点数）。"""
+    if method in ("A", "B"):
+        return score(method, attr, k, anchors, x, y, x)
+    strat = y if ATTRS[attr]["type"] == "single" else None
+    folds = make_folds(len(x), strat, INNER_FOLDS, rng)
+    out = None
+    for f in range(INNER_FOLDS):
+        tr, te = folds != f, folds == f
+        s = score(method, attr, k, anchors, x[tr], y[tr], x[te])
+        if out is None:
+            out = np.zeros((len(x), s.shape[1]))
+        out[te] = s
+    return out
+
+
+def evaluate_attr(attr, x, y, values, anchors, sanity: bool, rng) -> list[dict]:
+    k = len(values)
+    methods = [m for m in BASE_METHODS if m not in ("A", "B") or m in anchors]
+    if sanity:
+        out = []
+        for m in ["C", "E"]:
+            s = score(m, attr, k, anchors, x, y, x)
+            pred = decode(attr, fit_decoder(attr, s, y), s)
+            out.append({"config": m, "metrics": metrics(attr, pred, y, values)})
+        return out
+    strat = y if ATTRS[attr]["type"] == "single" else None
+    folds = make_folds(len(x), strat, FOLDS, rng)
+    per_fold = []
+    for f in range(FOLDS):
+        tr, te = folds != f, folds == f
+        test = {m: score(m, attr, k, anchors, x[tr], y[tr], x[te]) for m in methods + [BASELINE]}
+        oof = {m: oof_scores(m, attr, k, anchors, x[tr], y[tr], rng) for m in methods + [BASELINE]}
+        per_fold.append((tr, te, test, oof))
+
+    configs: list[tuple[str, ...]] = [(BASELINE,)] + [(m,) for m in methods] + blend_configs(methods)
+    results = []
+    for config_ in configs:
+        pred = np.zeros_like(y, dtype=float)
+        weights = []
+        for tr, te, test, oof in per_fold:
+            if len(config_) == 1:
+                m = config_[0]
+                params = fit_decoder(attr, oof[m], y[tr])
+                pred[te] = decode(attr, params, test[m])
+            else:
+                stats, w, params = choose_blend(attr, config_, oof, y[tr], values)
+                pred[te] = apply_blend(attr, config_, stats, w, params, test)[0]
+                weights.append(w)
+        if ATTRS[attr]["type"] == "single":
+            pred = pred.astype(int)
+        m_ = metrics(attr, pred, y, values)
+        row = {"config": "+".join(config_), "metrics": m_, "pred": pred}
+        if weights:
+            row["weights"] = np.mean(weights, axis=0).round(2).tolist()
+        results.append(row)
+    return results
+
+
+# ---------- 表に書く ----------
+
+
+def fmt(v: float) -> str:
+    return f"{v:.2f}"
+
+
+def summary_cells(attr: str, m: dict) -> list[str]:
+    kind = ATTRS[attr]["type"]
+    if kind == "single":
+        cells = [fmt(m["値ごとの正解率の平均"]), fmt(m["正解率"])]
+        if attr == "hue":
+            cells.append(fmt(m["隣までの正解率"]))
+        return cells
+    if kind == "multi":
+        return [fmt(m["F1の平均"])] + [fmt(v) for v in m["F1"].values()]
+    return [fmt(m["平均の誤差"]), fmt(m["相関"])]
+
+
+def summary_header(attr: str, values: list[str]) -> list[str]:
+    kind = ATTRS[attr]["type"]
+    if kind == "single":
+        return ["値ごとの正解率の平均", "正解率"] + (["隣までの正解率"] if attr == "hue" else [])
+    if kind == "multi":
+        return ["F1の平均"] + [f"F1 {v}" for v in values]
+    return ["平均の誤差", "相関"]
+
+
+def confusion_table(pred: np.ndarray, y: np.ndarray, values: list[str]) -> list[str]:
+    lines = ["| 正解＼推定 | " + " | ".join(values) + " |", "|---" * (len(values) + 1) + "|"]
+    for i, v in enumerate(values):
+        if not (y == i).any():
+            continue
+        counts = [str(int(((y == i) & (pred == j)).sum())) for j in range(len(values))]
+        lines.append(f"| {v} | " + " | ".join(counts) + " |")
+    return lines
+
+
+def report_attr(attr, results, values, label) -> list[str]:
+    def key(r):
+        v = main_value(attr, r["metrics"])
+        return -v if MAIN_METRIC[ATTRS[attr]["type"]][1] else v
+
+    fixed = [r for r in results if "+" not in r["config"]]
+    blends = sorted([r for r in results if "+" in r["config"]], key=key)[:TOP_BLENDS]
+    lines = [f"### {label}", "", "| 方法 | " + " | ".join(summary_header(attr, values)) + " | 重み |", "|---" * (len(summary_header(attr, values)) + 2) + "|"]
+    for r in fixed + blends:
+        w = " ".join(str(x) for x in r.get("weights", []))
+        lines.append(f"| {r['config']} | " + " | ".join(summary_cells(attr, r["metrics"])) + f" | {w} |")
+    best = sorted(results, key=key)[0]
+    lines += ["", f"一番よかった方法: **{best['config']}**（{MAIN_METRIC[ATTRS[attr]['type']][0]} {fmt(main_value(attr, best['metrics']))}）", ""]
+    if ATTRS[attr]["type"] == "single" and "pred" in best:
+        recall = best["metrics"]["値ごとの正解率"]
+        lines.append("値ごとの正解率: " + "・".join(f"{v} {fmt(r)}" for v, r in recall.items()))
+        lines += ["", *confusion_table(best["pred"], best["y"], values), ""]
+    return lines
+
+
+def run_eval(args) -> None:
+    rows = load_labels(args.category_column)
+    words, vectors, _ = load_vectors(args.prefix)
+    index = {w: i for i, w in enumerate(words)}
+    missing = [r["word"] for r in rows if r["word"] not in index]
+    if missing:
+        raise SystemExit(f"DB にベクトルの無い言葉があります（seed をやり直す）: {missing[:5]}")
+    x = vectors[[index[r["word"]] for r in rows]]
+    rng = np.random.default_rng(SEED)
+    cache: dict[str, np.ndarray] = {}
+    label = f"前置き {args.prefix}" + (f"・カテゴリ {args.category_column}" if args.category_column else "")
+    report = [f"# 属性の推定の比べ（{label}・{len(rows)}語・{FOLDS}分割の交差検証）", ""]
+    out_rows = []
+    for attr in args.attrs:
+        values = attr_values(attr, rows)
+        y = make_target(attr, rows, values)
+        desc_key = f"category:{args.category_column}" if attr == "category" and args.category_column else attr
+        anchors = text_anchors(attr, values, desc_key, args.prefix, cache)
+        if not anchors:
+            print("embedder が使えないので、A・B を飛ばします")
+        results = evaluate_attr(attr, x, y, values, anchors, args.sanity, rng)
+        for r in results:
+            r["y"] = y
+            out_rows.append({
+                "attr": attr, "prefix": args.prefix, "category_column": args.category_column or "",
+                "config": r["config"], "main": main_value(attr, r["metrics"]),
+                "weights": " ".join(str(w) for w in r.get("weights", [])),
+                "metrics": json.dumps(r["metrics"], ensure_ascii=False),
+            })
+        title = f"{attr}（{ATTRS[attr]['type']}・値 {len(values)}）"
+        lines = report_attr(attr, results, values, title)
+        print("\n".join(lines))
+        report += lines
+    if args.sanity:
+        return
+    REPORT_PATH.write_text("\n".join(report) + "\n", encoding="utf-8")
+    keep = []
+    if RESULTS_PATH.exists():  # 同じ条件の行だけ入れ替える（別の前置き・カテゴリの結果は残す）
+        keep = [r for r in db.read_csv(RESULTS_PATH)
+                if not (r["prefix"] == args.prefix and r["category_column"] == (args.category_column or "") and r["attr"] in args.attrs)]
+    with RESULTS_PATH.open("w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=list(out_rows[0].keys()))
+        writer.writeheader()
+        writer.writerows(keep + out_rows)
+    print(f"\n書き出し: {REPORT_PATH.relative_to(BACKEND_DIR)}・{RESULTS_PATH.relative_to(BACKEND_DIR)}")
+
+
+# ---------- 全部の言葉に振る ----------
+
+
+def best_configs(prefix: str, category_column: str | None) -> dict[str, str]:
+    best: dict[str, tuple[float, str]] = {}
+    if not RESULTS_PATH.exists():
+        return {}
+    for r in db.read_csv(RESULTS_PATH):
+        if r["prefix"] != prefix or r["category_column"] != (category_column or "") or r["config"] == BASELINE:
+            continue
+        v = float(r["main"])
+        if r["attr"] not in best or better(r["attr"], v, best[r["attr"]][0]):
+            best[r["attr"]] = (v, r["config"])
+    return {a: c for a, (_, c) in best.items()}
+
+
+def run_apply(args) -> None:
+    rows = load_labels(args.category_column)
+    words, vectors, common = load_vectors(args.prefix)
+    index = {w: i for i, w in enumerate(words)}
+    x = vectors[[index[r["word"]] for r in rows]]
+    labeled = {r["word"] for r in rows}
+    chosen = best_configs(args.prefix, args.category_column)
+    for item in args.use or []:
+        a, c = item.split("=")
+        chosen[a] = c
+    rng = np.random.default_rng(SEED)
+    cache: dict[str, np.ndarray] = {}
+    columns: dict[str, list[str]] = {}
+    samples = [f"# 推定の見本（{args.prefix}）", "", "200語は除いて、値ごとに無作為で選んだ語。", ""]
+    for attr in args.attrs:
+        values = attr_values(attr, rows)
+        y = make_target(attr, rows, values)
+        k = len(values)
+        desc_key = f"category:{args.category_column}" if attr == "category" and args.category_column else attr
+        anchors = text_anchors(attr, values, desc_key, args.prefix, cache)
+        config_ = tuple(chosen.get(attr, "E").split("+"))
+        oof = {m: oof_scores(m, attr, k, anchors, x, y, rng) for m in config_}
+        full = {m: score(m, attr, k, anchors, x, y, vectors) for m in config_}
+        if len(config_) == 1:
+            params = fit_decoder(attr, oof[config_[0]], y)
+            s = full[config_[0]]
+            pred = decode(attr, params, s)
+        else:
+            stats, w, params = choose_blend(attr, config_, oof, y, values)
+            pred, s = apply_blend(attr, config_, stats, w, params, full)
+        kind = ATTRS[attr]["type"]
+        print(f"{attr}: {'+'.join(config_)}")
+        if kind == "single":
+            top2 = np.sort(s, axis=1)[:, -2:]
+            columns[attr] = [values[int(p)] for p in pred]
+            columns[f"{attr}_自信"] = [f"{v:.3f}" for v in (top2[:, 1] - top2[:, 0])]
+        elif kind == "multi":
+            texts = ["|".join(v for v, on in zip(values, p) if on) for p in pred]
+            if ATTRS[attr].get("none"):
+                texts = [t or ATTRS[attr]["none"] for t in texts]
+            columns[attr] = texts
+            margin = np.abs(s - np.array(params)).min(axis=1)
+            columns[f"{attr}_自信"] = [f"{v:.3f}" for v in margin]
+        else:
+            columns[attr] = [f"{v:g}" for v in pred]
+        samples += [f"## {attr}（{'+'.join(config_)}）", ""]
+        pool = [i for i, w in enumerate(words) if w not in labeled]
+        if kind == "number":
+            order = sorted(pool, key=lambda i: pred[i])
+            samples.append("- 小さい順の先頭: " + "・".join(words[i] for i in order[:20]))
+            samples.append("- 大きい順の先頭: " + "・".join(words[i] for i in order[::-1][:20]))
+            mid = rng.choice(pool, size=min(20, len(pool)), replace=False)
+            samples.append("- 無作為: " + "・".join(f"{words[i]} {pred[i]:g}" for i in mid))
+        else:
+            for j, v in enumerate(values):
+                hit = [i for i in pool if (pred[i] == j if kind == "single" else pred[i][j] == 1)]
+                pick = rng.choice(hit, size=min(20, len(hit)), replace=False) if hit else []
+                samples.append(f"- {v}（{len(hit)}語）: " + "・".join(words[i] for i in pick))
+        samples.append("")
+    with ESTIMATES_PATH.open("w", encoding="utf-8", newline="") as f:
+        writer = csv.writer(f, lineterminator="\n")
+        writer.writerow(["word", "common", "labeled", *columns])
+        for i, w in enumerate(words):
+            writer.writerow([w, int(common[w]), int(w in labeled), *(c[i] for c in columns.values())])
+    SAMPLES_PATH.write_text("\n".join(samples) + "\n", encoding="utf-8")
+    print(f"書き出し: {ESTIMATES_PATH.relative_to(BACKEND_DIR)}・{SAMPLES_PATH.relative_to(BACKEND_DIR)}")
+
+
+# ---------- まとまり（k-means） ----------
+
+
+def kmeans(x: np.ndarray, k: int, rng: np.random.Generator, iters: int = 50) -> np.ndarray:
+    """長さ1のベクトルの k-means（近さは cos）。最初の中心は k-means++ で選ぶ。"""
+    centers = [x[rng.integers(len(x))]]
+    for _ in range(k - 1):
+        d = 1 - np.max(x @ np.array(centers).T, axis=1)
+        p = np.clip(d, 0, None) ** 2
+        centers.append(x[rng.choice(len(x), p=p / p.sum())])
+    c = np.array(centers)
+    labels = np.zeros(len(x), dtype=int)
+    for _ in range(iters):
+        new = np.argmax(x @ c.T, axis=1)
+        if (new == labels).all() and _ > 0:
+            break
+        labels = new
+        for j in range(k):
+            if (labels == j).any():
+                c[j] = normalize(x[labels == j].mean(axis=0))
+    return labels
+
+
+def nmi(a: list, b: list) -> float:
+    """2つの分け方が、どれくらい対応しているか（0〜1。1 なら同じ分け方）。"""
+    a_ids = {v: i for i, v in enumerate(sorted(set(a)))}
+    b_ids = {v: i for i, v in enumerate(sorted(set(b)))}
+    t = np.zeros((len(a_ids), len(b_ids)))
+    for p, q in zip(a, b):
+        t[a_ids[p], b_ids[q]] += 1
+    t /= t.sum()
+    pa, pb = t.sum(axis=1), t.sum(axis=0)
+    nz = t > 0
+    mi = float((t[nz] * np.log(t[nz] / np.outer(pa, pb)[nz])).sum())
+    ha = -float((pa[pa > 0] * np.log(pa[pa > 0])).sum())
+    hb = -float((pb[pb > 0] * np.log(pb[pb > 0])).sum())
+    return 2 * mi / (ha + hb) if ha + hb > 0 else 0.0
+
+
+def run_clusters(args) -> None:
+    words, vectors, _ = load_vectors(args.prefix)
+    rng = np.random.default_rng(SEED)
+    labels = kmeans(vectors, args.k, rng)
+    rows = db.read_csv(VOCAB_PATH)
+    index = {w: i for i, w in enumerate(words)}
+    schemes = {"今": {r["word"]: r["category"] for r in rows}}
+    if DRAFTS_PATH.exists():
+        drafts = db.read_csv(DRAFTS_PATH)
+        for col in drafts[0]:
+            if col.startswith("案"):
+                schemes[col] = {r["word"]: r[col].strip() for r in drafts}
+    lines = [f"# 全部の言葉（{len(words)}語）を {args.k} 組に分けた（k-means・前置き {args.prefix}）", ""]
+    lines += ["## カテゴリの分け方と、組との対応（NMI。0〜1、大きいほど ruri のまとまりに沿う）", ""]
+    for name, mapping in schemes.items():
+        ws = [w for w in mapping if w in index]
+        lines.append(f"- {name}: {nmi([mapping[w] for w in ws], [int(labels[index[w]]) for w in ws]):.3f}（値 {len(set(mapping.values()))}）")
+    lines += ["", "## 組ごとの語", ""]
+    for j in range(args.k):
+        members = np.flatnonzero(labels == j)
+        pick = rng.choice(members, size=min(15, len(members)), replace=False)
+        lines.append(f"### 組 {j}（{len(members)}語）")
+        lines.append("- 無作為: " + "・".join(words[i] for i in pick))
+        for name, mapping in schemes.items():
+            counts: dict[str, int] = {}
+            for w, cat in mapping.items():
+                if w in index and labels[index[w]] == j:
+                    counts[cat] = counts.get(cat, 0) + 1
+            if counts:
+                lines.append(f"- 200語の{name}: " + "・".join(f"{c} {n}" for c, n in sorted(counts.items(), key=lambda x: -x[1])))
+        lines.append("")
+    CLUSTERS_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print("\n".join(lines[:4 + len(schemes)]))
+    print(f"書き出し: {CLUSTERS_PATH.relative_to(BACKEND_DIR)}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("command", choices=["eval", "apply", "clusters"])
+    parser.add_argument("--attrs", default=",".join(ATTRS), help="カンマ区切り（例 hue,season）")
+    parser.add_argument("--prefix", choices=list(PREFIXES), default="none")
+    parser.add_argument("--category-column", default=None, help="data/category_drafts.csv の列（例 案1）")
+    parser.add_argument("--sanity", action="store_true")
+    parser.add_argument("--use", action="append", help="apply で使う方法（例 --use hue=C+E）")
+    parser.add_argument("--k", type=int, default=15)
+    args = parser.parse_args()
+    args.attrs = [a for a in args.attrs.split(",") if a]
+    global SANITY
+    SANITY = args.sanity
+    {"eval": run_eval, "apply": run_apply, "clusters": run_clusters}[args.command](args)
+
+
+if __name__ == "__main__":
+    main()
