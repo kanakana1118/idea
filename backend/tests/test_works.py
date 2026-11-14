@@ -99,28 +99,29 @@ def test_all_start_words_are_linked_to_each_other(seeded):
     assert [(e["parent"], e["child"]) for e in work["edges"][:3]] == [("夜", "月"), ("夜", "星"), ("月", "星")]
 
 
-def test_related_words_are_near_to_two_or_more_start_words(seeded, monkeypatch):
-    monkeypatch.setattr(tree, "RELATED_TOP", 2)
-    work = post(seeded, words=["夜", "月"], branches=1).json()
-    related = {n["text"]: n["related"] for n in work["nodes"]}
-    # 夜にも月にも近い上位2語は、宵と星
-    assert related["宵"] == ["夜", "月"] and related["星"] == ["夜", "月"]
-    assert sum(1 for r in related.values() if r) == 2
+def test_related_words_between_each_pair_of_start_words(seeded):
+    work = post(seeded, words=["夜", "月"], branches=8).json()
+    related = {n["text"]: n["related"] for n in work["nodes"] if n["related"]}
+    # 夜と月の間の言葉が、3語（近さが弱くても出す）。始まりの言葉の隣（1段目）は除く
+    assert len(related) == tree.RELATED_PER_PAIR
+    assert all(r == ["夜", "月"] for r in related.values())
+    neighbors = {n["text"] for n in work["nodes"] if n["parent"] in ("夜", "月")}
+    assert not set(related) & neighbors
     got = seeded.get(f"/api/works/{work['id']}").json()
     assert got["nodes"] == work["nodes"]
 
 
-def test_related_shows_only_the_top_words(seeded, monkeypatch):
-    monkeypatch.setattr(tree, "RELATED_TOP", 2)
-    monkeypatch.setattr(tree, "RELATED_SHOW", 1)
-    work = post(seeded, words=["夜", "月"], branches=1).json()
+def test_related_three_words_for_every_pair(seeded):
+    work = post(seeded, words=["夜", "月", "星"], branches=1).json()
     related = {n["text"]: n["related"] for n in work["nodes"] if n["related"]}
-    # 関連の数は同じ（2つ）なので、近さの合計が大きい宵だけ
-    assert related == {"宵": ["夜", "月"]}
+    pairs = [tuple(r) for r in related.values()]
+    assert len(related) == 3 * tree.RELATED_PER_PAIR  # 3つの組 × 3語。同じ言葉は1つの組だけ
+    for pair in (("夜", "月"), ("夜", "星"), ("月", "星")):
+        assert pairs.count(pair) == tree.RELATED_PER_PAIR
+    assert not set(related) & {"夜", "月", "星"}
 
 
-def test_related_is_empty_for_one_start_word(seeded, monkeypatch):
-    monkeypatch.setattr(tree, "RELATED_TOP", 2)
+def test_related_is_empty_for_one_start_word(seeded):
     work = post(seeded, words=["夜"], branches=1).json()
     assert all(n["related"] == [] for n in work["nodes"])
 

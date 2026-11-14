@@ -24,8 +24,7 @@ RANDOM_RATES = [0, 0.05, 0.10, 0.20, 0.30]  # 意外さのつまみの段ごと�
 MAX_SEED = 2147483647
 RANDOM_START_COUNT = 5  # ランダムな始まりの候補の数
 RANDOM_PICK_TRIES = 20  # 意外な枝で、網にまだ無い基本語を探す回数
-RELATED_TOP = 300  # 「関連」: 始まりの言葉ごとに、近い順の上位何語を見るか
-RELATED_SHOW = 3  # 「関連」で出す言葉の数（関連する始まりの言葉が多い順、同じなら近さの合計が大きい順）
+RELATED_PER_PAIR = 3  # 「間の言葉」: 始まりの言葉の組ごとに出す言葉の数
 
 NOTICE_NO_EMBEDDER = "ベクトルのサーバー（embedder）を起動すると、網を広げられます（広げられなかった言葉: {words}）"
 JST = timezone(timedelta(hours=9))
@@ -233,9 +232,11 @@ def _add_maps(conn: sqlite3.Connection, nodes: list[dict], word_id: dict[str, in
 def _add_related(
     conn: sqlite3.Connection, nodes: list[dict], word_id: dict[str, int], start_words: list[str]
 ) -> None:
-    """各言葉に related を付ける: その言葉を、近い順の上位 RELATED_TOP 語に含む始まりの言葉（入れた順）。
-    2つ以上のものから、関連が多い順（同じなら近さの合計が大きい順）に RELATED_SHOW 語だけ入れる。
-    始まりの言葉どうしは数えない。保存せず、返すたびに計算する。"""
+    """始まりの言葉の組（2語ずつ、全部の組）ごとに、間にある言葉を RELATED_PER_PAIR 語ずつ選び、
+    その言葉の related に、組の2語（入れた順）を入れる。近さが弱くても、必ず出す。
+    間にある言葉 ＝ 2語のベクトルの平均に近い、語彙表の言葉（始まりの言葉は除く）。
+    始まりの言葉の隣（木の線でつながる1段目の言葉）も除く（画面で、隣として別の場所に出るため）。
+    同じ言葉は1つの組にだけ入れる（先の組が先に選ぶ）。保存せず、返すたびに計算する。"""
     ids, matrix, index = vectors.load(conn)
     starts = [(w, word_id[w]) for w in start_words if w in word_id and word_id[w] in index]
     if len(starts) < 2 or len(ids) == 0:
@@ -243,26 +244,35 @@ def _add_related(
     vocab = [r["id"] for r in conn.execute("SELECT id FROM words WHERE origin = 'vocab'")]
     usable = np.isin(ids, np.array(vocab, dtype=np.int64))
     for _, sid in starts:
-        usable[index[sid]] = False  # 始まりの言葉は、関連の相手に数えない
-    owners: dict[int, list[str]] = {}
-    closeness: dict[int, float] = {}
-    for text, sid in starts:
-        scores = np.where(usable, matrix @ matrix[index[sid]], -np.inf)
-        top = _top_order(scores, min(RELATED_TOP, int(usable.sum())))
-        for pos in top:
-            if np.isneginf(scores[pos]):
-                break
-            owners.setdefault(int(ids[pos]), []).append(text)
-            closeness[int(ids[pos])] = closeness.get(int(ids[pos]), 0.0) + float(scores[pos])
-    chosen = sorted(
-        (wid for wid, found in owners.items() if len(found) >= 2),
-        key=lambda wid: (-len(owners[wid]), -closeness[wid], wid),
-    )[:RELATED_SHOW]
-    shown = set(chosen)
+        usable[index[sid]] = False  # 始まりの言葉は、間の言葉に数えない
+    start_set = set(start_words)
     for node in nodes:
-        wid = word_id.get(node["text"], -1)
-        if wid in shown:
-            node["related"] = owners[wid]
+        wid = word_id.get(node["text"])
+        if node["parent"] in start_set and wid in index:
+            usable[index[wid]] = False  # 始まりの言葉の隣も数えない
+    owner: dict[int, list[str]] = {}
+    for a in range(len(starts)):
+        for b in range(a + 1, len(starts)):
+            mean = matrix[index[starts[a][1]]] + matrix[index[starts[b][1]]]
+            norm = float(np.linalg.norm(mean))
+            if norm == 0:
+                continue
+            scores = np.where(usable, matrix @ (mean / norm), -np.inf)
+            taken = 0
+            for pos in _top_order(scores, min(len(ids), RELATED_PER_PAIR * len(starts) * len(starts) + 8)):
+                if np.isneginf(scores[pos]):
+                    break
+                wid = int(ids[pos])
+                if wid in owner:
+                    continue
+                owner[wid] = [starts[a][0], starts[b][0]]
+                taken += 1
+                if taken >= RELATED_PER_PAIR:
+                    break
+    for node in nodes:
+        found = owner.get(word_id.get(node["text"], -1))
+        if found:
+            node["related"] = found
 
 
 def get_work(conn: sqlite3.Connection, work_id: int, notice: str | None = None) -> dict | None:

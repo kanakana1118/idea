@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as api from './api'
 import {
+  MAX_EDGE,
   START_FONT,
   WORD_FONT,
   edgeLevels,
@@ -10,11 +11,10 @@ import {
   textCamera,
   homeCamera,
   panBy,
-  placeMap,
-  placeNet,
+  revealLayout,
+  startPositions,
   zoomAt,
   type Camera,
-  type PlacedNode,
   type Point,
   type Size,
 } from './layout'
@@ -43,13 +43,9 @@ export type Marker = {
 /** 関連の線: 関連する始まりの言葉の真ん中から、その言葉へ */
 export type RelatedLine = { x1: number; y1: number; x2: number; y2: number; width: number; alpha: number }
 
-const CURRENT_DEPTH = 1 // 現在地から、木の線で何段目まで出すか
-const START_DEPTH = 1 // 始まりの言葉それぞれから、木の線で何段目まで出すか（現在地にしていなくても出す）
-const STRONG_DEPTH = 1 // この段までは強く、それより先は弱く出す
-const RELATED_MIN_GAP = 0.5 // 関連する言葉どうしの、向きの最小の差（ラジアン）
-const FAR_ALPHA = 0.45 // 弱く出すときの濃さ
-const RELATED_FONT = 14 // 関連する言葉の文字: 14 ＋ 2 ×（数 − 1）px
+const RELATED_FONT = 14 // 組の間の言葉の文字: 14 ＋ 2 ×（関連する始まりの言葉の数 − 1）px
 const RELATED_FONT_STEP = 2
+
 /** 配置: 放射状か、地図（バックエンドの座標） */
 export type LayoutKind = 'radial' | 'map'
 /** 表示する線: 木の線だけ（各言葉の最初の親 → 子）／次の段へ行く線まで／全部。始まりの言葉どうしの線は、いつも出す */
@@ -63,7 +59,7 @@ export const MAX_START = 5 // 始まりの言葉の数（バックエンドの M
 export const LEVEL_COUNT = 5 // 意外さのつまみの段の数（バックエンドの RANDOM_RATES と同じ）
 const NOTICE_MS = 4000
 
-type Net = { work: api.Work; radial: PlacedNode[]; map: PlacedNode[] | null; kind: LayoutKind }
+type Net = { work: api.Work; kind: LayoutKind }
 
 export const MAP_NAME = 'umap' // 地図の名前（バックエンドの make_map の LAYOUT）
 const MOVE_MS = 400 // ボタンでカメラを動かす時間
@@ -98,7 +94,7 @@ export function useIdea(size: Size) {
   const [lineMode, setLineMode] = useState<LineMode>('tree')
   const [widthBasis, setWidthBasis] = useState<WidthBasis>('all')
   const [labelMode, setLabelMode] = useState<LabelMode>('free')
-  const [current, setCurrent] = useState<string | null>(null) // 現在地（1つだけ）
+  const [trail, setTrail] = useState<string[]>([]) // 辿った言葉（押した順）。最後が現在地（1つだけ）
   const [net, setNet] = useState<Net | null>(null)
   const [busy, setBusy] = useState(false)
   const [camera, setCamera] = useState<Camera>(() => homeCamera([]))
@@ -182,6 +178,16 @@ export function useIdea(size: Size) {
 
   useEffect(() => stopMove, [stopMove])
 
+  /** 出ている言葉が全部入るカメラ（拡大率は 1 まで） */
+  const fitToReveal = useCallback(
+    (work: api.Work, kind: LayoutKind, walked: string[]): Camera => {
+      const starts = startPositions(work, kind, MAP_NAME) ?? []
+      const pos = revealLayout(work.nodes, starts, walked)
+      return fitCamera([...pos.values()], size)
+    },
+    [size],
+  )
+
   // ---- 入力 ----
   const setInput = useCallback(
     (i: number, value: string) => setInputs((cur) => cur.map((v, k) => (k === i ? value : v))),
@@ -259,10 +265,10 @@ export function useIdea(size: Size) {
     setBusy(true)
     try {
       const work = await api.createWork({ words, level })
-      const radial = placeNet(work)
-      setNet({ work, radial, map: null, kind: 'radial' })
-      setCurrent(work.start_words[0] ?? null)
-      setCameraNow(homeCamera(radial.filter((p) => p.start)))
+      const first = work.start_words[0] ?? ''
+      setNet({ work, kind: 'radial' })
+      setTrail(first ? [first] : [])
+      setCameraNow(fitToReveal(work, 'radial', first ? [first] : []))
       setScreen('net')
       if (work.notice) showNotice(work.notice)
       void refreshHealth()
@@ -272,13 +278,13 @@ export function useIdea(size: Size) {
     } finally {
       setBusy(false)
     }
-  }, [cards, level, busy, showNotice, refreshHealth, setCameraNow])
+  }, [cards, level, busy, showNotice, refreshHealth, setCameraNow, fitToReveal])
 
   /** 「始まりに戻る」: 中身を空にして、入力へ */
   const restart = useCallback(() => {
     stopMove()
     setNet(null)
-    setCurrent(null)
+    setTrail([])
     setCards([])
     setInputs([''])
     setLevel(0)
@@ -300,209 +306,151 @@ export function useIdea(size: Size) {
     [size, moveCameraTo, setCameraNow],
   )
 
-  const placed = useMemo(
-    () => (net ? (net.kind === 'map' && net.map ? net.map : net.radial) : []),
-    [net],
-  )
-
   const showText = useCallback(() => moveCameraTo(textCamera(cameraRef.current)), [moveCameraTo])
 
-  /** 配置を切り替える。最初のカメラ（始まりの言葉たちが中心・拡大率 1）に戻す */
+  /** 配置を切り替える。出ている言葉が全部入るカメラに戻す（辿った言葉は残す） */
   const setLayout = useCallback(
     (kind: LayoutKind) => {
       if (!net || net.kind === kind) return
-      const map = net.map ?? (kind === 'map' ? placeMap(net.work, MAP_NAME) : null)
-      if (kind === 'map' && !map) return
-      const next = kind === 'map' && map ? map : net.radial
-      setNet({ ...net, map, kind })
-      setCameraNow(homeCamera(next.filter((p) => p.start)))
+      if (kind === 'map' && !startPositions(net.work, 'map', MAP_NAME)) return
+      setNet({ ...net, kind })
+      setCameraNow(fitToReveal(net.work, kind, trail))
     },
-    [net, setCameraNow],
+    [net, trail, setCameraNow, fitToReveal],
   )
 
   // ---- 描くための値 ----
-  const hasMap = !!net && net.work.nodes.every((n) => !!n.maps[MAP_NAME])
+  const hasMap = !!net && startPositions(net.work, 'map', MAP_NAME) !== null
   // 太さの段を「全部の線で比べる」ときの段（網が変わるときだけ数える）
   const allLevels = useMemo(() => (net ? edgeLevels(net.work.edges) : []), [net])
 
+  /** 出ている言葉の座標（始まりの言葉・その隣・組の間の言葉・辿った言葉の隣） */
+  const reveal = useMemo(() => {
+    if (!net) return new Map<string, Point>()
+    return revealLayout(net.work.nodes, startPositions(net.work, net.kind, MAP_NAME) ?? [], trail)
+  }, [net, trail])
+  const current = trail.length > 0 ? trail[trail.length - 1] : null
+
   const view = useMemo(() => {
-    const none = { markers: [] as Marker[], lines: [] as LineGroup[], relatedLines: [] as RelatedLine[] }
+    const none = {
+      markers: [] as Marker[],
+      lines: [] as LineGroup[],
+      relatedLines: [] as RelatedLine[],
+      trailLines: [] as RelatedLine[],
+    }
     if (!net) return none
     const nodes = net.work.nodes
     const edges = net.work.edges
-    const at = new Map(placed.map((p) => [p.text, p]))
-
-    // 現在地と、始まりの言葉それぞれから、木の線（向きは問わない）で何段目まで
-    const adj = new Map<string, string[]>()
-    const link = (a: string, b: string) => {
-      const list = adj.get(a)
-      if (list) list.push(b)
-      else adj.set(a, [b])
-    }
-    for (const n of nodes) {
-      if (n.parent === null) continue
-      link(n.parent, n.text)
-      link(n.text, n.parent)
-    }
-    const dist = new Map<string, number>() // 出す言葉 → 近いほうの出発点からの段
-    const spread = (from: string, limit: number) => {
-      const seen = new Map<string, number>([[from, 0]])
-      const queue = [from]
-      for (const text of queue) {
-        const d = seen.get(text) ?? 0
-        if (d >= limit) continue
-        for (const next of adj.get(text) ?? []) {
-          if (!seen.has(next)) {
-            seen.set(next, d + 1)
-            queue.push(next)
-          }
-        }
-      }
-      for (const [text, d] of seen) dist.set(text, Math.min(d, dist.get(text) ?? Infinity))
-    }
-    for (const n of nodes) if (n.depth === 0) spread(n.text, START_DEPTH)
-    if (current) spread(current, CURRENT_DEPTH)
-    const relatedOf = new Map(nodes.filter((n) => n.related.length >= 2).map((n) => [n.text, n.related]))
     const startSet = new Set(nodes.filter((n) => n.depth === 0).map((n) => n.text))
-    // 関連する言葉は、線の長さが1段目の線と同じくらい（1段目の言葉の、始まりの言葉の真ん中からの半径）に
-    // 収まるように、元の向きのまま、その半径の位置に寄せて描く
-    const startPts = nodes.filter((n) => n.depth === 0).map((n) => at.get(n.text)).filter((q): q is PlacedNode => !!q)
-    if (startPts.length > 0 && relatedOf.size > 0) {
-      const cx = startPts.reduce((sum, q) => sum + q.x, 0) / startPts.length
-      const cy = startPts.reduce((sum, q) => sum + q.y, 0) / startPts.length
-      const rings = nodes
-        .filter((n) => n.depth === 1)
-        .map((n) => at.get(n.text))
-        .filter((q): q is PlacedNode => !!q)
-        .map((q) => Math.hypot(q.x - cx, q.y - cy))
-        .sort((x, y) => x - y)
-      const radius = rings.length > 0 ? rings[Math.floor(rings.length / 2)] : 240
-      const moved: { text: string; angle: number; cx: number; cy: number }[] = []
-      for (const [text, starts] of relatedOf) {
-        const p = at.get(text)
-        const ps = starts.map((s) => at.get(s)).filter((q): q is PlacedNode => !!q)
-        if (!p || ps.length < 2) continue
-        const mx = ps.reduce((sum, q) => sum + q.x, 0) / ps.length
-        const my = ps.reduce((sum, q) => sum + q.y, 0) / ps.length
-        moved.push({ text, angle: Math.atan2(p.y - my, p.x - mx), cx: mx, cy: my })
-      }
-      // 同じ向きに重ならないよう、向きの順に、RELATED_MIN_GAP ラジアン以上あける
-      moved.sort((x, y) => x.angle - y.angle)
-      for (let i = 1; i < moved.length; i++) {
-        moved[i].angle = Math.max(moved[i].angle, moved[i - 1].angle + RELATED_MIN_GAP)
-      }
-      for (const m of moved) {
-        const p = at.get(m.text)
-        if (p) at.set(m.text, { ...p, x: m.cx + Math.cos(m.angle) * radius, y: m.cy + Math.sin(m.angle) * radius })
-      }
-    }
-    const visible = new Set<string>([...dist.keys(), ...startSet, ...relatedOf.keys()])
-    const isStrong = (text: string) => (dist.get(text) ?? Infinity) <= STRONG_DEPTH || startSet.has(text)
+    const walked = new Set(trail)
 
-    // 描く言葉。文字の場所を取る順: 現在地 → 始まりの言葉 → 関連する言葉（数が多い順） → 1段目 → 2・3段目
+    // 描く言葉。文字の場所を取る順: 現在地 → 始まりの言葉 → 組の間の言葉 → 辿った言葉 → ほかの出ている言葉
     const ranked: { m: Marker; rank: number }[] = []
-    for (const text of visible) {
-      const p = at.get(text)
-      if (!p) continue
-      const isCurrent = text === current
-      const isStart = startSet.has(text)
-      const related = relatedOf.get(text)
-      const base = { text, x: p.x, y: p.y, index: p.index, start: isStart, current: isCurrent }
+    nodes.forEach((n, index) => {
+      const p = reveal.get(n.text)
+      if (!p) return
+      const isStart = startSet.has(n.text)
+      const isCurrent = n.text === current
+      const base = { text: n.text, x: p.x, y: p.y, index, start: isStart, current: isCurrent }
       if (isCurrent) {
         ranked.push({ rank: 0, m: { ...base, related: false, font: START_FONT, bold: true, color: 'accent', alpha: 1 } })
       } else if (isStart) {
         ranked.push({ rank: 1, m: { ...base, related: false, font: START_FONT, bold: true, color: 'text', alpha: 1 } })
-      } else if (related) {
+      } else if (n.related.length === 2) {
         ranked.push({
-          rank: 2 - related.length / 10,
+          rank: 2,
           m: {
             ...base,
             related: true,
-            font: RELATED_FONT + RELATED_FONT_STEP * (related.length - 1),
+            font: RELATED_FONT + RELATED_FONT_STEP * (n.related.length - 1),
             bold: false,
             color: 'related',
             alpha: 1,
           },
         })
       } else {
-        const strong = isStrong(text)
         ranked.push({
-          rank: strong ? 3 : 4,
-          m: { ...base, related: false, font: WORD_FONT, bold: false, color: 'word', alpha: strong ? 1 : FAR_ALPHA },
+          rank: walked.has(n.text) ? 3 : 4,
+          m: { ...base, related: false, font: WORD_FONT, bold: false, color: 'word', alpha: 1 },
         })
       }
-    }
+    })
     ranked.sort((a, b) => a.rank - b.rank || a.m.index - b.m.index)
     const markers = ranked.map((r) => r.m)
 
-    // 網の線: 両端が出ている線だけ。太さの段は、全部の線で数えるか、出す線だけで数える
+    // 網の線: 両端が出ている線だけ。太さの段は、全部の線で数えるか、出ている線だけで数える
     const depthOf = new Map(nodes.map((n) => [n.text, n.depth]))
     const firstParent = new Map(nodes.map((n) => [n.text, n.parent]))
     const isShown = (e: api.WorkEdge) => {
-      if (!visible.has(e.parent) || !visible.has(e.child)) return false
+      if (!reveal.has(e.parent) || !reveal.has(e.child)) return false
       const dp = depthOf.get(e.parent) ?? 0
       const dc = depthOf.get(e.child) ?? 0
       if (dp === 0 && dc === 0) return true // 始まりの言葉どうしの線は、いつも出す
+      const a = reveal.get(e.parent)
+      const b = reveal.get(e.child)
+      if (!a || !b || Math.hypot(a.x - b.x, a.y - b.y) > MAX_EDGE) return false // 長い線は描かない（辿っても、1段目の長さを保つ）
       if (lineMode === 'all') return true
       if (lineMode === 'tree') return firstParent.get(e.child) === e.parent
       return Math.abs(dp - dc) === 1
     }
     const shown = edges.map((_, i) => i).filter((i) => isShown(edges[i]))
     const shownLevels = widthBasis === 'shown' ? edgeLevels(shown.map((i) => edges[i])) : []
-    const groups = new Map<string, { level: number; strong: boolean; coords: number[] }>()
+    const groups = new Map<number, number[]>()
     shown.forEach((i, k) => {
       const e = edges[i]
-      const a = at.get(e.parent)
-      const b = at.get(e.child)
+      const a = reveal.get(e.parent)
+      const b = reveal.get(e.child)
       if (!a || !b) return
       const level = widthBasis === 'all' ? allLevels[i] : shownLevels[k]
-      const strong = isStrong(e.parent) && isStrong(e.child)
-      const key = `${level}|${strong}`
-      const g = groups.get(key) ?? { level, strong, coords: [] }
-      g.coords.push(a.x, a.y, b.x, b.y)
-      groups.set(key, g)
+      const list = groups.get(level)
+      if (list) list.push(a.x, a.y, b.x, b.y)
+      else groups.set(level, [a.x, a.y, b.x, b.y])
     })
-    const lines = [...groups.values()]
-      .sort((a, b) => Number(a.strong) - Number(b.strong) || a.level - b.level) // 弱い線を下、太い線を上に
-      .map((g) => ({
-        width: edgeWidth(g.level),
-        alpha: g.strong ? 1 : FAR_ALPHA,
-        coords: Float32Array.from(g.coords),
-      }))
+    const lines = [...groups.entries()]
+      .sort((a, b) => a[0] - b[0]) // 太い線を上に
+      .map(([level, coords]) => ({ width: edgeWidth(level), alpha: 1, coords: Float32Array.from(coords) }))
 
-    // 関連の線: 関連する始まりの言葉の真ん中（2語は中点、3語以上は重心）から、その言葉へ
+    // 組の間の言葉の線: 組の2語の真ん中から、その言葉へ
     const relatedLines: RelatedLine[] = []
-    for (const [text, starts] of relatedOf) {
-      const p = at.get(text)
-      const ps = starts.map((s) => at.get(s)).filter((x): x is PlacedNode => !!x)
+    for (const n of nodes) {
+      if (n.related.length !== 2) continue
+      const p = reveal.get(n.text)
+      const ps = n.related.map((s) => reveal.get(s)).filter((q): q is Point => !!q)
       if (!p || ps.length < 2) continue
-      const n = starts.length
       relatedLines.push({
-        x1: ps.reduce((sum, q) => sum + q.x, 0) / ps.length,
-        y1: ps.reduce((sum, q) => sum + q.y, 0) / ps.length,
+        x1: (ps[0].x + ps[1].x) / 2,
+        y1: (ps[0].y + ps[1].y) / 2,
         x2: p.x,
         y2: p.y,
-        width: 1 + (n - 1),
-        alpha: 0.4 + 0.15 * (n - 2),
+        width: 2,
+        alpha: 0.7,
       })
     }
-    relatedLines.sort((a, b) => a.width - b.width) // 数の多い線を上に
-    return { markers, lines, relatedLines }
-  }, [net, placed, current, lineMode, widthBasis, allLevels])
+
+    // 辿った線: 辿った順に、言葉どうしをつなぐ（消さない）
+    const trailLines: RelatedLine[] = []
+    for (let i = 1; i < trail.length; i++) {
+      const a = reveal.get(trail[i - 1])
+      const b = reveal.get(trail[i])
+      if (!a || !b || trail[i - 1] === trail[i]) continue
+      trailLines.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, width: 3, alpha: 0.9 })
+    }
+    return { markers, lines, relatedLines, trailLines }
+  }, [net, reveal, trail, current, lineMode, widthBasis, allLevels])
 
   const showAll = useCallback(() => {
-    if (net) moveCameraTo(fitCamera(view.markers.length > 0 ? view.markers : placed, size))
-  }, [net, view.markers, placed, size, moveCameraTo])
+    if (net) moveCameraTo(fitCamera([...reveal.values()], size))
+  }, [net, reveal, size, moveCameraTo])
 
-  /** 言葉を押して、現在地にする。カメラがそこへ寄る（拡大率はそのまま） */
+  /** 言葉を押して、現在地にする（辿った言葉に足す）。カメラがそこへ寄る（拡大率はそのまま） */
   const pickWord = useCallback(
     (text: string) => {
-      const p = placed.find((q) => q.text === text)
+      const p = reveal.get(text)
       if (!p) return
-      setCurrent(text)
+      setTrail((t) => (t[t.length - 1] === text ? t : [...t, text]))
       moveCameraTo({ cx: p.x, cy: p.y, scale: cameraRef.current.scale })
     },
-    [placed, moveCameraTo],
+    [reveal, moveCameraTo],
   )
 
   return {
@@ -526,6 +474,7 @@ export function useIdea(size: Size) {
     markers: view.markers,
     lines: view.lines,
     relatedLines: view.relatedLines,
+    trailLines: view.trailLines,
     current,
     pickWord,
     camera,

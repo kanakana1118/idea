@@ -17,7 +17,7 @@ const cssVar = (name: string, fallback: string) =>
   getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
 
 /** 網を Canvas に描く。線は見える分だけを太さごとに1本の道にまとめ、言葉は画面の上で同じ大きさにする */
-type Scene = Pick<Idea, 'camera' | 'markers' | 'lines' | 'relatedLines' | 'labelMode'>
+type Scene = Pick<Idea, 'camera' | 'markers' | 'lines' | 'relatedLines' | 'trailLines' | 'labelMode'>
 
 type Rect = { x: number; y: number; w: number; h: number }
 const LABEL_CELL_W = 90 // 重なりを調べるマス目（画面の px）
@@ -64,7 +64,7 @@ function draw(canvas: HTMLCanvasElement, scene: Scene, size: Size): Hit[] {
   }
   const ctx = canvas.getContext('2d')
   if (!ctx) return []
-  const { camera, markers, lines, relatedLines, labelMode } = scene
+  const { camera, markers, lines, relatedLines, trailLines, labelMode } = scene
   const s = camera.scale
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.clearRect(0, 0, width, height)
@@ -94,6 +94,17 @@ function draw(canvas: HTMLCanvasElement, scene: Scene, size: Size): Hit[] {
   // 関連の線（関連する始まりの言葉の真ん中から、その言葉へ）
   ctx.strokeStyle = cssVar('--related', '#f4e0d0')
   for (const l of relatedLines) {
+    if (outside(l.x1, l.y1, l.x2, l.y2)) continue
+    ctx.globalAlpha = l.alpha
+    ctx.lineWidth = l.width / s
+    ctx.beginPath()
+    ctx.moveTo(l.x1, l.y1)
+    ctx.lineTo(l.x2, l.y2)
+    ctx.stroke()
+  }
+  // 辿った線（辿った順に、言葉どうしをつなぐ）
+  ctx.strokeStyle = cssVar('--accent', '#9ad1ff')
+  for (const l of trailLines) {
     if (outside(l.x1, l.y1, l.x2, l.y2)) continue
     ctx.globalAlpha = l.alpha
     ctx.lineWidth = l.width / s
@@ -167,7 +178,7 @@ const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 
 /** 網。ドラッグで移動、ホイールとピンチで拡大縮小。言葉を押しても、003 では何も起きない */
 export function NetView({ idea, size }: { idea: Idea; size: Size }) {
-  const { camera, markers, lines, relatedLines, labelMode, pan, zoom, pickWord } = idea
+  const { camera, markers, lines, relatedLines, trailLines, labelMode, pan, zoom, pickWord } = idea
   const ref = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const pointers = useRef(new Map<number, Point>())
@@ -178,10 +189,10 @@ export function NetView({ idea, size }: { idea: Idea; size: Size }) {
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       const canvas = canvasRef.current
-      if (canvas) hits.current = draw(canvas, { camera, markers, lines, relatedLines, labelMode }, size)
+      if (canvas) hits.current = draw(canvas, { camera, markers, lines, relatedLines, trailLines, labelMode }, size)
     })
     return () => cancelAnimationFrame(frame)
-  }, [camera, markers, lines, relatedLines, labelMode, size])
+  }, [camera, markers, lines, relatedLines, trailLines, labelMode, size])
 
   useEffect(() => {
     // ホイールは、ページのスクロールやブラウザの拡大を止めるため、passive にしない
