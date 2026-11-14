@@ -107,7 +107,9 @@ rm backend/data/idea.db && cd backend && uv run python -m app.seed
 ```
 
 - **003 をマージしたら**、002 の DB（版 1）は、バックエンドを起動すれば自動で版 2 になる（作り直さなくてよい）
+- 002 のマージ後は、古い DB ではバックエンドが起動しない（Mac は作り直し済み）。Windows は、**003 のマージ後に1回**作り直す（003 でもう一度 DB の形が変わり、作り直しが2回にならないように。ベクトルを作り直すので、Windows は約17分かかる）。200語に属性を付けるだけなら、アプリを動かさなくてよい
 - ブランチを行き来するなど、作り直したくないときは、環境変数 `DB_PATH` で DB を分ける（例 `DB_PATH=data/other.db`。seed とバックエンドの両方に付ける）
+- Windows では、AI に `docs/rebuild-db-windows.md` を読ませる（embedder の起動・作り直し・時間の計測・記録まで、AI が進める。003 のマージ後に1回）
 
 ## フォルダ構成
 
@@ -129,11 +131,12 @@ docs/
   vocab-plan.md  語彙表と DB の作り方の方針（将来の 5〜10万語）
   onboarding.md  もう1人の人が、開発のループに入るまでのチェックリスト
   setup-windows.md  Windows のPCでのセットアップ（AI への指示書）
+  rebuild-db-windows.md  Windows のPCでの DB の作り直しと、seed の計測（AI への指示書）
   machines.md    それぞれのPCの情報・動かし方・速さの記録
   worklog.md     作業ログ（いつ・誰が・何をしたか。新しい順）
   specs/         仕様書（機能ごとに NNN-名前.md）
   plan/          作業ごとの計画（YYYYMMDD-HHMM_概要.md。承認された計画を全部残す）
-.claude/         Claude Code の共有設定
+.claude/         Claude Code の共有設定と skill（skills/。ai-handoff-doc は、別の人の AI に渡す手順書の作り方）
 .github/         PR のひな形、CI（workflows/ci.yml）
 ```
 

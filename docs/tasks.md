@@ -67,6 +67,7 @@
 - [ ] 線の太さの決め方（rank か minmax か）を決める（003 は `minmax`。`layout.ts` の `WIDTH_METHOD` で直せる。比べた感想は README のメモ）
 - [ ] デバッグ画面で調整したい項目のリストアップ（例: 線の太さの範囲・ランダムの割合・エフェクトの強さ）
 - [ ] 作成したデバッグ画面を用いた UI/UX の最終調整
+- [ ] Windows で DB を作り直して、seed の時間を測る（[docs/rebuild-db-windows.md](rebuild-db-windows.md)。MVP 003 のマージ後に1回）
 
 ## その他担当（kanakana1118）
 
