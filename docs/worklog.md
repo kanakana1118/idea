@@ -7,6 +7,13 @@
 
 ---
 
+## 2026-11-12 07:38〜08:56　kanakana1118（kanakana1118 の PC・Claude Code）
+
+- やったこと: 別の人の PC で、その人の AI にやらせる手順書を作る流れを、Claude Code の skill `ai-handoff-doc`（`.claude/skills/ai-handoff-doc/`）にした。中身は、流れ（計画 → 書く → 自分の PC で確かめる → 会話を知らないサブエージェントでの読み合わせ → 整頓 → 仕上げ）と、`docs/rebuild-db-windows.md`（PR #12）の読み合わせ7回で出た落とし穴の一覧、読み合わせの頼み方のひな形。CLAUDE.md と README に案内を1行ずつ足した。計画は `docs/plan/20261112-0738_ai-handoff-skill.md`
+- 決まったこと: skill はこのリポジトリに置く（Claude Code だけが読む。Antigravity は読まない）。読み合わせの結果は、手順書を書き直す前にユーザーに報告する。終わる目安は「止まる」が0件
+- 確かめたこと: skill そのものを、会話を知らないサブエージェントに1回読ませた（止まる4・迷う15・細かい7）。相手の PC の前提を確かめる手順・ファイルを消す作業を `git worktree` で確かめること・小さい作業の省き方・push と PR のあとで main に戻すこと、などを直した
+- 次: PR #12 と、この PR をマージする。次に手順書を作るときに、この skill を使って、足りない所を直す
+
 ## 2026-11-12 06:29〜07:35　kanakana1118（kanakana1118 の PC・Claude Code）
 
 - やったこと: sii-nph の AI（Antigravity）に読ませる、Windows の DB の作り直しと seed の計測の手順書 `docs/rebuild-db-windows.md` を書いた（embedder の起動・作り直し・計測・`docs/machines.md` などへの記録・PR まで）。README・GEMINI.md・tasks.md に案内を足した。計画は `docs/plan/20261112-0629_rebuild-db-windows.md`

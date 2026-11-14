@@ -126,7 +126,7 @@ docs/
   worklog.md     作業ログ（いつ・誰が・何をしたか。新しい順）
   specs/         仕様書（機能ごとに NNN-名前.md）
   plan/          作業ごとの計画（YYYYMMDD-HHMM_概要.md。承認された計画を全部残す）
-.claude/         Claude Code の共有設定
+.claude/         Claude Code の共有設定と skill（skills/。ai-handoff-doc は、別の人の AI に渡す手順書の作り方）
 .github/         PR のひな形、CI（workflows/ci.yml）
 ```
 
