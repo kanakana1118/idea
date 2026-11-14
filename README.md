@@ -118,7 +118,7 @@ AGENTS.md        AI への共通ルール（Claude Code と Antigravity の両�
 CLAUDE.md        Claude Code 用（AGENTS.md を読み込む）
 GEMINI.md        Antigravity 用（計画の写し方と、Windows のセットアップへの案内）
 embedder/        言葉をベクトルにするサーバー（main.py。OpenAI 互換の /v1/embeddings）
-backend/         FastAPI（app/ ルート・DB（版と自動の移し方）・embedder 呼び出し・cos類似度・網を作る tree.py・seed、data/ 語彙表と出典（NOTICE.md・licenses/ ライセンスの写し）、scripts/ 語彙表を作るスクリプト、tests/（data/ はテスト用の語彙表））
+backend/         FastAPI（app/ ルート・DB（版と自動の移し方）・embedder 呼び出し・cos類似度・網を作る tree.py・seed、data/ 語彙表と出典（NOTICE.md・licenses/ ライセンスの写し）、scripts/ 語彙表を作るスクリプトと属性の推定を比べる attr_eval.py、tests/（data/ はテスト用の語彙表））
 frontend/        React + TypeScript + Vite（src/api.ts 通信、layout.ts 網の配置・線の太さ・カメラの計算、useIdea.ts 状態と操作、components/ 部品）
 prototypes/      過去の試作の丸ごとの写し（000-hello/・001-ui-proposal/。直さない。動かし方は中の README）
 docs/
@@ -175,6 +175,7 @@ PR を出したとき・PR に push したときに、GitHub がテストとビ�
 
 ## メモ
 
+- 属性の推定（2026-11-15。Mac・M1）: sii-nph が付けた200語（彩度つき）に合わせて、ruri のベクトルの上の推定を5分割の交差検証で比べた（`backend/scripts/attr_eval.py`、numpy だけ）。カテゴリ・感情・明度・熱い↔冷たい・湿っている↔乾いているは基準よりはっきり良く、色相・彩度はほぼ当たらない。全部の言葉に振るときは、値ごとの割合を200語に合わせないと偏る（`--match-ratio`）。前置き（prefix）は効かなかった。結果とカテゴリの改善案は [docs/attr-eval.md](docs/attr-eval.md)
 - 003 の後半: Canvas・辿りながら広げる網・現在地（`feat/003-canvas`。2026-11-12〜15。Mac・M1。本物の embedder と1.9万語の DB で確かめた。決めたこと: 配置は放射状だけ・線は木だけ・太さは全部の線で比べる（`minmax`）・文字の間引き方は2つとも残す）
   - 試して、使わないと決めたこと（コードは外した。git の履歴に残る）
     - 全部の言葉（1.9万語）を最初に網にする: 1語から言葉19,218・線110,458、作るのは約8.6秒、画面が出るまで約7秒。全体まで縮めると、線が重なって白い塊になり、描く速さも落ちる（約31ミリ秒/フレーム）。使わず、最初は始まりの言葉の1段目だけ作り、言葉を選ぶたびに広げることにした（5語で言葉65・線40、約1秒。広げるのは約0.4秒）
