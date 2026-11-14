@@ -43,8 +43,10 @@ export type Marker = {
 /** 関連の線: 関連する始まりの言葉の真ん中から、その言葉へ */
 export type RelatedLine = { x1: number; y1: number; x2: number; y2: number; width: number; alpha: number }
 
-const NEAR_DEPTH = 3 // 現在地から、木の線で何段目まで出すか
+const CURRENT_DEPTH = 1 // 現在地から、木の線で何段目まで出すか
+const START_DEPTH = 1 // 始まりの言葉それぞれから、木の線で何段目まで出すか（現在地にしていなくても出す）
 const STRONG_DEPTH = 1 // この段までは強く、それより先は弱く出す
+const RELATED_MIN_GAP = 0.5 // 関連する言葉どうしの、向きの最小の差（ラジアン）
 const FAR_ALPHA = 0.45 // 弱く出すときの濃さ
 const RELATED_FONT = 14 // 関連する言葉の文字: 14 ＋ 2 ×（数 − 1）px
 const RELATED_FONT_STEP = 2
@@ -330,7 +332,7 @@ export function useIdea(size: Size) {
     const edges = net.work.edges
     const at = new Map(placed.map((p) => [p.text, p]))
 
-    // 現在地から、木の線（向きは問わない）で NEAR_DEPTH 段目まで
+    // 現在地と、始まりの言葉それぞれから、木の線（向きは問わない）で何段目まで
     const adj = new Map<string, string[]>()
     const link = (a: string, b: string) => {
       const list = adj.get(a)
@@ -342,23 +344,58 @@ export function useIdea(size: Size) {
       link(n.parent, n.text)
       link(n.text, n.parent)
     }
-    const dist = new Map<string, number>()
-    if (current) {
-      dist.set(current, 0)
-      const queue = [current]
+    const dist = new Map<string, number>() // 出す言葉 → 近いほうの出発点からの段
+    const spread = (from: string, limit: number) => {
+      const seen = new Map<string, number>([[from, 0]])
+      const queue = [from]
       for (const text of queue) {
-        const d = dist.get(text) ?? 0
-        if (d >= NEAR_DEPTH) continue
+        const d = seen.get(text) ?? 0
+        if (d >= limit) continue
         for (const next of adj.get(text) ?? []) {
-          if (!dist.has(next)) {
-            dist.set(next, d + 1)
+          if (!seen.has(next)) {
+            seen.set(next, d + 1)
             queue.push(next)
           }
         }
       }
+      for (const [text, d] of seen) dist.set(text, Math.min(d, dist.get(text) ?? Infinity))
     }
+    for (const n of nodes) if (n.depth === 0) spread(n.text, START_DEPTH)
+    if (current) spread(current, CURRENT_DEPTH)
     const relatedOf = new Map(nodes.filter((n) => n.related.length >= 2).map((n) => [n.text, n.related]))
     const startSet = new Set(nodes.filter((n) => n.depth === 0).map((n) => n.text))
+    // 関連する言葉は、線の長さが1段目の線と同じくらい（1段目の言葉の、始まりの言葉の真ん中からの半径）に
+    // 収まるように、元の向きのまま、その半径の位置に寄せて描く
+    const startPts = nodes.filter((n) => n.depth === 0).map((n) => at.get(n.text)).filter((q): q is PlacedNode => !!q)
+    if (startPts.length > 0 && relatedOf.size > 0) {
+      const cx = startPts.reduce((sum, q) => sum + q.x, 0) / startPts.length
+      const cy = startPts.reduce((sum, q) => sum + q.y, 0) / startPts.length
+      const rings = nodes
+        .filter((n) => n.depth === 1)
+        .map((n) => at.get(n.text))
+        .filter((q): q is PlacedNode => !!q)
+        .map((q) => Math.hypot(q.x - cx, q.y - cy))
+        .sort((x, y) => x - y)
+      const radius = rings.length > 0 ? rings[Math.floor(rings.length / 2)] : 240
+      const moved: { text: string; angle: number; cx: number; cy: number }[] = []
+      for (const [text, starts] of relatedOf) {
+        const p = at.get(text)
+        const ps = starts.map((s) => at.get(s)).filter((q): q is PlacedNode => !!q)
+        if (!p || ps.length < 2) continue
+        const mx = ps.reduce((sum, q) => sum + q.x, 0) / ps.length
+        const my = ps.reduce((sum, q) => sum + q.y, 0) / ps.length
+        moved.push({ text, angle: Math.atan2(p.y - my, p.x - mx), cx: mx, cy: my })
+      }
+      // 同じ向きに重ならないよう、向きの順に、RELATED_MIN_GAP ラジアン以上あける
+      moved.sort((x, y) => x.angle - y.angle)
+      for (let i = 1; i < moved.length; i++) {
+        moved[i].angle = Math.max(moved[i].angle, moved[i - 1].angle + RELATED_MIN_GAP)
+      }
+      for (const m of moved) {
+        const p = at.get(m.text)
+        if (p) at.set(m.text, { ...p, x: m.cx + Math.cos(m.angle) * radius, y: m.cy + Math.sin(m.angle) * radius })
+      }
+    }
     const visible = new Set<string>([...dist.keys(), ...startSet, ...relatedOf.keys()])
     const isStrong = (text: string) => (dist.get(text) ?? Infinity) <= STRONG_DEPTH || startSet.has(text)
 
