@@ -269,10 +269,6 @@ button.add {
   font-size: 13px;
 }
 
-.layout-switch .hint {
-  text-align: left;
-}
-
 button.on {
   border-color: var(--accent);
   color: var(--accent);

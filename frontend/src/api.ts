@@ -8,14 +8,12 @@ export type Health = {
   vectors: number
 }
 
-/** maps: 地図の座標（地図の名前 → [x, y]）。地図が無ければ空 */
 export type WorkNode = {
   text: string
   depth: number
   parent: string | null
   /** 近さが一定以上の始まりの言葉（と点数）。始まりの言葉に戻りやすくする線に使う */
   near_starts: { start: string; score: number }[]
-  maps: Record<string, [number, number]>
 }
 export type WorkEdge = { parent: string; child: string; score: number; random: boolean }
 export type WorkSettings = { depth: number; branches: number; level: number; random_rate: number }
@@ -41,7 +39,6 @@ export type CreateWorkInput = {
   branches?: number
   random_rate?: number
   seed?: number
-  full?: boolean // true なら、全部の言葉の網を作る（試作の比べ用）
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {

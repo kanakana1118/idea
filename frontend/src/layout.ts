@@ -10,20 +10,9 @@ export type Camera = { cx: number; cy: number; scale: number }
 export const START_FONT = 20 // 始まりの言葉の文字の大きさ（px）
 export const WORD_FONT = 14 // ほかの言葉
 export const DOT_RADIUS = 2.5 // 間引いた言葉の点（px）
-const START_RING = 120 // 始まりの言葉が2語以上のときの、円の半径
-const FIRST_STEP = 120 // 始まりの言葉から、1段目までの幅
-const RING_STEP = 220 // 2段目から先、段ごとに外へ広げる幅
-const RING_GAP = 26 // 1つの段を何本かの輪に分けるときの、輪と輪の幅
-const WORD_GAP = 16 // 言葉の四角どうしの余白（円周に並べるときの見積もり）
-const RELAX_ROUNDS = 30
-const RELAX_ROUNDS_BIG = 100 // 言葉が多い網では、押し離しの回数を減らす
-const BIG_NET = 800
-const GRID_W = 120 // 押し離しで、近くの言葉だけ比べるためのマス目の大きさ（世界の座標）
-const GRID_H = 48
-const MAP_AREA_RATIO = 2 // 地図: 言葉の四角の面積の合計に対する、広がりの面積の倍率
-export const MIN_SCALE = 0.001 // 1.9万語の全体が入る大きさ
+export const MIN_SCALE = 0.05
 export const MAX_SCALE = 2
-export const SHOW_ALL_SCALE = 1 // この拡大率以上なら、全部の文字を出す（配置は拡大率 1 で重ならないようにしてある）
+export const SHOW_ALL_SCALE = 1 // この拡大率以上なら、「N個に1個」の間引きをしない
 export const LEVELS = 10 // 線の太さの段の数
 export const WIDTH_MIN = 1 // 段 0 の太さ（px）
 export const WIDTH_MAX = 8 // 段 9 の太さ（px）
@@ -40,191 +29,7 @@ export function wordSize(text: string, font: number): { w: number; h: number } {
   return { w: [...text].length * font + 12, h: font * 1.4 }
 }
 
-type Box = { w: number; h: number }
-
-/** a と b の四角が重なっていたら、重なりの小さい軸の向きに a を share の割合だけ動かす（both なら b も逆向きに） */
-function push(a: Point, ab: Box, b: Point, bb: Box, share: number, both: boolean): boolean {
-  const ox = (ab.w + bb.w) / 2 - Math.abs(a.x - b.x)
-  const oy = (ab.h + bb.h) / 2 - Math.abs(a.y - b.y)
-  if (ox <= 0 || oy <= 0) return false
-  // ぴったり同じ位置のときは、向きが決まらないので、a.x の側へずらす
-  if (ox < oy) {
-    const dir = a.x >= b.x ? 1 : -1
-    const d = ox * share + 0.5
-    a.x += dir * d
-    if (both) b.x -= dir * d
-  } else {
-    const dir = a.y >= b.y ? 1 : -1
-    const d = oy * share + 0.5
-    a.y += dir * d
-    if (both) b.y -= dir * d
-  }
-  return true
-}
-
-/** 重なった四角を、少しずつ押し離す。fixed の数だけ先頭の言葉は動かさない。完璧でなくてよい。
- * 言葉が多いので、マス目に分けて、同じマスにある言葉どうしだけ比べる */
-function relax(points: Point[], boxes: Box[], fixed: number): void {
-  const rounds = points.length > BIG_NET ? RELAX_ROUNDS_BIG : RELAX_ROUNDS
-  for (let round = 0; round < rounds; round++) {
-    const grid = new Map<number, number[]>()
-    for (let i = 0; i < points.length; i++) {
-      const p = points[i]
-      const hw = boxes[i].w / 2
-      const hh = boxes[i].h / 2
-      const x0 = Math.floor((p.x - hw) / GRID_W)
-      const x1 = Math.floor((p.x + hw) / GRID_W)
-      const y0 = Math.floor((p.y - hh) / GRID_H)
-      const y1 = Math.floor((p.y + hh) / GRID_H)
-      for (let gx = x0; gx <= x1; gx++) {
-        for (let gy = y0; gy <= y1; gy++) {
-          const key = gx * 100003 + gy
-          const cell = grid.get(key)
-          if (cell) cell.push(i)
-          else grid.set(key, [i])
-        }
-      }
-    }
-    let moved = false
-    for (const cell of grid.values()) {
-      for (let a = 0; a < cell.length; a++) {
-        for (let b = a + 1; b < cell.length; b++) {
-          const i = Math.min(cell[a], cell[b])
-          const j = Math.max(cell[a], cell[b])
-          if (i < fixed && j < fixed) continue
-          if (i < fixed) moved = push(points[j], boxes[j], points[i], boxes[i], 1, false) || moved
-          else moved = push(points[i], boxes[i], points[j], boxes[j], 0.5, true) || moved
-        }
-      }
-    }
-    if (!moved) break
-  }
-}
-
-// ---- 網の配置 ----
-
 export type PlacedNode = Point & { text: string; start: boolean; index: number }
-
-/**
- * 網を放射状に置く。同じ入力なら、いつも同じ配置。
- * 始まりの言葉は、1語なら真ん中、2語以上は小さな円。子は、親の扇の中に、段ごとに外へ置く。
- */
-export function placeNet(work: Pick<Work, 'nodes' | 'start_words'>): PlacedNode[] {
-  const nodes = work.nodes
-  const n = work.start_words.length
-  const children = new Map<string, string[]>()
-  for (const node of nodes) {
-    if (node.parent === null) continue
-    const list = children.get(node.parent)
-    if (list) list.push(node.text)
-    else children.set(node.parent, [node.text])
-  }
-  // 子の下にある言葉の数（自分を含む）。扇を分ける重み
-  const weight = new Map<string, number>()
-  const weigh = (text: string): number => {
-    const w = 1 + (children.get(text) ?? []).reduce((sum, c) => sum + weigh(c), 0)
-    weight.set(text, w)
-    return w
-  }
-  work.start_words.forEach((s) => weigh(s))
-
-  // 角度: 親の扇を、子の下にある言葉の数に比べて分ける
-  const angleOf = new Map<string, number>()
-  const place = (text: string, from: number, to: number) => {
-    angleOf.set(text, (from + to) / 2)
-    const kids = children.get(text) ?? []
-    const total = kids.reduce((sum, k) => sum + (weight.get(k) ?? 1), 0)
-    let start = from
-    for (const k of kids) {
-      const span = ((to - from) * (weight.get(k) ?? 1)) / total
-      place(k, start, start + span)
-      start += span
-    }
-  }
-  const slice = (2 * Math.PI) / n
-  work.start_words.forEach((s, k) => {
-    const center = -Math.PI / 2 + slice * k
-    place(s, center - slice / 2, center + slice / 2)
-  })
-
-  // 半径: 段ごとに、前の段の外側 ＋ RING_STEP から始める。言葉が円周に入りきらない段は、
-  // 輪を k 本に分け（RING_GAP ずつ外へ）、角度の順に1語ずつ別の輪へ振り分ける（千鳥）
-  const byDepth = new Map<number, string[]>()
-  const widthByDepth = new Map<number, number>()
-  for (const nd of nodes) {
-    const list = byDepth.get(nd.depth)
-    if (list) list.push(nd.text)
-    else byDepth.set(nd.depth, [nd.text])
-    const w = wordSize(nd.text, nd.depth === 0 ? START_FONT : WORD_FONT).w + WORD_GAP
-    widthByDepth.set(nd.depth, (widthByDepth.get(nd.depth) ?? 0) + w)
-  }
-  const maxDepth = nodes.reduce((m, nd) => Math.max(m, nd.depth), 0)
-  const radiusOf = new Map<string, number>()
-  let outer = n === 1 ? 0 : START_RING
-  for (const text of byDepth.get(0) ?? []) radiusOf.set(text, outer)
-  for (let d = 1; d <= maxDepth; d++) {
-    const base = outer + (d === 1 ? FIRST_STEP : RING_STEP)
-    const texts = (byDepth.get(d) ?? []).sort((a, b) => (angleOf.get(a) ?? 0) - (angleOf.get(b) ?? 0))
-    const rings = Math.max(1, Math.ceil((widthByDepth.get(d) ?? 0) / (2 * Math.PI * base)))
-    texts.forEach((text, i) => radiusOf.set(text, base + (i % rings) * RING_GAP))
-    outer = base + (rings - 1) * RING_GAP
-  }
-  const pos = new Map<string, Point>()
-  for (const nd of nodes) {
-    const angle = angleOf.get(nd.text) ?? 0
-    const r = radiusOf.get(nd.text) ?? 0
-    pos.set(nd.text, { x: Math.cos(angle) * r, y: Math.sin(angle) * r })
-  }
-
-  const placed: PlacedNode[] = nodes.map((nd, index) => ({
-    text: nd.text,
-    start: nd.depth === 0,
-    index,
-    ...(pos.get(nd.text) ?? { x: 0, y: 0 }),
-  }))
-  relax(
-    placed,
-    placed.map((p) => wordSize(p.text, p.start ? START_FONT : WORD_FONT)),
-    n,
-  )
-  return placed
-}
-
-/** 地図の配置。バックエンドの座標を、言葉の四角が収まる広さに広げ、重なりを押し離す。始まりの言葉は動かさない */
-export function placeMap(
-  work: Pick<Work, 'nodes' | 'start_words'>,
-  layout = 'umap',
-): PlacedNode[] | null {
-  const nodes = work.nodes
-  if (nodes.length === 0 || nodes.some((nd) => !nd.maps[layout])) return null
-  const raw = nodes.map((nd) => nd.maps[layout])
-  let minX = Infinity
-  let maxX = -Infinity
-  let minY = Infinity
-  let maxY = -Infinity
-  for (const [x, y] of raw) {
-    if (x < minX) minX = x
-    if (x > maxX) maxX = x
-    if (y < minY) minY = y
-    if (y > maxY) maxY = y
-  }
-  const boxes = nodes.map((nd) => wordSize(nd.text, nd.depth === 0 ? START_FONT : WORD_FONT))
-  const area = boxes.reduce((sum, b) => sum + b.w * b.h, 0) * MAP_AREA_RATIO
-  const spanX = Math.max(maxX - minX, 1e-6)
-  const spanY = Math.max(maxY - minY, 1e-6)
-  const k = Math.sqrt(area / (spanX * spanY))
-  const cx = (minX + maxX) / 2
-  const cy = (minY + maxY) / 2
-  const placed: PlacedNode[] = nodes.map((nd, index) => ({
-    text: nd.text,
-    start: nd.depth === 0,
-    index,
-    x: (raw[index][0] - cx) * k,
-    y: (raw[index][1] - cy) * k,
-  }))
-  relax(placed, boxes, work.start_words.length)
-  return placed
-}
 
 // ---- 辿りながら広げる配置（現在地） ----
 
@@ -237,39 +42,14 @@ const FAN_PER_CHILD = 0.35 // 子が少ないとき、1語あたりに使う扇�
 const LOCAL_RING_GAP = 26 // 子が多くて1本の輪に入りきらないとき、輪と輪の間
 const WORD_W = 70 // 子の言葉の幅の見積もり（輪に入る数を決めるため）
 
-/**
- * 始まりの言葉の置き場所。放射状は、1語なら真ん中、2語以上は円（上から等間隔）。
- * 地図は、地図の座標の相対的な位置のまま、言葉どうしが離れるように大きさを合わせる。地図が無ければ null
- */
-export function startPositions(
-  work: Pick<Work, 'nodes' | 'start_words'>,
-  kind: 'radial' | 'map',
-  mapName = 'umap',
-): PlacedNode[] | null {
+/** 始まりの言葉の置き場所（放射状）: 1語なら真ん中、2語以上は円（上から等間隔） */
+export function startPositions(work: Pick<Work, 'start_words'>): PlacedNode[] {
   const n = work.start_words.length
-  const make = (pts: Point[]): PlacedNode[] =>
-    pts.map((p, index) => ({ ...p, text: work.start_words[index], start: true, index }))
-  if (n === 1) return make([{ x: 0, y: 0 }])
-  if (kind === 'radial') {
-    return make(
-      Array.from({ length: n }, (_, k) => {
-        const angle = -Math.PI / 2 + (2 * Math.PI * k) / n
-        return { x: Math.cos(angle) * DISPLAY_START_RING, y: Math.sin(angle) * DISPLAY_START_RING }
-      }),
-    )
-  }
-  const raw = work.nodes.slice(0, n).map((nd) => nd.maps[mapName])
-  if (raw.some((r) => !r)) return null
-  const dists: number[] = []
-  for (let a = 0; a < n; a++) {
-    for (let b = a + 1; b < n; b++) dists.push(Math.hypot(raw[a][0] - raw[b][0], raw[a][1] - raw[b][1]))
-  }
-  dists.sort((x, y) => x - y)
-  const median = dists[Math.floor(dists.length / 2)]
-  const k = median > 1e-9 ? (2 * DISPLAY_START_RING) / median : 1
-  const cx = raw.reduce((sum, r) => sum + r[0], 0) / n
-  const cy = raw.reduce((sum, r) => sum + r[1], 0) / n
-  return make(raw.map((r) => ({ x: (r[0] - cx) * k, y: (r[1] - cy) * k })))
+  return work.start_words.map((text, index) => {
+    if (n === 1) return { x: 0, y: 0, text, start: true, index }
+    const angle = -Math.PI / 2 + (2 * Math.PI * index) / n
+    return { x: Math.cos(angle) * DISPLAY_START_RING, y: Math.sin(angle) * DISPLAY_START_RING, text, start: true, index }
+  })
 }
 
 /**
@@ -435,11 +215,4 @@ export function zoomAt(cam: Camera, factor: number, at: Point, size: Size): Came
     cy: cam.cy + ay / cam.scale - ay / scale,
     scale,
   }
-}
-
-/** カメラ用の div の transform。カメラの中心が、画面の真ん中に来る */
-export function cameraTransform(cam: Camera, size: Size): string {
-  const tx = size.w / 2 - cam.cx * cam.scale
-  const ty = size.h / 2 - cam.cy * cam.scale
-  return `translate(${tx}px, ${ty}px) scale(${cam.scale})`
 }

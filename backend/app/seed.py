@@ -57,7 +57,6 @@ def run() -> dict[str, int]:
             "SELECT COUNT(*) FROM embeddings WHERE model = ?", (model,)
         ).fetchone()[0]
     print(f"いま: 言葉 {words}・ベクトル {vectors_n}")
-    print("地図（画面の「地図」配置）を作るには: uv run python -m app.make_map")
     return {"words": words, "vectors": vectors_n, "common": common}
 
 

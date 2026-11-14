@@ -38,8 +38,8 @@ def test_single_word_children_in_order(seeded):
     assert work["start_words"] == ["夜"]
     assert [e["child"] for e in work["edges"][:3]] == ["宵", "月", "星"]
     assert all(e["parent"] == "夜" and e["random"] is False for e in work["edges"][:3])
-    assert work["nodes"][0] == {"text": "夜", "depth": 0, "parent": None, "near_starts": [], "maps": {}}
-    assert work["nodes"][1] == {"text": "宵", "depth": 1, "parent": "夜", "near_starts": [], "maps": {}}
+    assert work["nodes"][0] == {"text": "夜", "depth": 0, "parent": None, "near_starts": []}
+    assert work["nodes"][1] == {"text": "宵", "depth": 1, "parent": "夜", "near_starts": []}
     assert work["notice"] is None
     check_graph(work)
 
@@ -48,29 +48,6 @@ def test_score_is_cosine(seeded):
     work = post(seeded, words=["夜"], depth=1, branches=1).json()
     assert work["edges"][0]["child"] == "宵"
     assert work["edges"][0]["score"] == pytest.approx(0.979, abs=0.001)
-
-
-def test_all_vocab_words_are_in_net(seeded):
-    work = post(seeded, words=["夜"], branches=3, level=0, full=True).json()
-    check_graph(work)
-    # 語彙表の200語が全部入る（枝で届かなかった言葉は、いちばん近い言葉に1本つながる）
-    assert len(work["nodes"]) == 200
-    assert len(work["edges"]) >= 199
-    # 夜の子は、近い枝3本（depth は使わない）
-    assert [e["parent"] for e in work["edges"][:3]] == ["夜"] * 3
-    assert all(n["depth"] >= 1 for n in work["nodes"][1:])
-    assert all(n["parent"] is not None for n in work["nodes"][1:])
-
-
-def test_orphans_are_linked_to_nearest_net_word(seeded):
-    work = post(seeded, words=["夜"], branches=1, level=0, full=True).json()
-    # 枝は1本ずつなので、枝では届かない言葉が多い。それでも全部が入り、線は言葉の数−1本以上
-    assert len(work["nodes"]) == 200
-    assert not any(e["random"] for e in work["edges"])
-    child_count = {}
-    for e in work["edges"]:
-        child_count[e["child"]] = child_count.get(e["child"], 0) + 1
-    assert all(child_count.get(n["text"], 0) >= 1 for n in work["nodes"][1:])
 
 
 def test_depth_is_accepted_but_not_used(seeded):
@@ -196,14 +173,11 @@ def test_same_seed_same_net(seeded):
 
 def test_random_rate_one_makes_only_random_edges(seeded):
     common = make_common()
-    work = post(seeded, words=["夜"], depth=1, branches=4, random_rate=1, full=True).json()
-    check_graph(work)
-    first = work["edges"][:4]
-    assert all(e["parent"] == "夜" and e["random"] for e in first)
-    assert all(e["child"] in common for e in first)
+    work = post(seeded, words=["夜"], branches=4, random_rate=1).json()
+    assert len(work["edges"]) == 4
+    assert all(e["random"] and e["child"] in common for e in work["edges"])
     # 意外な枝の点数も、本当の cos類似度（夜とは直角なので小さい）
-    assert all(e["score"] < 0.5 for e in first)
-    assert len(work["nodes"]) == 200
+    assert all(e["score"] < 0.5 for e in work["edges"])
 
 
 def test_level_zero_has_no_random_edges_and_higher_has_more(seeded):
@@ -241,7 +215,7 @@ def test_unknown_word_embedder_down(client, fake):
     assert res.status_code == 201
     work = res.json()
     assert work["edges"] == []
-    assert work["nodes"] == [{"text": "新しい言葉", "depth": 0, "parent": None, "near_starts": [], "maps": {}}]
+    assert work["nodes"] == [{"text": "新しい言葉", "depth": 0, "parent": None, "near_starts": []}]
     assert "embedder" in work["notice"] and "新しい言葉" in work["notice"]
     again = client.get(f"/api/works/{work['id']}").json()
     assert again["notice"] is None

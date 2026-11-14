@@ -46,30 +46,3 @@ def embed_health() -> bool:
         return response.status_code == 200
     except httpx.HTTPError:
         return False
-
-
-UMAP_TIMEOUT = 30 * 60.0  # 秒。地図作りは数分かかる
-
-
-def umap_positions(matrix: np.ndarray, seed: int = 42) -> np.ndarray | None:
-    """ベクトル（言葉の数 × 次元）を、2次元の座標（言葉の数 × 2）にする。使えないときは None。"""
-    import base64
-
-    try:
-        response = httpx.post(
-            f"{config.embed_url()}/v1/umap",
-            json={
-                "vectors": base64.b64encode(np.ascontiguousarray(matrix, dtype=np.float32).tobytes()).decode(),
-                "n": int(matrix.shape[0]),
-                "dim": int(matrix.shape[1]),
-                "seed": seed,
-            },
-            timeout=UMAP_TIMEOUT,
-        )
-        response.raise_for_status()
-        positions = np.array(response.json()["positions"], dtype=np.float32)
-    except (httpx.HTTPError, ValueError, KeyError, TypeError):
-        return None
-    if positions.shape != (matrix.shape[0], 2):
-        return None
-    return positions

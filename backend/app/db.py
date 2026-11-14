@@ -36,16 +36,6 @@ WORKS_TABLES = [
 )""",
 ]
 
-# 試作（feat/003-canvas）の表。版は上げず、起動のたびに足す（版3は 004 で使う見込み。採用が決まったら版に組み入れる）
-POSITIONS_TABLE = """CREATE TABLE IF NOT EXISTS word_positions (
-    layout TEXT NOT NULL,
-    word_id INTEGER NOT NULL,
-    x REAL NOT NULL,
-    y REAL NOT NULL,
-    model TEXT NOT NULL,
-    PRIMARY KEY (layout, word_id)
-)"""
-
 SCHEMA = (
     """
 CREATE TABLE IF NOT EXISTS words (
@@ -92,12 +82,6 @@ def connect() -> Iterator[sqlite3.Connection]:
 
 
 def ensure_schema(conn: sqlite3.Connection) -> None:
-    """版の確認・移し方（_ensure_version）のあと、試作の表 word_positions を足す。"""
-    _ensure_version(conn)
-    conn.execute(POSITIONS_TABLE)
-
-
-def _ensure_version(conn: sqlite3.Connection) -> None:
     """表の準備。新しい DB なら作って版を書く。古い版は MIGRATIONS でたどれれば移す。
     たどれない版（版 0・アプリより新しい版）は、書き換えずに SchemaVersionError で止める。"""
     tables = conn.execute(

@@ -9,23 +9,12 @@ import {
   typedWords,
   useIdea,
   type LabelMode,
-  type LineMode,
   type Size,
-  type WidthBasis,
 } from './useIdea'
 
-const LINE_MODES: [LineMode, string][] = [
-  ['tree', '木だけ'],
-  ['next', '次の段まで'],
-  ['all', 'すべて'],
-]
 const LABEL_MODES: [LabelMode, string][] = [
   ['step', 'N個に1個'],
   ['free', '重ならないものだけ'],
-]
-const WIDTH_BASES: [WidthBasis, string][] = [
-  ['all', '全部の線で比べる'],
-  ['shown', '表示する線で比べる'],
 ]
 
 const viewport = (): Size => ({ w: window.innerWidth, h: window.innerHeight })
@@ -53,38 +42,6 @@ function App() {
               始まりに戻る
             </button>
             <div className="layout-switch">
-              <span>配置</span>
-              <button
-                type="button"
-                className={idea.layout === 'radial' ? 'on' : undefined}
-                onClick={() => idea.setLayout('radial')}
-              >
-                放射状
-              </button>
-              <button
-                type="button"
-                className={idea.layout === 'map' ? 'on' : undefined}
-                disabled={!idea.hasMap}
-                onClick={() => idea.setLayout('map')}
-              >
-                地図
-              </button>
-              {!idea.hasMap && <span className="hint">地図は未作成（uv run python -m app.make_map）</span>}
-            </div>
-            <div className="layout-switch">
-              <span>線</span>
-              {LINE_MODES.map(([mode, label]) => (
-                <button
-                  key={mode}
-                  type="button"
-                  className={idea.lineMode === mode ? 'on' : undefined}
-                  onClick={() => idea.setLineMode(mode)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <div className="layout-switch">
               <span>文字</span>
               {LABEL_MODES.map(([mode, label]) => (
                 <button
@@ -92,19 +49,6 @@ function App() {
                   type="button"
                   className={idea.labelMode === mode ? 'on' : undefined}
                   onClick={() => idea.setLabelMode(mode)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <div className="layout-switch">
-              <span>太さ</span>
-              {WIDTH_BASES.map(([basis, label]) => (
-                <button
-                  key={basis}
-                  type="button"
-                  className={idea.widthBasis === basis ? 'on' : undefined}
-                  onClick={() => idea.setWidthBasis(basis)}
                 >
                   {label}
                 </button>

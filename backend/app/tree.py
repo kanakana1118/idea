@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 
 import numpy as np
 
-from . import config, db, embed, make_map, vectors
+from . import config, db, embed, vectors
 
 # ---- 数の定数（デバッグ画面ができるまで、ここで変える） ----
 MAX_START_WORDS = 5  # 始まりの言葉の数
@@ -56,7 +56,6 @@ def random_start_words(conn: sqlite3.Connection) -> list[str]:
     return random.sample([r["text"] for r in rows], min(RANDOM_START_COUNT, len(rows)))
 
 
-CHUNK = 1000  # 親を何語ずつまとめて、全部の言葉との掛け算をするか（メモリを抑える）
 TOP_EXTRA = 32  # 近い順に、B 本のほかに先に選んでおく言葉の数（足りなければ全部を並べ替える）
 
 
@@ -264,58 +263,6 @@ def expand_work(conn: sqlite3.Connection, work_id: int, word: str) -> dict:
     return get_work(conn, work_id) or work
 
 
-def _build(
-    conn: sqlite3.Connection,
-    start_ids: list[int],
-    branches: int,
-    random_rate: float,
-    seed: int,
-) -> list[tuple[int, int, float, bool]]:
-    """（全部の言葉の網。create_work の full=True のとき）
-    線の一覧 (親の id, 子の id, 点数, 意外な枝か) を、作った順に返す。
-
-    始まりの言葉どうしに線を引き、新しい言葉が出なくなるまで枝を広げ（段の上限は無い）、
-    最後に、届かなかった語彙の言葉を、網の中でいちばん近い言葉に1本つなぐ。
-    """
-    ctx = _Context(conn, start_ids, branches)
-    ids, matrix, index = ctx.ids, ctx.matrix, ctx.index
-    if len(ids) == 0:
-        return []
-    rng = np.random.default_rng(seed)
-    near_ok = ctx.near_ok
-
-    in_net = set(start_ids)
-    linked: set[frozenset[int]] = set()
-    edges: list[tuple[int, int, float, bool]] = []
-    frontier = [i for i in start_ids if i in index]
-    _link_starts(ctx, frontier, linked, edges)
-
-    while frontier:
-        new_words: list[int] = []
-        for chunk_start in range(0, len(frontier), CHUNK):
-            chunk = frontier[chunk_start : chunk_start + CHUNK]
-            all_scores = matrix[[index[i] for i in chunk]] @ matrix.T  # 親 × 全部の言葉
-            all_scores[:, ~near_ok] = -np.inf
-            for k, parent in enumerate(chunk):
-                scores = all_scores[k]
-                scores[index[parent]] = -np.inf
-                new_words += _pick(ctx, rng, parent, scores, branches, random_rate, in_net, linked, edges)
-        frontier = [i for i in new_words if i in index]
-
-    # 届かなかった語彙の言葉は、この時点の網の中で、いちばん近い言葉に1本つなぐ（id の順）
-    net_rows = np.array(sorted(index[i] for i in in_net if i in index), dtype=np.int64)
-    orphans = [int(i) for i in ids[near_ok] if int(i) not in in_net]
-    if len(net_rows) > 0:
-        for chunk_start in range(0, len(orphans), CHUNK):
-            chunk = orphans[chunk_start : chunk_start + CHUNK]
-            scores = matrix[[index[i] for i in chunk]] @ matrix[net_rows].T
-            best = scores.argmax(axis=1)
-            for n, (child, b) in enumerate(zip(chunk, best)):
-                parent = int(ids[net_rows[b]])
-                edges.append((parent, child, round(float(scores[n, b]), 4), False))
-    return edges
-
-
 def _top_order(scores: np.ndarray, k: int) -> np.ndarray:
     """点数の高い順に上位 k 個の位置。同じ点数は位置（＝id）の小さい順。"""
     if k >= len(scores):
@@ -332,16 +279,11 @@ def create_work(
     branches: int,
     random_rate: float,
     seed: int,
-    full: bool = False,
 ) -> dict:
     """網を作って保存する。前の作業中の網は、線ごと消す。作業の形（notice 付き）を返す。
-    最初は、始まりの言葉の1段目だけ作る（あとは expand_work で、言葉を選ぶたびに広げる）。
-    full=True なら、全部の言葉の網を作る（試作の比べ用）。"""
+    最初は、始まりの言葉の1段目だけ作る（あとは expand_work で、言葉を選ぶたびに広げる）。"""
     start_ids, _ = ensure_word_vectors(conn, words)
-    if full:
-        edges = _build(conn, start_ids, branches, random_rate, seed)
-    else:
-        edges = _build_first(conn, start_ids, branches, random_rate, seed)
+    edges = _build_first(conn, start_ids, branches, random_rate, seed)
 
     ids, _, index = vectors.load(conn)
     failed = [w for w, i in zip(words, start_ids) if i not in index]
@@ -373,25 +315,6 @@ def create_work(
         conn.execute("DELETE FROM tree_edges WHERE work_id = ?", (row["id"],))
         conn.execute("DELETE FROM works WHERE id = ?", (row["id"],))
     return get_work(conn, work_id, notice) or {}
-
-
-def _add_maps(conn: sqlite3.Connection, nodes: list[dict], word_id: dict[str, int]) -> None:
-    """各言葉に、地図の座標 maps（{"umap": [x, y]}）を付ける。地図が無ければ空。
-    語彙に無い言葉は、近い語彙の言葉の場所から決める。"""
-    positions = make_map.load_positions(conn)
-    ids, matrix, _ = vectors.load(conn) if positions else (None, None, None)
-    for node in nodes:
-        node["maps"] = {}
-        if not positions:
-            continue
-        wid = word_id.get(node["text"])
-        pos = positions.get(wid) if wid is not None else None
-        if pos is None and wid is not None:
-            vec = vectors.vector_of(conn, wid)
-            if vec is not None:
-                pos = make_map.position_near(positions, ids, matrix, vec)
-        if pos is not None:
-            node["maps"][make_map.LAYOUT] = [round(pos[0], 3), round(pos[1], 3)]
 
 
 def _add_near_starts(
@@ -458,7 +381,6 @@ def get_work(conn: sqlite3.Connection, work_id: int, notice: str | None = None) 
         if r["parent"] in start_set and r["child"] not in start_set and first_parent.get(r["child"]) != r["parent"]:
             forced.setdefault(r["child"], {})[r["parent"]] = round(r["score"], 3)
     _add_near_starts(conn, nodes, word_id, start_words, forced)
-    _add_maps(conn, nodes, word_id)
     return {
         "id": work["id"],
         "status": work["status"],

@@ -7,7 +7,6 @@ OpenAI の /v1/embeddings と同じ形で答える。後で Infinity や TEI に
 （--reload は使わない。コードを直すたびにモデルを読み込み直さないため）
 """
 
-import base64
 import os
 from contextlib import asynccontextmanager
 from typing import Any
@@ -103,30 +102,3 @@ def embeddings(req: EmbeddingsRequest) -> dict[str, Any]:
             for i, v in enumerate(vectors)
         ],
     }
-
-
-class UmapRequest(BaseModel):
-    vectors: str  # float32 のバイト列を base64 で包んだもの（n × dim）
-    n: int
-    dim: int
-    seed: int = 42
-
-
-@app.post("/v1/umap")
-def umap_positions(req: UmapRequest) -> dict[str, Any]:
-    """ベクトルを2次元の座標にする（言葉の地図）。同じ seed なら同じ地図になる。"""
-    import numpy as np
-    import umap
-
-    raw = base64.b64decode(req.vectors)
-    if req.n < 3 or req.dim < 1 or len(raw) != req.n * req.dim * 4:
-        raise HTTPException(status_code=400, detail="vectors の大きさが n × dim と合いません")
-    matrix = np.frombuffer(raw, dtype=np.float32).reshape(req.n, req.dim)
-    positions = umap.UMAP(
-        n_components=2,
-        n_neighbors=15,
-        min_dist=0.1,
-        metric="cosine",
-        random_state=req.seed,
-    ).fit_transform(matrix)
-    return {"positions": positions.astype(float).tolist()}

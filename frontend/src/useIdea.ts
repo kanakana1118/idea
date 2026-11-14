@@ -42,22 +42,14 @@ export type Marker = {
 /** 線分（辿った線・始まりの言葉への線） */
 export type Segment = { x1: number; y1: number; x2: number; y2: number; width: number; alpha: number }
 
-/** 配置: 放射状か、地図（バックエンドの座標） */
-export type LayoutKind = 'radial' | 'map'
-/** 表示する線: 木の線だけ（各言葉の最初の親 → 子）／次の段へ行く線まで／全部。始まりの言葉どうしの線は、いつも出す */
-export type LineMode = 'tree' | 'next' | 'all'
 /** 文字の間引き方: N 個に1個（拡大率で決まる）／重ならないものだけ出す（画面の上で重なる文字を点にする） */
 export type LabelMode = 'step' | 'free'
-/** 線の太さを比べる範囲: 全部の線で比べるか、表示する線だけで比べるか */
-export type WidthBasis = 'all' | 'shown'
-
 export const MAX_START = 5 // 始まりの言葉の数（バックエンドの MAX_START_WORDS と同じ）
 export const LEVEL_COUNT = 5 // 意外さのつまみの段の数（バックエンドの RANDOM_RATES と同じ）
 const NOTICE_MS = 4000
 
-type Net = { work: api.Work; kind: LayoutKind }
+type Net = { work: api.Work }
 
-export const MAP_NAME = 'umap' // 地図の名前（バックエンドの make_map の LAYOUT）
 const MOVE_MS = 400 // ボタンでカメラを動かす時間
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -87,8 +79,6 @@ export function useIdea(size: Size) {
   const [inputs, setInputs] = useState<string[]>([''])
   const [cards, setCards] = useState<Card[]>([])
   const [level, setLevel] = useState(0)
-  const [lineMode, setLineMode] = useState<LineMode>('tree')
-  const [widthBasis, setWidthBasis] = useState<WidthBasis>('all')
   const [labelMode, setLabelMode] = useState<LabelMode>('free')
   const [trail, setTrail] = useState<string[]>([]) // 辿った言葉（押した順）。最後が現在地（1つだけ）
   const [net, setNet] = useState<Net | null>(null)
@@ -176,9 +166,8 @@ export function useIdea(size: Size) {
 
   /** 出ている言葉が全部入るカメラ（拡大率は 1 まで） */
   const fitToReveal = useCallback(
-    (work: api.Work, kind: LayoutKind, walked: string[]): Camera => {
-      const starts = startPositions(work, kind, MAP_NAME) ?? []
-      const pos = revealLayout(work.nodes, starts, walked)
+    (work: api.Work, walked: string[]): Camera => {
+      const pos = revealLayout(work.nodes, startPositions(work), walked)
       return fitCamera([...pos.values()], size)
     },
     [size],
@@ -262,9 +251,9 @@ export function useIdea(size: Size) {
     try {
       const work = await api.createWork({ words, level })
       const first = work.start_words[0] ?? ''
-      setNet({ work, kind: 'radial' })
+      setNet({ work })
       setTrail(first ? [first] : [])
-      setCameraNow(fitToReveal(work, 'radial', first ? [first] : []))
+      setCameraNow(fitToReveal(work, first ? [first] : []))
       setScreen('net')
       if (work.notice) showNotice(work.notice)
       void refreshHealth()
@@ -304,19 +293,7 @@ export function useIdea(size: Size) {
 
   const showText = useCallback(() => moveCameraTo(textCamera(cameraRef.current)), [moveCameraTo])
 
-  /** 配置を切り替える。出ている言葉が全部入るカメラに戻す（辿った言葉は残す） */
-  const setLayout = useCallback(
-    (kind: LayoutKind) => {
-      if (!net || net.kind === kind) return
-      if (kind === 'map' && !startPositions(net.work, 'map', MAP_NAME)) return
-      setNet({ ...net, kind })
-      setCameraNow(fitToReveal(net.work, kind, trail))
-    },
-    [net, trail, setCameraNow, fitToReveal],
-  )
-
   // ---- 描くための値 ----
-  const hasMap = !!net && startPositions(net.work, 'map', MAP_NAME) !== null
   // 太さの段を「全部の線で比べる」ときの段（網が変わるときだけ数える）
   const allLevels = useMemo(() => (net ? edgeLevels(net.work.edges) : []), [net])
 
@@ -324,7 +301,7 @@ export function useIdea(size: Size) {
   const reveal = useMemo(() => {
     if (!net) return new Map<string, Point>()
     const nodes = net.work.nodes
-    const all = revealLayout(nodes, startPositions(net.work, net.kind, MAP_NAME) ?? [], trail)
+    const all = revealLayout(nodes, startPositions(net.work), trail)
     // 残すのは、始まりの言葉・辿った言葉・現在地の隣（いまの選択肢）。選ばれなかった選択肢は消す。
     // 最初の1手（始まりの言葉以外の言葉）を選ぶまでは、始まりの言葉それぞれの隣も、選択肢として出す
     const adj = new Map<string, string[]>()
@@ -379,7 +356,7 @@ export function useIdea(size: Size) {
     ranked.sort((a, b) => a.rank - b.rank || a.m.index - b.m.index)
     const markers = ranked.map((r) => r.m)
 
-    // 網の線: 両端が出ている線だけ。太さの段は、全部の線で数えるか、出ている線だけで数える
+    // 網の線: 両端が出ている木の線だけ。太さの段は、全部の線で数える
     const depthOf = new Map(nodes.map((n) => [n.text, n.depth]))
     const firstParent = new Map(nodes.map((n) => [n.text, n.parent]))
     const isShown = (e: api.WorkEdge) => {
@@ -390,19 +367,16 @@ export function useIdea(size: Size) {
       const a = reveal.get(e.parent)
       const b = reveal.get(e.child)
       if (!a || !b || Math.hypot(a.x - b.x, a.y - b.y) > MAX_EDGE) return false // 長い線は描かない（辿っても、1段目の長さを保つ）
-      if (lineMode === 'all') return true
-      if (lineMode === 'tree') return firstParent.get(e.child) === e.parent
-      return Math.abs(dp - dc) === 1
+      return firstParent.get(e.child) === e.parent // 木の線だけ
     }
     const shown = edges.map((_, i) => i).filter((i) => isShown(edges[i]))
-    const shownLevels = widthBasis === 'shown' ? edgeLevels(shown.map((i) => edges[i])) : []
     const groups = new Map<number, number[]>()
-    shown.forEach((i, k) => {
+    shown.forEach((i) => {
       const e = edges[i]
       const a = reveal.get(e.parent)
       const b = reveal.get(e.child)
       if (!a || !b) return
-      const level = widthBasis === 'all' ? allLevels[i] : shownLevels[k]
+      const level = allLevels[i]
       const list = groups.get(level)
       if (list) list.push(a.x, a.y, b.x, b.y)
       else groups.set(level, [a.x, a.y, b.x, b.y])
@@ -430,7 +404,7 @@ export function useIdea(size: Size) {
       }
     }
     return { markers, lines, trailLines, nearLines }
-  }, [net, reveal, trail, current, lineMode, widthBasis, allLevels])
+  }, [net, reveal, trail, current, allLevels])
 
   const showAll = useCallback(() => {
     if (net) moveCameraTo(fitCamera([...reveal.values()], size))
@@ -487,13 +461,6 @@ export function useIdea(size: Size) {
     current,
     pickWord,
     camera,
-    layout: net?.kind ?? 'radial',
-    hasMap,
-    setLayout,
-    lineMode,
-    setLineMode,
-    widthBasis,
-    setWidthBasis,
     labelMode,
     setLabelMode,
     pan,
