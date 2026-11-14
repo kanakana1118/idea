@@ -4,6 +4,7 @@
   --text: #e9e6ff;
   --word: #ffd9a0;
   --accent: #9ad1ff;
+  --related: #f4e0d0;
   --trail: #6b6f8a;
   --line: rgba(233, 230, 255, 0.35);
   --line-faint: rgba(233, 230, 255, 0.2);
@@ -84,6 +85,12 @@ input:focus-visible {
   margin: 0;
   font-size: 18px;
   font-weight: 700;
+}
+
+.current {
+  margin: 0;
+  font-size: 13px;
+  color: var(--accent);
 }
 
 .status {

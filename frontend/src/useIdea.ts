@@ -2,9 +2,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as api from './api'
 import {
+  START_FONT,
+  WORD_FONT,
   edgeLevels,
   edgeWidth,
-  LEVELS,
   fitCamera,
   textCamera,
   homeCamera,
@@ -24,7 +25,29 @@ export type Screen = 'input' | 'confirm' | 'net'
 /** 札: 始まりの言葉の候補。on は「入れた」、off（半透明）は「外した」 */
 export type Card = { text: string; on: boolean; random: boolean }
 /** 線。太さの段（0〜9）ごとに、[x1, y1, x2, y2, …] を並べた配列 */
-export type LineGroup = { width: number; coords: Float32Array }
+export type LineGroup = { width: number; alpha: number; coords: Float32Array }
+/** 描く言葉。priority の小さい順に、文字の場所を取る（重ならないものだけ出すとき） */
+export type Marker = {
+  text: string
+  x: number
+  y: number
+  index: number
+  start: boolean
+  current: boolean
+  related: boolean // 2つ以上の始まりの言葉に関連する言葉
+  font: number
+  bold: boolean
+  color: 'accent' | 'text' | 'related' | 'word'
+  alpha: number
+}
+/** 関連の線: 関連する始まりの言葉の真ん中から、その言葉へ */
+export type RelatedLine = { x1: number; y1: number; x2: number; y2: number; width: number; alpha: number }
+
+const NEAR_DEPTH = 3 // 現在地から、木の線で何段目まで出すか
+const STRONG_DEPTH = 1 // この段までは強く、それより先は弱く出す
+const FAR_ALPHA = 0.45 // 弱く出すときの濃さ
+const RELATED_FONT = 14 // 関連する言葉の文字: 14 ＋ 2 ×（数 − 1）px
+const RELATED_FONT_STEP = 2
 /** 配置: 放射状か、地図（バックエンドの座標） */
 export type LayoutKind = 'radial' | 'map'
 /** 表示する線: 木の線だけ（各言葉の最初の親 → 子）／次の段へ行く線まで／全部。始まりの言葉どうしの線は、いつも出す */
@@ -73,6 +96,7 @@ export function useIdea(size: Size) {
   const [lineMode, setLineMode] = useState<LineMode>('tree')
   const [widthBasis, setWidthBasis] = useState<WidthBasis>('all')
   const [labelMode, setLabelMode] = useState<LabelMode>('free')
+  const [current, setCurrent] = useState<string | null>(null) // 現在地（1つだけ）
   const [net, setNet] = useState<Net | null>(null)
   const [busy, setBusy] = useState(false)
   const [camera, setCamera] = useState<Camera>(() => homeCamera([]))
@@ -235,6 +259,7 @@ export function useIdea(size: Size) {
       const work = await api.createWork({ words, level })
       const radial = placeNet(work)
       setNet({ work, radial, map: null, kind: 'radial' })
+      setCurrent(work.start_words[0] ?? null)
       setCameraNow(homeCamera(radial.filter((p) => p.start)))
       setScreen('net')
       if (work.notice) showNotice(work.notice)
@@ -251,6 +276,7 @@ export function useIdea(size: Size) {
   const restart = useCallback(() => {
     stopMove()
     setNet(null)
+    setCurrent(null)
     setCards([])
     setInputs([''])
     setLevel(0)
@@ -277,10 +303,6 @@ export function useIdea(size: Size) {
     [net],
   )
 
-  const showAll = useCallback(() => {
-    if (net) moveCameraTo(fitCamera(placed, size))
-  }, [net, placed, size, moveCameraTo])
-
   const showText = useCallback(() => moveCameraTo(textCamera(cameraRef.current)), [moveCameraTo])
 
   /** 配置を切り替える。最初のカメラ（始まりの言葉たちが中心・拡大率 1）に戻す */
@@ -298,13 +320,89 @@ export function useIdea(size: Size) {
 
   // ---- 描くための値 ----
   const hasMap = !!net && net.work.nodes.every((n) => !!n.maps[MAP_NAME])
-  const lines: LineGroup[] = useMemo(() => {
-    if (!net) return []
-    const at = new Map(placed.map((p) => [p.text, p]))
-    const depthOf = new Map(net.work.nodes.map((n) => [n.text, n.depth]))
-    const firstParent = new Map(net.work.nodes.map((n) => [n.text, n.parent]))
+  // 太さの段を「全部の線で比べる」ときの段（網が変わるときだけ数える）
+  const allLevels = useMemo(() => (net ? edgeLevels(net.work.edges) : []), [net])
+
+  const view = useMemo(() => {
+    const none = { markers: [] as Marker[], lines: [] as LineGroup[], relatedLines: [] as RelatedLine[] }
+    if (!net) return none
+    const nodes = net.work.nodes
     const edges = net.work.edges
+    const at = new Map(placed.map((p) => [p.text, p]))
+
+    // 現在地から、木の線（向きは問わない）で NEAR_DEPTH 段目まで
+    const adj = new Map<string, string[]>()
+    const link = (a: string, b: string) => {
+      const list = adj.get(a)
+      if (list) list.push(b)
+      else adj.set(a, [b])
+    }
+    for (const n of nodes) {
+      if (n.parent === null) continue
+      link(n.parent, n.text)
+      link(n.text, n.parent)
+    }
+    const dist = new Map<string, number>()
+    if (current) {
+      dist.set(current, 0)
+      const queue = [current]
+      for (const text of queue) {
+        const d = dist.get(text) ?? 0
+        if (d >= NEAR_DEPTH) continue
+        for (const next of adj.get(text) ?? []) {
+          if (!dist.has(next)) {
+            dist.set(next, d + 1)
+            queue.push(next)
+          }
+        }
+      }
+    }
+    const relatedOf = new Map(nodes.filter((n) => n.related.length >= 2).map((n) => [n.text, n.related]))
+    const startSet = new Set(nodes.filter((n) => n.depth === 0).map((n) => n.text))
+    const visible = new Set<string>([...dist.keys(), ...startSet, ...relatedOf.keys()])
+    const isStrong = (text: string) => (dist.get(text) ?? Infinity) <= STRONG_DEPTH || startSet.has(text)
+
+    // 描く言葉。文字の場所を取る順: 現在地 → 始まりの言葉 → 関連する言葉（数が多い順） → 1段目 → 2・3段目
+    const ranked: { m: Marker; rank: number }[] = []
+    for (const text of visible) {
+      const p = at.get(text)
+      if (!p) continue
+      const isCurrent = text === current
+      const isStart = startSet.has(text)
+      const related = relatedOf.get(text)
+      const base = { text, x: p.x, y: p.y, index: p.index, start: isStart, current: isCurrent }
+      if (isCurrent) {
+        ranked.push({ rank: 0, m: { ...base, related: false, font: START_FONT, bold: true, color: 'accent', alpha: 1 } })
+      } else if (isStart) {
+        ranked.push({ rank: 1, m: { ...base, related: false, font: START_FONT, bold: true, color: 'text', alpha: 1 } })
+      } else if (related) {
+        ranked.push({
+          rank: 2 - related.length / 10,
+          m: {
+            ...base,
+            related: true,
+            font: RELATED_FONT + RELATED_FONT_STEP * (related.length - 1),
+            bold: false,
+            color: 'related',
+            alpha: 1,
+          },
+        })
+      } else {
+        const strong = isStrong(text)
+        ranked.push({
+          rank: strong ? 3 : 4,
+          m: { ...base, related: false, font: WORD_FONT, bold: false, color: 'word', alpha: strong ? 1 : FAR_ALPHA },
+        })
+      }
+    }
+    ranked.sort((a, b) => a.rank - b.rank || a.m.index - b.m.index)
+    const markers = ranked.map((r) => r.m)
+
+    // 網の線: 両端が出ている線だけ。太さの段は、全部の線で数えるか、出す線だけで数える
+    const depthOf = new Map(nodes.map((n) => [n.text, n.depth]))
+    const firstParent = new Map(nodes.map((n) => [n.text, n.parent]))
     const isShown = (e: api.WorkEdge) => {
+      if (!visible.has(e.parent) || !visible.has(e.child)) return false
       const dp = depthOf.get(e.parent) ?? 0
       const dc = depthOf.get(e.child) ?? 0
       if (dp === 0 && dc === 0) return true // 始まりの言葉どうしの線は、いつも出す
@@ -313,21 +411,62 @@ export function useIdea(size: Size) {
       return Math.abs(dp - dc) === 1
     }
     const shown = edges.map((_, i) => i).filter((i) => isShown(edges[i]))
-    // 太さの段は、全部の線で数えるか、表示する線だけで数える
-    const levels = new Map<number, number>()
-    const basis = widthBasis === 'all' ? edges.map((_, i) => i) : shown
-    const basisLevels = edgeLevels(basis.map((i) => edges[i]))
-    basis.forEach((i, k) => levels.set(i, basisLevels[k]))
-    const byLevel: number[][] = Array.from({ length: LEVELS }, () => [])
-    for (const i of shown) {
-      const a = at.get(edges[i].parent)
-      const b = at.get(edges[i].child)
-      if (a && b) byLevel[levels.get(i) ?? 0].push(a.x, a.y, b.x, b.y)
+    const shownLevels = widthBasis === 'shown' ? edgeLevels(shown.map((i) => edges[i])) : []
+    const groups = new Map<string, { level: number; strong: boolean; coords: number[] }>()
+    shown.forEach((i, k) => {
+      const e = edges[i]
+      const a = at.get(e.parent)
+      const b = at.get(e.child)
+      if (!a || !b) return
+      const level = widthBasis === 'all' ? allLevels[i] : shownLevels[k]
+      const strong = isStrong(e.parent) && isStrong(e.child)
+      const key = `${level}|${strong}`
+      const g = groups.get(key) ?? { level, strong, coords: [] }
+      g.coords.push(a.x, a.y, b.x, b.y)
+      groups.set(key, g)
+    })
+    const lines = [...groups.values()]
+      .sort((a, b) => Number(a.strong) - Number(b.strong) || a.level - b.level) // 弱い線を下、太い線を上に
+      .map((g) => ({
+        width: edgeWidth(g.level),
+        alpha: g.strong ? 1 : FAR_ALPHA,
+        coords: Float32Array.from(g.coords),
+      }))
+
+    // 関連の線: 関連する始まりの言葉の真ん中（2語は中点、3語以上は重心）から、その言葉へ
+    const relatedLines: RelatedLine[] = []
+    for (const [text, starts] of relatedOf) {
+      const p = at.get(text)
+      const ps = starts.map((s) => at.get(s)).filter((x): x is PlacedNode => !!x)
+      if (!p || ps.length < 2) continue
+      const n = starts.length
+      relatedLines.push({
+        x1: ps.reduce((sum, q) => sum + q.x, 0) / ps.length,
+        y1: ps.reduce((sum, q) => sum + q.y, 0) / ps.length,
+        x2: p.x,
+        y2: p.y,
+        width: 1 + (n - 1),
+        alpha: 0.4 + 0.15 * (n - 2),
+      })
     }
-    return byLevel
-      .map((coords, level) => ({ width: edgeWidth(level), coords: Float32Array.from(coords) }))
-      .filter((g) => g.coords.length > 0)
-  }, [net, placed, lineMode, widthBasis])
+    relatedLines.sort((a, b) => a.width - b.width) // 数の多い線を上に
+    return { markers, lines, relatedLines }
+  }, [net, placed, current, lineMode, widthBasis, allLevels])
+
+  const showAll = useCallback(() => {
+    if (net) moveCameraTo(fitCamera(view.markers.length > 0 ? view.markers : placed, size))
+  }, [net, view.markers, placed, size, moveCameraTo])
+
+  /** 言葉を押して、現在地にする。カメラがそこへ寄る（拡大率はそのまま） */
+  const pickWord = useCallback(
+    (text: string) => {
+      const p = placed.find((q) => q.text === text)
+      if (!p) return
+      setCurrent(text)
+      moveCameraTo({ cx: p.x, cy: p.y, scale: cameraRef.current.scale })
+    },
+    [placed, moveCameraTo],
+  )
 
   return {
     screen,
@@ -347,8 +486,11 @@ export function useIdea(size: Size) {
     restart,
     busy,
     work: net?.work ?? null,
-    placed,
-    lines,
+    markers: view.markers,
+    lines: view.lines,
+    relatedLines: view.relatedLines,
+    current,
+    pickWord,
     camera,
     layout: net?.kind ?? 'radial',
     hasMap,

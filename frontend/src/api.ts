@@ -13,6 +13,8 @@ export type WorkNode = {
   text: string
   depth: number
   parent: string | null
+  /** この言葉に関連する始まりの言葉（2つ以上のときだけ。それ以外は空） */
+  related: string[]
   maps: Record<string, [number, number]>
 }
 export type WorkEdge = { parent: string; child: string; score: number; random: boolean }

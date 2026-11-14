@@ -48,6 +48,7 @@ function App() {
         {idea.screen === 'net' && idea.work ? (
           <>
             <p className="title">{idea.work.start_words.join('・')}</p>
+            <p className="current">現在地: {idea.current}</p>
             <button type="button" onClick={idea.restart}>
               始まりに戻る
             </button>
