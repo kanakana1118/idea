@@ -25,6 +25,7 @@ MAX_SEED = 2147483647
 RANDOM_START_COUNT = 5  # ランダムな始まりの候補の数
 RANDOM_PICK_TRIES = 20  # 意外な枝で、網にまだ無い基本語を探す回数
 RELATED_TOP = 300  # 「関連」: 始まりの言葉ごとに、近い順の上位何語を見るか
+RELATED_SHOW = 3  # 「関連」で出す言葉の数（関連する始まりの言葉が多い順、同じなら近さの合計が大きい順）
 
 NOTICE_NO_EMBEDDER = "ベクトルのサーバー（embedder）を起動すると、網を広げられます（広げられなかった言葉: {words}）"
 JST = timezone(timedelta(hours=9))
@@ -233,7 +234,8 @@ def _add_related(
     conn: sqlite3.Connection, nodes: list[dict], word_id: dict[str, int], start_words: list[str]
 ) -> None:
     """各言葉に related を付ける: その言葉を、近い順の上位 RELATED_TOP 語に含む始まりの言葉（入れた順）。
-    2つ以上のときだけ入れる。始まりの言葉どうしは数えない。保存せず、返すたびに計算する。"""
+    2つ以上のものから、関連が多い順（同じなら近さの合計が大きい順）に RELATED_SHOW 語だけ入れる。
+    始まりの言葉どうしは数えない。保存せず、返すたびに計算する。"""
     ids, matrix, index = vectors.load(conn)
     starts = [(w, word_id[w]) for w in start_words if w in word_id and word_id[w] in index]
     if len(starts) < 2 or len(ids) == 0:
@@ -243,6 +245,7 @@ def _add_related(
     for _, sid in starts:
         usable[index[sid]] = False  # 始まりの言葉は、関連の相手に数えない
     owners: dict[int, list[str]] = {}
+    closeness: dict[int, float] = {}
     for text, sid in starts:
         scores = np.where(usable, matrix @ matrix[index[sid]], -np.inf)
         top = _top_order(scores, min(RELATED_TOP, int(usable.sum())))
@@ -250,10 +253,16 @@ def _add_related(
             if np.isneginf(scores[pos]):
                 break
             owners.setdefault(int(ids[pos]), []).append(text)
+            closeness[int(ids[pos])] = closeness.get(int(ids[pos]), 0.0) + float(scores[pos])
+    chosen = sorted(
+        (wid for wid, found in owners.items() if len(found) >= 2),
+        key=lambda wid: (-len(owners[wid]), -closeness[wid], wid),
+    )[:RELATED_SHOW]
+    shown = set(chosen)
     for node in nodes:
-        found = owners.get(word_id.get(node["text"], -1), [])
-        if len(found) >= 2:
-            node["related"] = found
+        wid = word_id.get(node["text"], -1)
+        if wid in shown:
+            node["related"] = owners[wid]
 
 
 def get_work(conn: sqlite3.Connection, work_id: int, notice: str | None = None) -> dict | None:

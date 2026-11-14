@@ -110,6 +110,15 @@ def test_related_words_are_near_to_two_or_more_start_words(seeded, monkeypatch):
     assert got["nodes"] == work["nodes"]
 
 
+def test_related_shows_only_the_top_words(seeded, monkeypatch):
+    monkeypatch.setattr(tree, "RELATED_TOP", 2)
+    monkeypatch.setattr(tree, "RELATED_SHOW", 1)
+    work = post(seeded, words=["夜", "月"], branches=1).json()
+    related = {n["text"]: n["related"] for n in work["nodes"] if n["related"]}
+    # 関連の数は同じ（2つ）なので、近さの合計が大きい宵だけ
+    assert related == {"宵": ["夜", "月"]}
+
+
 def test_related_is_empty_for_one_start_word(seeded, monkeypatch):
     monkeypatch.setattr(tree, "RELATED_TOP", 2)
     work = post(seeded, words=["夜"], branches=1).json()
