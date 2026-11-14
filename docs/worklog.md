@@ -7,7 +7,7 @@
 
 ---
 
-## 2026-11-15 01:45〜02:25　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code）
+## 2026-11-15 01:45〜02:20　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code）
 
 - やったこと: sii-nph が属性を付けた200語（彩度の列つき。溶岩の hot_cold「10」は本人に確かめて 1）を `vocab.csv` に入れた。ruri のベクトルの上の推定（値の言葉・説明文・プロトタイプ法・kNN・線形プローブと、その組み合わせ）を、5分割の交差検証を3回で比べた（`backend/scripts/attr_eval.py`）。約1.9万語に振った見本・カテゴリの3つの案の比べ・前置きつきのベクトルの比べも行い、`docs/attr-eval.md` にまとめた。計画は `docs/plan/20261115-0145_attr-estimate-eval.md`
 - 決まったこと: 答え合わせは、160語・40語の1回ではなく5分割の交差検証にする（`docs/decisions.md` の「5.」）。前置きは今のまま（なし）
