@@ -25,6 +25,7 @@ MAX_SEED = 2147483647
 RANDOM_START_COUNT = 5  # ランダムな始まりの候補の数
 RANDOM_PICK_TRIES = 20  # 意外な枝で、網にまだ無い基本語を探す回数
 RELATED_PER_PAIR = 3  # 「間の言葉」: 始まりの言葉の組ごとに出す言葉の数
+NEAR_START_SCORE = 0.9  # 言葉と始まりの言葉の cos類似度がこれ以上なら、画面で線を引く（選んでいない始まりの言葉に戻りやすくする）
 
 NOTICE_NO_EMBEDDER = "ベクトルのサーバー（embedder）を起動すると、網を広げられます（広げられなかった言葉: {words}）"
 JST = timezone(timedelta(hours=9))
@@ -395,6 +396,30 @@ def _between_words(
     return owner
 
 
+def _add_near_starts(
+    conn: sqlite3.Connection, nodes: list[dict], word_id: dict[str, int], start_words: list[str]
+) -> None:
+    """各言葉に near_starts を付ける: 近さ（cos類似度）が NEAR_START_SCORE 以上の始まりの言葉と、その点数。
+    始まりの言葉・組の間の言葉・親が始まりの言葉のときのその親（すでに線がある）は、入れない。"""
+    for node in nodes:
+        node["near_starts"] = []
+    ids, matrix, index = vectors.load(conn)
+    starts = [(w, index[word_id[w]]) for w in start_words if w in word_id and word_id[w] in index]
+    if not starts or len(ids) == 0:
+        return
+    start_matrix = matrix[[i for _, i in starts]]
+    for node in nodes:
+        wid = word_id.get(node["text"])
+        if node["depth"] == 0 or node["related"] or wid not in index:
+            continue
+        scores = start_matrix @ matrix[index[wid]]
+        node["near_starts"] = [
+            {"start": w, "score": round(float(x), 3)}
+            for (w, _), x in zip(starts, scores)
+            if x >= NEAR_START_SCORE and w != node["parent"]
+        ]
+
+
 def get_work(conn: sqlite3.Connection, work_id: int, notice: str | None = None) -> dict | None:
     """作業の形を返す。無ければ None。nodes と edges は、保存した線の順から作り直す。"""
     work = conn.execute("SELECT * FROM works WHERE id = ?", (work_id,)).fetchone()
@@ -440,6 +465,7 @@ def get_work(conn: sqlite3.Connection, work_id: int, notice: str | None = None) 
             nodes.append(
                 {"text": r["child"], "depth": depth_of[r["child"]], "parent": r["parent"], "related": []}
             )
+    _add_near_starts(conn, nodes, word_id, start_words)
     _add_maps(conn, nodes, word_id)
     return {
         "id": work["id"],

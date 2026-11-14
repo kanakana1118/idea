@@ -38,8 +38,8 @@ def test_single_word_children_in_order(seeded):
     assert work["start_words"] == ["夜"]
     assert [e["child"] for e in work["edges"][:3]] == ["宵", "月", "星"]
     assert all(e["parent"] == "夜" and e["random"] is False for e in work["edges"][:3])
-    assert work["nodes"][0] == {"text": "夜", "depth": 0, "parent": None, "related": [], "maps": {}}
-    assert work["nodes"][1] == {"text": "宵", "depth": 1, "parent": "夜", "related": [], "maps": {}}
+    assert work["nodes"][0] == {"text": "夜", "depth": 0, "parent": None, "related": [], "near_starts": [], "maps": {}}
+    assert work["nodes"][1] == {"text": "宵", "depth": 1, "parent": "夜", "related": [], "near_starts": [], "maps": {}}
     assert work["notice"] is None
     check_graph(work)
 
@@ -126,6 +126,16 @@ def test_related_three_words_for_every_pair(seeded):
 def test_related_is_empty_for_one_start_word(seeded):
     work = post(seeded, words=["夜"], branches=1).json()
     assert all(n["related"] == [] for n in work["nodes"])
+
+
+def test_near_starts_for_words_close_to_a_start_word(seeded):
+    work = post(seeded, words=["夜", "月"], branches=3).json()
+    nodes = {n["text"]: n for n in work["nodes"]}
+    # 宵は夜の隣なので、夜への線はすでにある。月とは近い（cos類似度が 0.9 以上）ので、月への線が付く
+    near = nodes["宵"]["near_starts"]
+    assert [x["start"] for x in near] == ["月"] and near[0]["score"] >= tree.NEAR_START_SCORE
+    assert nodes["夜"]["near_starts"] == [] and nodes["月"]["near_starts"] == []
+    assert all(n["near_starts"] == [] for n in work["nodes"] if n["related"])
 
 
 def test_first_net_is_only_the_first_level(seeded):
@@ -239,7 +249,7 @@ def test_unknown_word_embedder_down(client, fake):
     assert res.status_code == 201
     work = res.json()
     assert work["edges"] == []
-    assert work["nodes"] == [{"text": "新しい言葉", "depth": 0, "parent": None, "related": [], "maps": {}}]
+    assert work["nodes"] == [{"text": "新しい言葉", "depth": 0, "parent": None, "related": [], "near_starts": [], "maps": {}}]
     assert "embedder" in work["notice"] and "新しい言葉" in work["notice"]
     again = client.get(f"/api/works/{work['id']}").json()
     assert again["notice"] is None

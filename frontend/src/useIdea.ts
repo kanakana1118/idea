@@ -355,6 +355,7 @@ export function useIdea(size: Size) {
       lines: [] as LineGroup[],
       relatedLines: [] as RelatedLine[],
       trailLines: [] as RelatedLine[],
+      nearLines: [] as RelatedLine[],
     }
     if (!net) return none
     const nodes = net.work.nodes
@@ -453,7 +454,17 @@ export function useIdea(size: Size) {
       if (!a || !b || trail[i - 1] === trail[i]) continue
       trailLines.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, width: 3, alpha: 0.9 })
     }
-    return { markers, lines, relatedLines, trailLines }
+    // 始まりの言葉への線: 出ている言葉が、始まりの言葉と一定以上に近いとき、その始まりの言葉へ（戻りやすくする）
+    const nearLines: RelatedLine[] = []
+    for (const n of nodes) {
+      const p = reveal.get(n.text)
+      if (!p) continue
+      for (const near of n.near_starts) {
+        const q = reveal.get(near.start)
+        if (q) nearLines.push({ x1: p.x, y1: p.y, x2: q.x, y2: q.y, width: 1.5, alpha: 0.4 })
+      }
+    }
+    return { markers, lines, relatedLines, trailLines, nearLines }
   }, [net, reveal, trail, current, lineMode, widthBasis, allLevels])
 
   const showAll = useCallback(() => {
@@ -501,6 +512,7 @@ export function useIdea(size: Size) {
     lines: view.lines,
     relatedLines: view.relatedLines,
     trailLines: view.trailLines,
+    nearLines: view.nearLines,
     current,
     pickWord,
     camera,
