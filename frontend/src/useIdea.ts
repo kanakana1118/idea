@@ -327,7 +327,25 @@ export function useIdea(size: Size) {
   /** 出ている言葉の座標（始まりの言葉・その隣・組の間の言葉・辿った言葉の隣） */
   const reveal = useMemo(() => {
     if (!net) return new Map<string, Point>()
-    return revealLayout(net.work.nodes, startPositions(net.work, net.kind, MAP_NAME) ?? [], trail)
+    const nodes = net.work.nodes
+    const all = revealLayout(nodes, startPositions(net.work, net.kind, MAP_NAME) ?? [], trail)
+    // 残すのは、始まりの言葉・辿った言葉・現在地の隣（いまの選択肢）。選ばれなかった選択肢は消す。
+    // 最初の1手を選ぶまでは、始まりの言葉それぞれの隣と、組の間の言葉も、選択肢として出す
+    const adj = new Map<string, string[]>()
+    for (const n of nodes) {
+      if (n.parent === null) continue
+      adj.set(n.parent, [...(adj.get(n.parent) ?? []), n.text])
+      adj.set(n.text, [...(adj.get(n.text) ?? []), n.parent])
+    }
+    const starts = nodes.filter((n) => n.depth === 0).map((n) => n.text)
+    const keep = new Set<string>([...starts, ...trail])
+    const now = trail.length > 0 ? trail[trail.length - 1] : null
+    for (const t of now ? (adj.get(now) ?? []) : []) keep.add(t)
+    if (trail.length <= 1) {
+      for (const s of starts) for (const t of adj.get(s) ?? []) keep.add(t)
+      for (const n of nodes) if (n.related.length === 2) keep.add(n.text)
+    }
+    return new Map([...all].filter(([text]) => keep.has(text)))
   }, [net, trail])
   const current = trail.length > 0 ? trail[trail.length - 1] : null
 
