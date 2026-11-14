@@ -43,6 +43,7 @@ CLUSTERS_PATH = DATA_DIR / "attr_clusters.md"
 
 SEED = 20261115
 FOLDS = 5
+REPEATS = 3  # 組分けを変えて交差検証をくり返し、平均する（200語だと、組分けで数が揺れるため）
 INNER_FOLDS = 4
 KNN_K = 5
 RIDGE_LAMBDAS = [0.01, 0.1, 1.0, 10.0, 100.0]
@@ -320,6 +321,11 @@ def better(attr: str, a: float, b: float) -> bool:
 # ---------- 交差検証 ----------
 
 
+def attr_rng(attr: str) -> np.random.Generator:
+    """属性ごとの乱数。どの属性を一緒に動かしても、同じ組分けになるように。"""
+    return np.random.default_rng([SEED, list(ATTRS).index(attr)])
+
+
 def make_folds(n: int, strat: np.ndarray | None, k: int, rng: np.random.Generator) -> np.ndarray:
     """語ごとの組の番号。1つ選ぶ属性は、値ごとに組へ均等に配る（少ない値が1つの組に固まらないように）。"""
     fold = np.zeros(n, dtype=int)
@@ -395,6 +401,29 @@ def evaluate_attr(attr, x, y, values, anchors, sanity: bool, rng) -> list[dict]:
             pred = decode(attr, fit_decoder(attr, s, y), s)
             out.append({"config": m, "metrics": metrics(attr, pred, y, values)})
         return out
+    runs = [evaluate_once(attr, x, y, values, anchors, methods, rng) for _ in range(REPEATS)]
+    results = []
+    for i, first in enumerate(runs[0]):
+        mains = [main_value(attr, run[i]["metrics"]) for run in runs]
+        row = dict(first)  # 推定（混同表）と重みは1回目のもの
+        row["metrics"] = average_metrics([run[i]["metrics"] for run in runs])
+        row["揺れ"] = float(np.std(mains))
+        results.append(row)
+    return results
+
+
+def average_metrics(items: list[dict]) -> dict:
+    out = {}
+    for key, value in items[0].items():
+        if isinstance(value, dict):
+            out[key] = average_metrics([it[key] for it in items])
+        else:
+            out[key] = float(np.mean([it[key] for it in items]))
+    return out
+
+
+def evaluate_once(attr, x, y, values, anchors, methods, rng) -> list[dict]:
+    k = len(values)
     strat = y if ATTRS[attr]["type"] == "single" else None
     folds = make_folds(len(x), strat, FOLDS, rng)
     per_fold = []
@@ -473,10 +502,10 @@ def report_attr(attr, results, values, label) -> list[str]:
 
     fixed = [r for r in results if "+" not in r["config"]]
     blends = sorted([r for r in results if "+" in r["config"]], key=key)[:TOP_BLENDS]
-    lines = [f"### {label}", "", "| 方法 | " + " | ".join(summary_header(attr, values)) + " | 重み |", "|---" * (len(summary_header(attr, values)) + 2) + "|"]
+    lines = [f"### {label}", "", "| 方法 | " + " | ".join(summary_header(attr, values)) + " | 揺れ | 重み |", "|---" * (len(summary_header(attr, values)) + 3) + "|"]
     for r in fixed + blends:
         w = " ".join(str(x) for x in r.get("weights", []))
-        lines.append(f"| {r['config']} | " + " | ".join(summary_cells(attr, r["metrics"])) + f" | {w} |")
+        lines.append(f"| {r['config']} | " + " | ".join(summary_cells(attr, r["metrics"])) + f" | ±{fmt(r.get('揺れ', 0))} | {w} |")
     best = sorted(results, key=key)[0]
     lines += ["", f"一番よかった方法: **{best['config']}**（{MAIN_METRIC[ATTRS[attr]['type']][0]} {fmt(main_value(attr, best['metrics']))}）", ""]
     if ATTRS[attr]["type"] == "single" and "pred" in best:
@@ -494,10 +523,9 @@ def run_eval(args) -> None:
     if missing:
         raise SystemExit(f"DB にベクトルの無い言葉があります（seed をやり直す）: {missing[:5]}")
     x = vectors[[index[r["word"]] for r in rows]]
-    rng = np.random.default_rng(SEED)
     cache: dict[str, np.ndarray] = {}
     label = f"前置き {args.prefix}" + (f"・カテゴリ {args.category_column}" if args.category_column else "")
-    report = [f"# 属性の推定の比べ（{label}・{len(rows)}語・{FOLDS}分割の交差検証）", ""]
+    report = [f"# 属性の推定の比べ（{label}・{len(rows)}語・{FOLDS}分割の交差検証を{REPEATS}回）", "", "揺れ: 一番上の数（太字の数）の、くり返しごとのばらつき（標準偏差）。差がこれより小さい方法どうしは、どちらが良いとは言えない", ""]
     out_rows = []
     for attr in args.attrs:
         values = attr_values(attr, rows)
@@ -506,12 +534,12 @@ def run_eval(args) -> None:
         anchors = text_anchors(attr, values, desc_key, args.prefix, cache)
         if not anchors:
             print("embedder が使えないので、A・B を飛ばします")
-        results = evaluate_attr(attr, x, y, values, anchors, args.sanity, rng)
+        results = evaluate_attr(attr, x, y, values, anchors, args.sanity, attr_rng(attr))
         for r in results:
             r["y"] = y
             out_rows.append({
                 "attr": attr, "prefix": args.prefix, "category_column": args.category_column or "",
-                "config": r["config"], "main": main_value(attr, r["metrics"]),
+                "config": r["config"], "main": main_value(attr, r["metrics"]), "spread": r.get("揺れ", 0),
                 "weights": " ".join(str(w) for w in r.get("weights", [])),
                 "metrics": json.dumps(r["metrics"], ensure_ascii=False),
             })
@@ -549,6 +577,21 @@ def best_configs(prefix: str, category_column: str | None) -> dict[str, str]:
     return {a: c for a, (_, c) in best.items()}
 
 
+def match_ratio(attr: str, s: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, list[float] | None]:
+    """値ごとの割合が、200語の割合と同じになるように点数をずらす（1つ選ぶ）・境目を決め直す（複数選ぶ）。"""
+    if ATTRS[attr]["type"] == "multi":
+        rate = y.mean(axis=0)
+        return s, [float(np.quantile(s[:, j], 1 - rate[j])) for j in range(s.shape[1])]
+    k = s.shape[1]
+    target = np.bincount(y, minlength=k) / len(y)
+    z = (s - s.mean()) / (s.std() or 1.0)
+    bias = np.zeros(k)
+    for _ in range(300):  # 多すぎる値は下げ、少なすぎる値は上げる、をくり返す
+        share = np.bincount((z + bias).argmax(axis=1), minlength=k) / len(z)
+        bias += 0.05 * (np.log(target + 1e-4) - np.log(share + 1e-4))
+    return z + bias, None
+
+
 def run_apply(args) -> None:
     rows = load_labels(args.category_column)
     words, vectors, common = load_vectors(args.prefix)
@@ -562,7 +605,7 @@ def run_apply(args) -> None:
     rng = np.random.default_rng(SEED)
     cache: dict[str, np.ndarray] = {}
     columns: dict[str, list[str]] = {}
-    samples = [f"# 推定の見本（{args.prefix}）", "", "200語は除いて、値ごとに無作為で選んだ語。", ""]
+    samples = [f"# 推定の見本（{args.prefix}{'・割合を200語に合わせる' if args.match_ratio else ''}）", "", "200語は除いて、値ごとに無作為で選んだ語。", ""]
     for attr in args.attrs:
         values = attr_values(attr, rows)
         y = make_target(attr, rows, values)
@@ -570,7 +613,7 @@ def run_apply(args) -> None:
         desc_key = f"category:{args.category_column}" if attr == "category" and args.category_column else attr
         anchors = text_anchors(attr, values, desc_key, args.prefix, cache)
         config_ = tuple(chosen.get(attr, "E").split("+"))
-        oof = {m: oof_scores(m, attr, k, anchors, x, y, rng) for m in config_}
+        oof = {m: oof_scores(m, attr, k, anchors, x, y, attr_rng(attr)) for m in config_}
         full = {m: score(m, attr, k, anchors, x, y, vectors) for m in config_}
         if len(config_) == 1:
             params = fit_decoder(attr, oof[config_[0]], y)
@@ -580,6 +623,9 @@ def run_apply(args) -> None:
             stats, w, params = choose_blend(attr, config_, oof, y, values)
             pred, s = apply_blend(attr, config_, stats, w, params, full)
         kind = ATTRS[attr]["type"]
+        if args.match_ratio and kind != "number":
+            s, params = match_ratio(attr, s, y)
+            pred = decode(attr, params, s)
         print(f"{attr}: {'+'.join(config_)}")
         if kind == "single":
             top2 = np.sort(s, axis=1)[:, -2:]
@@ -593,7 +639,7 @@ def run_apply(args) -> None:
             margin = np.abs(s - np.array(params)).min(axis=1)
             columns[f"{attr}_自信"] = [f"{v:.3f}" for v in margin]
         else:
-            columns[attr] = [f"{v:g}" for v in pred]
+            columns[attr] = [f"{v + 0.0:g}" for v in pred]
         samples += [f"## {attr}（{'+'.join(config_)}）", ""]
         pool = [i for i, w in enumerate(words) if w not in labeled]
         if kind == "number":
@@ -601,7 +647,7 @@ def run_apply(args) -> None:
             samples.append("- 小さい順の先頭: " + "・".join(words[i] for i in order[:20]))
             samples.append("- 大きい順の先頭: " + "・".join(words[i] for i in order[::-1][:20]))
             mid = rng.choice(pool, size=min(20, len(pool)), replace=False)
-            samples.append("- 無作為: " + "・".join(f"{words[i]} {pred[i]:g}" for i in mid))
+            samples.append("- 無作為: " + "・".join(f"{words[i]} {pred[i] + 0.0:g}" for i in mid))
         else:
             for j, v in enumerate(values):
                 hit = [i for i in pool if (pred[i] == j if kind == "single" else pred[i][j] == 1)]
@@ -701,6 +747,7 @@ def main() -> None:
     parser.add_argument("--sanity", action="store_true")
     parser.add_argument("--use", action="append", help="apply で使う方法（例 --use hue=C+E）")
     parser.add_argument("--k", type=int, default=15)
+    parser.add_argument("--match-ratio", action="store_true", help="apply で、値ごとの割合を200語に合わせる")
     args = parser.parse_args()
     args.attrs = [a for a in args.attrs.split(",") if a]
     global SANITY
