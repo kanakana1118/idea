@@ -41,7 +41,7 @@ decisions.md の「1. 使う流れ」に沿って並べる。
 - 新しいファイル `backend/data/vocab_common.csv`（列 `word`・`reading`・`pos`・`common`・`gloss`・`jmdict_id`）を、新しいスクリプト `backend/scripts/build_common_vocab.py` で作る。整え方は `backend/scripts/sample_jmdict.py` の `candidates()` をそのまま使う
 - `backend/data/vocab.csv`（200語。sii-nph が属性を付けるファイル）は、そのまま残す
 - 読み込み（`backend/app/db.py` の `load_vocab`）は、2つのファイルを両方読む。同じ言葉は1つにまとめ、属性の列は vocab.csv の値を使う
-- 読み込み（seed）の時間の目安: Mac 約1分14秒（002 で測った）・Windows 約17分（見込み）
+- 読み込み（seed）の時間の目安: Mac 約1分14秒（002 で測った）・Windows 4分57秒（003 のあとに測った）
 - 出典とライセンス（CC BY-SA 4.0）は、`backend/data/NOTICE.md` に足す
 
 ## 3. DB
@@ -65,8 +65,8 @@ decisions.md の「10.」の ER 図から、MVP で使う分だけを作る。
 
 - DB の形の版を、SQLite の `PRAGMA user_version`（DB の中に1つ持てる番号）で持つ
 - 版が違う DB で起動したら、作り直しの案内（`rm backend/data/idea.db` → `uv run python -m app.seed`）を出す
-- 002 で語彙表も変わるので、002 のあと、2人とも1回作り直す。手順は README に書く
-- **（003 で決めた）表の足し引きだけの版の変更は、起動時に自動で移す**（`db.py` の `MIGRATIONS`。言葉とベクトルはそのままなので、seed をやり直さない。Windows の約17分を毎回かけないため）。作り直しが要るのは、語彙表やモデルを替えるときと、版 0 の DB だけ
+- 002 で語彙表も変わるので、2人とも1回作り直す（Mac は 002 のあと、Windows は 003 のマージ後に作り直し済み）。手順は README に書く
+- **（003 で決めた）表の足し引きだけの版の変更は、起動時に自動で移す**（`db.py` の `MIGRATIONS`。言葉とベクトルはそのままなので、seed をやり直さない。Windows の約5分を毎回かけないため）。作り直しが要るのは、語彙表やモデルを替えるときと、版 0 の DB だけ
 
 ## 4. バックエンド
 
