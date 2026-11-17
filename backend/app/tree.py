@@ -354,6 +354,24 @@ def _add_near_starts(
         node["near_starts"] = [{"start": w, "score": x} for w, x in found.items() if w != node["parent"]]
 
 
+def get_result(conn: sqlite3.Connection, work_id: int) -> dict | None:
+    """完成していれば、完成品 {id, words, memo, created_at}。作業中は None。"""
+    row = conn.execute("SELECT * FROM results WHERE work_id = ?", (work_id,)).fetchone()
+    if row is None:
+        return None
+    words = conn.execute(
+        "SELECT w.text FROM result_words r JOIN words w ON w.id = r.word_id "
+        "WHERE r.result_id = ? ORDER BY r.ord",
+        (row["id"],),
+    ).fetchall()
+    return {
+        "id": row["id"],
+        "words": [w["text"] for w in words],
+        "memo": row["memo"],
+        "created_at": row["created_at"],
+    }
+
+
 def get_work(conn: sqlite3.Connection, work_id: int, notice: str | None = None) -> dict | None:
     """作業の形を返す。無ければ None。nodes と edges は、保存した線の順から作り直す。"""
     work = conn.execute("SELECT * FROM works WHERE id = ?", (work_id,)).fetchone()
@@ -412,5 +430,7 @@ def get_work(conn: sqlite3.Connection, work_id: int, notice: str | None = None) 
         ],
         "picks": [{"word": r["text"], "x": r["x"], "y": r["y"]} for r in pick_rows],
         "cut": json.loads(work["cut_words"]),
+        "memo": work["memo"],
+        "result": get_result(conn, work_id),
         "notice": notice,
     }

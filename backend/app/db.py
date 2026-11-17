@@ -12,7 +12,7 @@ import numpy as np
 from . import config
 
 # DB の形（表・列）を変えるたびに1つ上げ、MIGRATIONS に前の版からの移し方を足す。000・001 の DB は版の番号を持たない（0）
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 # 版 2 で足した表（版 1 からの移し方で使う。版 3 で works に列を足すので、この文は変えない）
 V2_WORKS_TABLES = [
@@ -48,7 +48,23 @@ PICKS_TABLE = """CREATE TABLE IF NOT EXISTS picks (
 # 版 3 で works に足す列（新しい DB では、works の最後の列として作る）
 CUT_WORDS_COLUMN = "cut_words TEXT NOT NULL DEFAULT '[]'"
 
-# 今の works・tree_edges・picks（新しい DB で使う）。works は、版 2 の形の最後に cut_words を足した形
+# 版 4 で works に足す列（作りかけのメモ）と、足した表（完成品）
+MEMO_COLUMN = "memo TEXT NOT NULL DEFAULT ''"
+RESULTS_TABLE = """CREATE TABLE IF NOT EXISTS results (
+    id INTEGER PRIMARY KEY,
+    work_id INTEGER NOT NULL UNIQUE,
+    memo TEXT NOT NULL,
+    created_at TEXT NOT NULL
+)"""
+RESULT_WORDS_TABLE = """CREATE TABLE IF NOT EXISTS result_words (
+    result_id INTEGER NOT NULL,
+    ord INTEGER NOT NULL,
+    word_id INTEGER NOT NULL,
+    PRIMARY KEY (result_id, ord)
+)"""
+
+# 今の works・tree_edges・picks・results・result_words（新しい DB で使う）。
+# works は、版 2 の形の最後に cut_words・memo を足した形
 WORKS_TABLES = [
     """CREATE TABLE IF NOT EXISTS works (
     id INTEGER PRIMARY KEY,
@@ -58,10 +74,13 @@ WORKS_TABLES = [
     model TEXT NOT NULL,
     status TEXT NOT NULL CHECK (status IN ('draft', 'done')),
     created_at TEXT NOT NULL,
-    cut_words TEXT NOT NULL DEFAULT '[]'
+    cut_words TEXT NOT NULL DEFAULT '[]',
+    memo TEXT NOT NULL DEFAULT ''
 )""",
     V2_WORKS_TABLES[1],
     PICKS_TABLE,
+    RESULTS_TABLE,
+    RESULT_WORDS_TABLE,
 ]
 
 SCHEMA = (
@@ -87,6 +106,7 @@ CREATE TABLE IF NOT EXISTS embeddings (
 MIGRATIONS: dict[int, list[str]] = {
     1: [*V2_WORKS_TABLES, "DROP TABLE IF EXISTS links", "DROP TABLE IF EXISTS stock"],
     2: [PICKS_TABLE, f"ALTER TABLE works ADD COLUMN {CUT_WORDS_COLUMN}"],
+    3: [f"ALTER TABLE works ADD COLUMN {MEMO_COLUMN}", RESULTS_TABLE, RESULT_WORDS_TABLE],
 }
 
 

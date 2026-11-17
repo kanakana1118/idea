@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Response
 from pydantic import BaseModel
 
-from . import config, db, embed, picks, tree, vectors
+from . import config, db, embed, picks, results, tree, vectors
 
 
 @asynccontextmanager
@@ -170,3 +170,38 @@ def put_cut(work_id: int, body: CutIn) -> dict:
         raise HTTPException(status_code=404, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+class MemoIn(BaseModel):
+    memo: str = ""
+
+
+@app.put("/api/works/{work_id}/memo")
+def put_memo(work_id: int, body: MemoIn) -> dict:
+    """作りかけのメモを置き換える（空白も改行もそのまま）。"""
+    try:
+        with db.connect() as conn:
+            return results.put_memo(conn, work_id, body.memo)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/works/{work_id}/complete", status_code=201)
+def complete_work(work_id: int) -> dict:
+    """保存してあるピック・外した語・メモから、完成品にする。"""
+    try:
+        with db.connect() as conn:
+            return results.complete(conn, work_id)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/api/results")
+def get_results() -> dict:
+    """完成品の一覧（新しい順）。"""
+    with db.connect() as conn:
+        return {"results": results.list_results(conn)}
