@@ -21,6 +21,19 @@ export type WorkSettings = { depth: number; branches: number; level: number; ran
 /** ピック。x・y は、押したときの、網の世界の座標（星座の位置） */
 export type PickItem = { word: string; x: number; y: number }
 
+/** 完成品（作業に付く）。words は、削った後の語（最初にピックした順） */
+export type WorkResult = { id: number; words: string[]; memo: string; created_at: string }
+
+/** 完成品の一覧の1件 */
+export type ResultSummary = {
+  id: number
+  work_id: number
+  start_words: string[]
+  words: string[]
+  memo: string
+  created_at: string
+}
+
 /** 作業（網）。nodes は、始まりの言葉 → 線の順に初めて出てきた言葉 */
 export type Work = {
   id: number
@@ -36,6 +49,10 @@ export type Work = {
   picks: PickItem[]
   /** 削る途中の、外した語 */
   cut: string[]
+  /** 作りかけのメモ（完成したら、完成品のメモと同じ） */
+  memo: string
+  /** 完成していれば完成品。作業中は null */
+  result: WorkResult | null
   notice: string | null
 }
 
@@ -120,4 +137,28 @@ export function putCut(id: number, words: string[]): Promise<Work> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ words }),
   })
+}
+
+/** 作りかけのメモを置き換える */
+export function putMemo(id: number, memo: string): Promise<Work> {
+  return request<Work>(`/api/works/${id}/memo`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ memo }),
+  })
+}
+
+/** 完成品にする（保存してあるピック・外した語・メモから作る） */
+export function completeWork(id: number): Promise<Work> {
+  return request<Work>(`/api/works/${id}/complete`, { method: 'POST' })
+}
+
+/** 完成品の一覧（新しい順） */
+export async function getResults(): Promise<ResultSummary[]> {
+  return (await request<{ results: ResultSummary[] }>('/api/results')).results
+}
+
+/** 日時（日本時間の ISO 形式）を「YYYY-MM-DD HH:mm」にする */
+export function formatDate(iso: string): string {
+  return `${iso.slice(0, 10)} ${iso.slice(11, 16)}`
 }

@@ -13,6 +13,7 @@ export const DOT_RADIUS = 2.5 // 間引いた言葉の点（px）
 export const MIN_SCALE = 0.05
 export const MAX_SCALE = 2
 export const SHOW_ALL_SCALE = 1 // この拡大率以上なら、「N個に1個」の間引きをしない
+export const PANEL_W = 236 // 左の欄（メモ・完成品の欄）の幅と余白（px）。星座は、これだけ右にずらして収める
 export const LEVELS = 10 // 線の太さの段の数
 export const WIDTH_MIN = 1 // 段 0 の太さ（px）
 export const WIDTH_MAX = 8 // 段 9 の太さ（px）
