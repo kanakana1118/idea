@@ -18,6 +18,9 @@ export type WorkNode = {
 export type WorkEdge = { parent: string; child: string; score: number; random: boolean }
 export type WorkSettings = { depth: number; branches: number; level: number; random_rate: number }
 
+/** ピック。x・y は、押したときの、網の世界の座標（星座の位置） */
+export type PickItem = { word: string; x: number; y: number }
+
 /** 作業（網）。nodes は、始まりの言葉 → 線の順に初めて出てきた言葉 */
 export type Work = {
   id: number
@@ -29,6 +32,10 @@ export type Work = {
   created_at: string
   nodes: WorkNode[]
   edges: WorkEdge[]
+  /** ピック（押した順。同じ言葉が何度入ってもよい） */
+  picks: PickItem[]
+  /** 削る途中の、外した語 */
+  cut: string[]
   notice: string | null
 }
 
@@ -85,4 +92,32 @@ export function expandWork(id: number, word: string): Promise<Work> {
 
 export function getWork(id: number): Promise<Work> {
   return request<Work>(`/api/works/${id}`)
+}
+
+/** 一時ストック（作りかけの作業）。無ければ null */
+export async function getDraft(): Promise<Work | null> {
+  return (await request<{ work: Work | null }>('/api/works/draft')).work
+}
+
+/** 作りかけを消す（「初めから」） */
+export function deleteWork(id: number): Promise<void> {
+  return request<void>(`/api/works/${id}`, { method: 'DELETE' })
+}
+
+/** ピックを丸ごと置き換える */
+export function putPicks(id: number, picks: PickItem[]): Promise<Work> {
+  return request<Work>(`/api/works/${id}/picks`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ picks }),
+  })
+}
+
+/** 削る途中の、外した語を置き換える */
+export function putCut(id: number, words: string[]): Promise<Work> {
+  return request<Work>(`/api/works/${id}/cut`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ words }),
+  })
 }

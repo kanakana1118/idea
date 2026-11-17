@@ -1,6 +1,6 @@
 // 網の配置・線の太さ・カメラの計算。画面の部品から分けた、純粋な関数だけを置く（状態も DOM も触らない）。
 // 座標は「世界の座標」（ピクセル単位の x, y）。カメラの cx, cy は、画面の真ん中に来る世界の点。
-import type { Work, WorkEdge } from './api'
+import type { PickItem, Work, WorkEdge } from './api'
 
 export type Point = { x: number; y: number }
 export type Size = { w: number; h: number }
@@ -53,14 +53,14 @@ export function startPositions(work: Pick<Work, 'start_words'>): PlacedNode[] {
 }
 
 /**
- * 出ている言葉の座標。始まりの言葉（startPositions）から始め、始まりの言葉それぞれの隣（木の線でつながる言葉）と、
- * 辿った言葉（trail の順）それぞれの隣を、そのつど、
- * 長さ FIRST_LENGTH くらいの線で置く。同じ入力なら同じ座標。辿るほど、出ている言葉は増える（消えない）
+ * 出ている言葉の座標。始まりの言葉（startPositions）と、ピックした言葉（保存した座標。同じ言葉は最初のピック）は固定。
+ * そのうえで、始まりの言葉それぞれの隣（木の線でつながる言葉）と、現在地（ピックの最後）の隣を、そのつど、
+ * 長さ FIRST_LENGTH くらいの線で置く。同じ入力なら同じ座標。ピックを外しても、ピックと始まりの言葉は動かない
  */
 export function revealLayout(
   nodes: Work['nodes'],
   starts: (Point & { text: string })[],
-  trail: string[],
+  picks: PickItem[],
 ): Map<string, Point> {
   const adj = new Map<string, string[]>()
   const link = (a: string, b: string) => {
@@ -74,6 +74,7 @@ export function revealLayout(
     link(nd.text, nd.parent)
   }
   const pos = new Map<string, Point>(starts.map((p) => [p.text, { x: p.x, y: p.y }]))
+  for (const pick of picks) if (!pos.has(pick.word)) pos.set(pick.word, { x: pick.x, y: pick.y })
   const gx = starts.reduce((sum, p) => sum + p.x, 0) / Math.max(1, starts.length)
   const gy = starts.reduce((sum, p) => sum + p.y, 0) / Math.max(1, starts.length)
 
@@ -108,7 +109,7 @@ export function revealLayout(
     })
   }
   for (const p of starts) expand(p.text)
-  for (const word of trail) expand(word)
+  if (picks.length > 0) expand(picks[picks.length - 1].word)
   return pos
 }
 

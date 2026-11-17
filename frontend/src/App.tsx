@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react'
+import { CutView } from './components/CutView'
 import { NetView } from './components/NetView'
+import { PickList } from './components/PickList'
+import { ResumeChoice } from './components/ResumeChoice'
 import { StartConfirm } from './components/StartConfirm'
 import { StartInput } from './components/StartInput'
 import { Status } from './components/Status'
 import { ZoomButtons } from './components/ZoomButtons'
 import {
   LEVEL_COUNT,
+  MAX_RESULT_WORDS,
   typedWords,
   useIdea,
   type LabelMode,
@@ -37,9 +41,12 @@ function App() {
         {idea.screen === 'net' && idea.work ? (
           <>
             <p className="title">{idea.work.start_words.join('・')}</p>
-            <p className="current">現在地: {idea.current}</p>
+            <p className="current">現在地: {idea.current ?? 'なし'}</p>
             <button type="button" onClick={idea.restart}>
               始まりに戻る
+            </button>
+            <button type="button" disabled={idea.picks.length === 0} onClick={idea.goCut}>
+              削る
             </button>
             <div className="layout-switch">
               <span>文字</span>
@@ -56,8 +63,30 @@ function App() {
             </div>
           </>
         ) : null}
+        {idea.screen === 'cut' && idea.work ? (
+          <>
+            <p className="title">{idea.work.start_words.join('・')}</p>
+            <p className="current">
+              残り {idea.remaining} 語（{MAX_RESULT_WORDS}語まで）
+            </p>
+            {idea.remaining > MAX_RESULT_WORDS && (
+              <p className="warn">{MAX_RESULT_WORDS}語までにしてください</p>
+            )}
+            <button type="button" onClick={idea.backToNet}>
+              網に戻る
+            </button>
+          </>
+        ) : null}
         <Status health={idea.health} backendDown={idea.backendDown} />
       </header>
+      {idea.screen === 'resume' && idea.draft && (
+        <ResumeChoice
+          work={idea.draft}
+          busy={idea.busy}
+          onContinue={idea.continueDraft}
+          onDiscard={() => void idea.discardDraft()}
+        />
+      )}
       {idea.screen === 'input' && (
         <StartInput
           inputs={idea.inputs}
@@ -84,11 +113,32 @@ function App() {
         />
       )}
       {idea.screen === 'net' && (
-        <ZoomButtons
-          onIn={() => idea.zoom(1.5, undefined, true)}
-          onOut={() => idea.zoom(1 / 1.5, undefined, true)}
-          onAll={idea.showAll}
-          onText={idea.showText}
+        <>
+          <PickList picks={idea.picks} onRemove={idea.removePick} onClear={idea.clearPicks} />
+          <ZoomButtons
+            onIn={() => idea.zoom(1.5, undefined, true)}
+            onOut={() => idea.zoom(1 / 1.5, undefined, true)}
+            onAll={idea.showAll}
+            onText={idea.showText}
+          />
+          {idea.undo && (
+            <p className="undo" role="status">
+              ピックを全部外しました
+              <button type="button" onClick={idea.undoClear}>
+                元に戻す
+              </button>
+            </p>
+          )}
+        </>
+      )}
+      {idea.screen === 'cut' && idea.work && (
+        <CutView
+          picks={idea.picks}
+          targets={idea.cutTargets}
+          cut={idea.cut}
+          starts={idea.work.start_words}
+          size={size}
+          onToggle={idea.toggleCut}
         />
       )}
       {idea.notice && (

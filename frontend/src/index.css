@@ -1,4 +1,4 @@
-/* MVP 003（仕様書 003）の見た目。仮の画面。色は変数にして、ここに置く */
+/* MVP 003・004（仕様書 003・004）の見た目。仮の画面。色は変数にして、ここに置く */
 :root {
   --bg: #0f1222;
   --text: #e9e6ff;
@@ -272,4 +272,101 @@ button.add {
 button.on {
   border-color: var(--accent);
   color: var(--accent);
+}
+
+/* ---- ピックの一覧（左） ---- */
+.pick-list {
+  position: fixed;
+  top: 64px;
+  left: 16px;
+  bottom: 16px;
+  z-index: 20;
+  width: 180px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.pick-list > * {
+  pointer-events: auto;
+}
+
+.pick-list ol {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 6px 8px;
+  overflow-y: auto;
+  list-style: none;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg) 85%, white 6%);
+  font-size: 13px;
+}
+
+.pick-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 0;
+}
+
+.pick-word {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--accent);
+}
+
+.pick-list li button.icon {
+  padding: 0 6px;
+  line-height: 1.4;
+}
+
+.pick-empty {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg) 85%, white 6%);
+  font-size: 13px;
+  color: var(--trail);
+}
+
+.pick-list > button {
+  align-self: flex-start;
+}
+
+.undo {
+  position: fixed;
+  left: 50%;
+  bottom: 70px;
+  z-index: 30;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 6px 6px 6px 14px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg) 85%, white 10%);
+  font-size: 14px;
+}
+
+/* ---- 削る ---- */
+.cut-view {
+  position: fixed;
+  inset: 0;
+  display: block;
+}
+
+.cut-word {
+  cursor: pointer;
+  user-select: none;
+}
+
+.warn {
+  margin: 0;
+  font-size: 13px;
+  color: #ff8a8a;
 }

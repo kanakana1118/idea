@@ -7,6 +7,18 @@
 
 ---
 
+## 2026-11-18 00:40〜00:50　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code）
+
+- やったこと: MVP 004 ピックと削るを実装した（仕様書 `docs/specs/004-picks.md`）。DB は版 3（`picks` の表と `works.cut_words`。版 2 からは起動で自動で移る）。API は `GET /api/works/draft`・`DELETE /api/works/{id}`・`PUT /api/works/{id}/picks`・`PUT .../cut`。画面は、続きから／初めから・ピック（重ねて押せる・始まりの言葉も数える）・星座の線・左のピックの一覧（1つずつ ×・全部外す・元に戻す）・削る（外す ⇄ 戻す・10語まで）。ピックと外した語は、変わるたびに順番に保存する
+- 確かめたこと: `uv run pytest`（58件）・`npm run lint`・`npm run build` が通る。本物の DB のコピー（版 2）で、ヘッドレス Chrome から、続きから → ピック → 重ねてピック → × → 読み直して続きから → 削る → 全部外す → 元に戻す → 初めから → 新しい網、まで動かした
+- 次: PR（push の了承をもらってから）。そのあと 005 完成品（仕様書から）。触って感想を集める
+
+## 2026-11-18 00:32〜00:38　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code）
+
+- やったこと: MVP 004 ピックと削るの仕様書 `docs/specs/004-picks.md` を書いた（`picks` の表と `works.cut_words`・DB の版 3・`GET /api/works/draft`・`DELETE`・`PUT picks`・`PUT cut`・続きから／網／削るの画面）。`docs/decisions.md`・`docs/mvp.md` に決まったことを書き足した。計画は `docs/plan/20261118-0032_mvp-004-spec.md`
+- 決まったこと: ピック済みの言葉をもう一度押すと、もう一度ピックに足す・ピックを1つ外すと、その言葉の印と線だけ消して前後をつなぐ（ほかの言葉は動かさないため、ピックの位置を保存する）・始まりの言葉も押したらピックに数える・削るは外す語を押す・削った後の語は10語まで。あわせて、現在地を押しても何もしない・最初はピックが空・ピックの印は文字を水色、も決めた
+- 次: 004 の実装の計画を立てて承認をもらい、同じブランチ `feat/004-picks` で実装する（PR は実装まで終えてから1つ）
+
 ## 2026-11-17 21:15〜22:26　sii-nph（sii-nph の PC・Antigravity）
 
 - やったこと: `docs/rebuild-db-windows.md` に沿って Windows（WSL2・CPU）の `idea.db`（版 0）を削除して版 2（`main` `ead0a60`）へ作り直し、時間と DB サイズを計測した。結果を `docs/machines.md`・`README.md`・`docs/mvp.md`・`docs/tasks.md`・`GEMINI.md` に反映した。計画は `docs/plan/20261117-2136_seed-time-windows.md`

@@ -1,12 +1,13 @@
 """idea のバックエンド。起動: cd backend && uv run fastapi dev app/main.py"""
 
+import math
 import random
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Response
 from pydantic import BaseModel
 
-from . import config, db, embed, tree, vectors
+from . import config, db, embed, picks, tree, vectors
 
 
 @asynccontextmanager
@@ -81,6 +82,13 @@ def create_work(body: WorkIn) -> dict:
         return tree.create_work(conn, words, body.level, body.depth, body.branches, rate, seed)
 
 
+@app.get("/api/works/draft")
+def get_draft() -> dict:
+    """一時ストック（作業中の作業）。無ければ {"work": null}。/api/works/{work_id} より前に置く。"""
+    with db.connect() as conn:
+        return {"work": picks.get_draft(conn)}
+
+
 @app.get("/api/works/{work_id}")
 def get_work(work_id: int) -> dict:
     with db.connect() as conn:
@@ -101,6 +109,63 @@ def expand_work(work_id: int, body: ExpandIn) -> dict:
     try:
         with db.connect() as conn:
             return tree.expand_work(conn, work_id, word)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.delete("/api/works/{work_id}", status_code=204)
+def delete_work(work_id: int) -> Response:
+    """作業中の作業を、線・ピックごと消す（「初めから」）。"""
+    try:
+        with db.connect() as conn:
+            picks.delete_draft(conn, work_id)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return Response(status_code=204)
+
+
+class PickIn(BaseModel):
+    word: str = ""
+    x: float
+    y: float
+
+
+class PicksIn(BaseModel):
+    picks: list[PickIn] = []
+
+
+@app.put("/api/works/{work_id}/picks")
+def put_picks(work_id: int, body: PicksIn) -> dict:
+    """ピックを丸ごと置き換える。一括で外したあとの「元に戻す」は、前の一覧を送り直すだけ。"""
+    items: list[tuple[str, float, float]] = []
+    for p in body.picks:
+        if not (math.isfinite(p.x) and math.isfinite(p.y)):
+            raise HTTPException(status_code=400, detail="位置が数ではありません")
+        items.append((clean_text(p.word), p.x, p.y))
+    try:
+        with db.connect() as conn:
+            return picks.put_picks(conn, work_id, items)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+class CutIn(BaseModel):
+    words: list[str] = []
+
+
+@app.put("/api/works/{work_id}/cut")
+def put_cut(work_id: int, body: CutIn) -> dict:
+    """削る途中の、外した語を置き換える。"""
+    words = [clean_text(w) for w in body.words]
+    try:
+        with db.connect() as conn:
+            return picks.put_cut(conn, work_id, words)
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e))
     except ValueError as e:

@@ -245,8 +245,9 @@ def test_get_work_same_as_post(seeded):
     assert got == {**made, "notice": None}
     assert set(got) == {
         "id", "status", "start_words", "seed", "settings", "model",
-        "created_at", "nodes", "edges", "notice",
+        "created_at", "nodes", "edges", "picks", "cut", "notice",
     }
+    assert got["picks"] == [] and got["cut"] == []
     assert got["model"] == "test-model"
     assert got["created_at"].endswith("+09:00")
 
