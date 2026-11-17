@@ -671,10 +671,8 @@ export function useIdea(size: Size) {
     return { markers, trailLines }
   }, [resultWork])
 
-  /** 「完成品」: 一覧を開く（開く前の画面を覚えておく。網と削るの状態はそのまま） */
-  const openResults = useCallback(() => {
-    const cur = screenRef.current
-    if (cur !== 'results' && cur !== 'result') returnTo.current = cur
+  /** 完成品の一覧を読み直して、一覧の画面にする */
+  const showResults = useCallback(() => {
     setResults(null)
     setScreen('results')
     api
@@ -685,6 +683,13 @@ export function useIdea(size: Size) {
         showNotice(message(e))
       })
   }, [showNotice])
+
+  /** 「完成品」: 一覧を開く（開く前の画面を覚えておく。網と削るの状態はそのまま） */
+  const openResults = useCallback(() => {
+    const cur = screenRef.current
+    if (cur !== 'results' && cur !== 'result') returnTo.current = cur
+    showResults()
+  }, [showResults])
 
   /** 一覧の「戻る」: 一覧を開く前の画面へ */
   const closeResults = useCallback(() => {
@@ -723,8 +728,8 @@ export function useIdea(size: Size) {
   const backToResults = useCallback(() => {
     if (savedCamera.current) setCameraNow(savedCamera.current)
     savedCamera.current = null
-    setScreen('results')
-  }, [setCameraNow])
+    showResults()
+  }, [setCameraNow, showResults])
 
   /** 削る画面の「完成」: 確認してから、保存の順番待ちが終わるのを待って、完成品にする */
   const completeCurrent = useCallback(async () => {
