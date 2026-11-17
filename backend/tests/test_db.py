@@ -164,7 +164,7 @@ def test_v1_db_is_migrated_to_current(tmp_path, monkeypatch, capsys):
     make_v1_db(old)
     monkeypatch.setenv("DB_PATH", str(old))
     db.init_db()
-    assert "版 1 から 2 に移しました" in capsys.readouterr().out
+    assert "版 1 から 3 に移しました" in capsys.readouterr().out
     with db.connect() as conn:
         assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
         # 言葉とベクトルは、そのまま残る
@@ -172,7 +172,7 @@ def test_v1_db_is_migrated_to_current(tmp_path, monkeypatch, capsys):
         assert conn.execute("SELECT COUNT(*) FROM embeddings").fetchone()[0] == 1
     tables = shape(old)
     assert "links" not in tables and "stock" not in tables
-    assert {"works", "tree_edges"} <= set(tables)
+    assert {"works", "tree_edges", "picks"} <= set(tables)
     # 2回目に開いても何も起きない
     db.init_db()
     assert capsys.readouterr().out == ""
@@ -181,6 +181,53 @@ def test_v1_db_is_migrated_to_current(tmp_path, monkeypatch, capsys):
 def test_migrated_db_has_same_shape_as_new_db(tmp_path, monkeypatch):
     old = tmp_path / "v1.db"
     make_v1_db(old)
+    monkeypatch.setenv("DB_PATH", str(old))
+    db.init_db()
+    new = tmp_path / "new.db"
+    monkeypatch.setenv("DB_PATH", str(new))
+    db.init_db()
+    assert shape(old) == shape(new)
+
+
+def make_v2_db(path):
+    """MVP 003 のころの DB（版 2。picks と works.cut_words が無い）に、言葉・ベクトル・作業中の網を入れたもの。"""
+    conn = sqlite3.connect(path)
+    conn.executescript(
+        "".join(statement + ";" for statement in db.MIGRATIONS[1][:2])  # 版 2 の works・tree_edges
+        .replace("IF NOT EXISTS ", "")
+        + "CREATE TABLE words (id INTEGER PRIMARY KEY, text TEXT UNIQUE NOT NULL,"
+        " attrs TEXT NOT NULL DEFAULT '{}', origin TEXT NOT NULL, common INTEGER NOT NULL DEFAULT 0);"
+        "CREATE TABLE embeddings (word_id INTEGER PRIMARY KEY, model TEXT NOT NULL, vector BLOB NOT NULL);"
+        "INSERT INTO words (text, origin, common) VALUES ('夜', 'vocab', 1), ('月', 'vocab', 1);"
+        "INSERT INTO embeddings VALUES (1, 'm', x'00000000');"
+        "INSERT INTO works (start_words, seed, settings, model, status, created_at)"
+        " VALUES ('[\"夜\"]', 1, '{}', 'm', 'draft', 'x');"
+        "INSERT INTO tree_edges VALUES (1, 0, 1, 2, 0.9, 0);"
+        "PRAGMA user_version = 2;"
+    )
+    conn.commit()
+    conn.close()
+
+
+def test_v2_db_is_migrated_to_v3_and_keeps_work(tmp_path, monkeypatch, capsys):
+    old = tmp_path / "v2.db"
+    make_v2_db(old)
+    monkeypatch.setenv("DB_PATH", str(old))
+    db.init_db()
+    assert "版 2 から 3 に移しました" in capsys.readouterr().out
+    with db.connect() as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 3
+        work = conn.execute("SELECT * FROM works").fetchone()
+        assert work["status"] == "draft" and work["cut_words"] == "[]"
+        assert conn.execute("SELECT COUNT(*) FROM tree_edges").fetchone()[0] == 1
+        assert conn.execute("SELECT COUNT(*) FROM words").fetchone()[0] == 2
+        assert conn.execute("SELECT COUNT(*) FROM embeddings").fetchone()[0] == 1
+        assert conn.execute("SELECT COUNT(*) FROM picks").fetchone()[0] == 0
+
+
+def test_v2_migrated_db_has_same_shape_as_new_db(tmp_path, monkeypatch):
+    old = tmp_path / "v2.db"
+    make_v2_db(old)
     monkeypatch.setenv("DB_PATH", str(old))
     db.init_db()
     new = tmp_path / "new.db"

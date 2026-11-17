@@ -312,9 +312,15 @@ def create_work(
     for row in conn.execute(
         "SELECT id FROM works WHERE status = 'draft' AND id != ?", (work_id,)
     ).fetchall():
-        conn.execute("DELETE FROM tree_edges WHERE work_id = ?", (row["id"],))
-        conn.execute("DELETE FROM works WHERE id = ?", (row["id"],))
+        delete_work_rows(conn, row["id"])
     return get_work(conn, work_id, notice) or {}
+
+
+def delete_work_rows(conn: sqlite3.Connection, work_id: int) -> None:
+    """作業を、線・ピックごと消す。"""
+    conn.execute("DELETE FROM tree_edges WHERE work_id = ?", (work_id,))
+    conn.execute("DELETE FROM picks WHERE work_id = ?", (work_id,))
+    conn.execute("DELETE FROM works WHERE id = ?", (work_id,))
 
 
 def _add_near_starts(
@@ -381,6 +387,11 @@ def get_work(conn: sqlite3.Connection, work_id: int, notice: str | None = None) 
         if r["parent"] in start_set and r["child"] not in start_set and first_parent.get(r["child"]) != r["parent"]:
             forced.setdefault(r["child"], {})[r["parent"]] = round(r["score"], 3)
     _add_near_starts(conn, nodes, word_id, start_words, forced)
+    pick_rows = conn.execute(
+        "SELECT w.text, p.x, p.y FROM picks p JOIN words w ON w.id = p.word_id "
+        "WHERE p.work_id = ? ORDER BY p.ord",
+        (work_id,),
+    ).fetchall()
     return {
         "id": work["id"],
         "status": work["status"],
@@ -399,5 +410,7 @@ def get_work(conn: sqlite3.Connection, work_id: int, notice: str | None = None) 
             }
             for r in rows
         ],
+        "picks": [{"word": r["text"], "x": r["x"], "y": r["y"]} for r in pick_rows],
+        "cut": json.loads(work["cut_words"]),
         "notice": notice,
     }
