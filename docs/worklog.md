@@ -7,6 +7,13 @@
 
 ---
 
+## 2026-11-17 21:15〜22:26　sii-nph（sii-nph の PC・Antigravity）
+
+- やったこと: `docs/rebuild-db-windows.md` に沿って Windows（WSL2・CPU）の `idea.db`（版 0）を削除して版 2（`main` `ead0a60`）へ作り直し、時間と DB サイズを計測した。結果を `docs/machines.md`・`README.md`・`docs/mvp.md`・`docs/tasks.md`・`GEMINI.md` に反映した。計画は `docs/plan/20261117-2136_seed-time-windows.md`
+- 測った値: seed 1回目 4分57秒（見込み約17分より速く完了・19,217語）、2回目 0.6秒、DB 79MB、`POST /api/works`（`["夜", "海"]`、2〜5回目）約0.21〜0.28秒（device: `cpu`）
+- 確かめたこと: Windows の Chrome で `http://127.0.0.1:5173` を開き、網の作成と動作を確認した
+- 次: push・PR を出して確認後、ツールを触りながら今後の案を検討する
+
 ## 2026-11-15 02:30〜02:40　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code）
 
 - 決まったこと: 004 のピックは、003 の辿った言葉（`trail`）と同じものにする。現在地はピックの最後。別のピックの操作は作らない（もともとの「ピック＝足跡」の決まりどおり）
