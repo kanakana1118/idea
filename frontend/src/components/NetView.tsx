@@ -175,7 +175,7 @@ function draw(canvas: HTMLCanvasElement, scene: Scene, size: Size): Hit[] {
 
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 
-/** 網。ドラッグで移動、ホイールとピンチで拡大縮小。言葉を押しても、003 では何も起きない */
+/** 網。ドラッグで移動、ホイールとピンチで拡大縮小。言葉を押すと、ピックになる */
 export function NetView({ idea, size }: { idea: Idea; size: Size }) {
   const { camera, markers, lines, trailLines, nearLines, labelMode, pan, zoom, pickWord } = idea
   const ref = useRef<HTMLDivElement>(null)
@@ -241,7 +241,7 @@ export function NetView({ idea, size }: { idea: Idea; size: Size }) {
     pointers.current.delete(e.pointerId)
     travel.current.delete(e.pointerId)
     if (e.type === 'pointercancel' || moved >= CLICK_MOVE) return
-    // 押した: いちばん近い言葉（四角か、点の当たり判定の中）を現在地にする
+    // 押した: いちばん近い言葉（四角か、点の当たり判定の中）をピックにする
     let best: Hit | null = null
     let bestDist = Infinity
     for (const h of hits.current) {
