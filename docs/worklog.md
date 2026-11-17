@@ -7,6 +7,12 @@
 
 ---
 
+## 2026-11-18 00:40〜00:50　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code）
+
+- やったこと: MVP 004 ピックと削るを実装した（仕様書 `docs/specs/004-picks.md`）。DB は版 3（`picks` の表と `works.cut_words`。版 2 からは起動で自動で移る）。API は `GET /api/works/draft`・`DELETE /api/works/{id}`・`PUT /api/works/{id}/picks`・`PUT .../cut`。画面は、続きから／初めから・ピック（重ねて押せる・始まりの言葉も数える）・星座の線・左のピックの一覧（1つずつ ×・全部外す・元に戻す）・削る（外す ⇄ 戻す・10語まで）。ピックと外した語は、変わるたびに順番に保存する
+- 確かめたこと: `uv run pytest`（58件）・`npm run lint`・`npm run build` が通る。本物の DB のコピー（版 2）で、ヘッドレス Chrome から、続きから → ピック → 重ねてピック → × → 読み直して続きから → 削る → 全部外す → 元に戻す → 初めから → 新しい網、まで動かした
+- 次: PR（push の了承をもらってから）。そのあと 005 完成品（仕様書から）。触って感想を集める
+
 ## 2026-11-18 00:32〜00:38　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code）
 
 - やったこと: MVP 004 ピックと削るの仕様書 `docs/specs/004-picks.md` を書いた（`picks` の表と `works.cut_words`・DB の版 3・`GET /api/works/draft`・`DELETE`・`PUT picks`・`PUT cut`・続きから／網／削るの画面）。`docs/decisions.md`・`docs/mvp.md` に決まったことを書き足した。計画は `docs/plan/20261118-0032_mvp-004-spec.md`
