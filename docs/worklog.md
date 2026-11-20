@@ -7,6 +7,13 @@
 
 ---
 
+## 2026-11-20 15:30〜15:46　kanakana1118（kanakana1118 の PC・Claude Code）
+
+- やったこと: ruri のファインチューニングのやり方を調べて `docs/finetune-research.md` にまとめた（ruri-v3 の要点・ruri の近さは何を測っているか・やり方の候補（全体・LoRA・SetFit）・網との関係・学習データ・学習する場所・配り方・良くしたいことの候補と測り方の案）。学習はしていない。計画は `docs/plan/20261120-1530_finetune-research.md`
+- 分かったこと: 色相・彩度が当たらないのは、ruri が文章だけのモデルだからという見込みが大きい。LoRA の差分を属性の推定のときだけ有効にすれば、網と DB のベクトルは変わらない。200語では効いたかを測るのも難しい
+- 決まったこと: 調べて md を書いたときは、末尾に番号つきの出典を置き、本文に [1] のような印を付ける（AGENTS.md）
+- 次: 2人で、ファインチューニングの実験をするか・どの属性を狙うか・先に正解の付いた語を増やすかを決める（`docs/finetune-research.md` の「5.」）
+
 ## 2026-11-18 01:04〜01:30　kanakana1118（kanakana1118 の PC・Claude Code）
 
 - やったこと: MVP 005 完成品の仕様書 `docs/specs/005-results.md` を書いて、実装した。DB は版 4（`results`・`result_words` の表と `works.memo`。版 3 からは起動で自動で移る）。API は `PUT /api/works/{id}/memo`・`POST /api/works/{id}/complete`・`GET /api/results`。画面は、削る画面の左のメモ欄と「完成」（確認つき）・どの画面からも開ける「完成品」ボタン・完成品の一覧・完成品のページ（削る直前の星座・削った後の語・メモ。移動と拡大縮小ができる）。計画は `docs/plan/20261118-0104_mvp-005-results.md`
