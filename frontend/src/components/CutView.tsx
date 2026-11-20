@@ -8,22 +8,23 @@ type Props = {
   cut: string[] // 外した語
   starts: string[]
   size: Size
+  left: number // 左の欄の幅（px）。星座は、その右に収める
   onToggle: (word: string) => void
 }
 
 const TOP = 70 // 上の欄の高さ（px）。星座は、その下に収める
 
 /** 削る: 星座だけを描く。言葉を押すと 外す ⇄ 戻す（外した語は半透明。線は消さない） */
-export function CutView({ picks, targets, cut, starts, size, onToggle }: Props) {
+export function CutView({ picks, targets, cut, starts, size, left, onToggle }: Props) {
   const view = useMemo(() => {
-    const area = { w: size.w, h: Math.max(1, size.h - TOP) }
+    const area = { w: Math.max(1, size.w - left), h: Math.max(1, size.h - TOP) }
     const cam = fitCamera(targets, area)
     const at = (x: number, y: number) => ({
-      x: (x - cam.cx) * cam.scale + area.w / 2,
+      x: (x - cam.cx) * cam.scale + area.w / 2 + left,
       y: (y - cam.cy) * cam.scale + area.h / 2 + TOP,
     })
     return { at }
-  }, [targets, size])
+  }, [targets, size, left])
   const cutSet = new Set(cut)
   const startSet = new Set(starts)
   const segments = picks.slice(1).flatMap((b, i) => {

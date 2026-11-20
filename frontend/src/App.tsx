@@ -1,14 +1,19 @@
 import { useEffect, useState } from 'react'
 import { CutView } from './components/CutView'
+import { MemoPanel } from './components/MemoPanel'
 import { NetView } from './components/NetView'
 import { PickList } from './components/PickList'
+import { ResultList } from './components/ResultList'
+import { ResultPanel } from './components/ResultPanel'
 import { ResumeChoice } from './components/ResumeChoice'
 import { StartConfirm } from './components/StartConfirm'
 import { StartInput } from './components/StartInput'
 import { Status } from './components/Status'
 import { ZoomButtons } from './components/ZoomButtons'
+import { PANEL_W } from './layout'
 import {
   LEVEL_COUNT,
+  MAX_MEMO,
   MAX_RESULT_WORDS,
   typedWords,
   useIdea,
@@ -36,7 +41,7 @@ function App() {
 
   return (
     <main className="app">
-      {idea.screen === 'net' && <NetView idea={idea} size={size} />}
+      {(idea.screen === 'net' || idea.screen === 'result') && <NetView idea={idea} size={size} />}
       <header className="top">
         {idea.screen === 'net' && idea.work ? (
           <>
@@ -77,6 +82,19 @@ function App() {
             </button>
           </>
         ) : null}
+        {idea.screen === 'result' && idea.resultWork ? (
+          <>
+            <p className="title">{idea.resultWork.start_words.join('・')}</p>
+            <button type="button" onClick={idea.backToResults}>
+              一覧へ
+            </button>
+          </>
+        ) : null}
+        {idea.screen !== 'results' && idea.screen !== 'result' && (
+          <button type="button" onClick={idea.openResults}>
+            完成品
+          </button>
+        )}
         <Status health={idea.health} backendDown={idea.backendDown} />
       </header>
       {idea.screen === 'resume' && idea.draft && (
@@ -131,6 +149,31 @@ function App() {
           )}
         </>
       )}
+      {idea.screen === 'results' && (
+        <ResultList results={idea.results} onOpen={(id) => void idea.openResult(id)} onBack={idea.closeResults} />
+      )}
+      {idea.screen === 'result' && (
+        <>
+          {idea.resultWork?.result && <ResultPanel result={idea.resultWork.result} />}
+          <ZoomButtons
+            onIn={() => idea.zoom(1.5, undefined, true)}
+            onOut={() => idea.zoom(1 / 1.5, undefined, true)}
+            onAll={idea.showAll}
+            onText={idea.showText}
+          />
+        </>
+      )}
+      {idea.screen === 'cut' && idea.work && (
+        <MemoPanel
+          memo={idea.memo}
+          maxLength={MAX_MEMO}
+          remaining={idea.remaining}
+          maxWords={MAX_RESULT_WORDS}
+          busy={idea.busy}
+          onChange={idea.setMemo}
+          onComplete={() => void idea.completeCurrent()}
+        />
+      )}
       {idea.screen === 'cut' && idea.work && (
         <CutView
           picks={idea.picks}
@@ -138,6 +181,7 @@ function App() {
           cut={idea.cut}
           starts={idea.work.start_words}
           size={size}
+          left={PANEL_W}
           onToggle={idea.toggleCut}
         />
       )}

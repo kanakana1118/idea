@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as api from './api'
 import {
   MAX_EDGE,
+  PANEL_W,
   START_FONT,
   WORD_FONT,
   edgeLevels,
@@ -21,7 +22,7 @@ import {
 
 export type { Size } from './layout'
 
-export type Screen = 'resume' | 'input' | 'confirm' | 'net' | 'cut'
+export type Screen = 'resume' | 'input' | 'confirm' | 'net' | 'cut' | 'results' | 'result'
 /** 札: 始まりの言葉の候補。on は「入れた」、off（半透明）は「外した」 */
 export type Card = { text: string; on: boolean; random: boolean }
 /** 線。太さの段（0〜9）ごとに、[x1, y1, x2, y2, …] を並べた配列 */
@@ -46,7 +47,8 @@ export type Segment = { x1: number; y1: number; x2: number; y2: number; width: n
 export type LabelMode = 'step' | 'free'
 export const MAX_START = 5 // 始まりの言葉の数（バックエンドの MAX_START_WORDS と同じ）
 export const LEVEL_COUNT = 5 // 意外さのつまみの段の数（バックエンドの RANDOM_RATES と同じ）
-export const MAX_RESULT_WORDS = 10 // 削った後の語の上限（005 で、バックエンドにも同じ定数を置く）
+export const MAX_RESULT_WORDS = 10 // 削った後の語の上限（バックエンドの MAX_RESULT_WORDS と同じ）
+export const MAX_MEMO = 1000 // メモの字数（バックエンドの MAX_MEMO と同じ）
 const NOTICE_MS = 4000
 
 type Net = { work: api.Work }
@@ -85,6 +87,9 @@ export function useIdea(size: Size) {
   const [labelMode, setLabelMode] = useState<LabelMode>('free')
   const [picks, setPicksState] = useState<api.PickItem[]>([]) // ピック（押した順。辿った言葉と同じ）。最後が現在地（1つだけ）
   const [cut, setCutState] = useState<string[]>([]) // 削る途中の、外した語
+  const [memo, setMemoState] = useState('') // 作りかけのメモ
+  const [results, setResults] = useState<api.ResultSummary[] | null>(null) // 完成品の一覧（null は読み込み中）
+  const [resultWork, setResultWork] = useState<api.Work | null>(null) // いま開いている完成品
   const [draft, setDraft] = useState<api.Work | null>(null) // 続きから: 一時ストック（作りかけの作業）
   const [undo, setUndo] = useState<Undo | null>(null) // 「全部外す」の「元に戻す」
   const [net, setNet] = useState<Net | null>(null)
@@ -98,9 +103,13 @@ export function useIdea(size: Size) {
   const noticeTimer = useRef<number | undefined>(undefined)
   const picksRef = useRef<api.PickItem[]>([])
   const cutRef = useRef<string[]>([])
+  const memoRef = useRef('')
+  const screenRef = useRef<Screen>('input')
+  const returnTo = useRef<Screen>('input') // 完成品の一覧の「戻る」で戻る画面
+  const savedCamera = useRef<Camera | null>(null) // 完成品のページを開く前の、網のカメラ
   const workIdRef = useRef<number | null>(null)
   // 保存の順番（ピックと外した語を、1つずつ、順に送る。待っている間に変わったら、最新を1回だけ送る）
-  const queued = useRef({ picks: false, cut: false })
+  const queued = useRef({ picks: false, cut: false, memo: false })
   const chain = useRef<Promise<void>>(Promise.resolve())
 
   const showNotice = useCallback((text: string) => {
@@ -151,9 +160,13 @@ export function useIdea(size: Size) {
     workIdRef.current = net?.work.id ?? null
   }, [net])
 
+  useEffect(() => {
+    screenRef.current = screen
+  }, [screen])
+
   /** ピックか外した語の保存を、順番待ちに入れる（送るのは、送る時点の最新の値。失敗は通知だけ） */
   const enqueue = useCallback(
-    (kind: 'picks' | 'cut') => {
+    (kind: 'picks' | 'cut' | 'memo') => {
       if (queued.current[kind]) return
       queued.current[kind] = true
       chain.current = chain.current.then(async () => {
@@ -162,9 +175,11 @@ export function useIdea(size: Size) {
         if (id === null) return
         try {
           if (kind === 'picks') await api.putPicks(id, picksRef.current)
-          else await api.putCut(id, cutRef.current)
+          else if (kind === 'cut') await api.putCut(id, cutRef.current)
+          else await api.putMemo(id, memoRef.current)
         } catch (e) {
-          showNotice(`${kind === 'picks' ? 'ピック' : '外した語'}を保存できませんでした: ${message(e)}`)
+          const label = { picks: 'ピック', cut: '外した語', memo: 'メモ' }[kind]
+          showNotice(`${label}を保存できませんでした: ${message(e)}`)
         }
       })
     },
@@ -181,6 +196,16 @@ export function useIdea(size: Size) {
       cutRef.current = nextCut
       setCutState(nextCut)
       enqueue('picks')
+    },
+    [enqueue],
+  )
+
+  /** メモを置き換えて、保存する */
+  const applyMemo = useCallback(
+    (next: string) => {
+      memoRef.current = next
+      setMemoState(next)
+      enqueue('memo')
     },
     [enqueue],
   )
@@ -245,6 +270,17 @@ export function useIdea(size: Size) {
     (work: api.Work, walked: api.PickItem[]): Camera => {
       const pos = revealLayout(work.nodes, startPositions(work), walked)
       return fitCamera([...pos.values()], size)
+    },
+    [size],
+  )
+
+  /** 完成品のページを開くときのカメラ: ピックした言葉が全部入る形（左の欄を除いた所の真ん中に） */
+  const fitResult = useCallback(
+    (work: api.Work): Camera => {
+      const seen = new Set<string>()
+      const points = work.picks.filter((p) => (seen.has(p.word) ? false : (seen.add(p.word), true)))
+      const cam = fitCamera(points, { w: Math.max(1, size.w - PANEL_W), h: size.h })
+      return { ...cam, cx: cam.cx - PANEL_W / 2 / cam.scale }
     },
     [size],
   )
@@ -329,9 +365,11 @@ export function useIdea(size: Size) {
       workIdRef.current = work.id
       picksRef.current = []
       cutRef.current = []
+      memoRef.current = ''
       setNet({ work })
       setPicksState([])
       setCutState([])
+      setMemoState('')
       setUndo(null)
       setCameraNow(fitToReveal(work, []))
       setScreen('net')
@@ -348,7 +386,7 @@ export function useIdea(size: Size) {
   /** 「始まりに戻る」: 網を閉じて、「続きから／初めから」へ（作りかけはそのまま残る） */
   const restart = useCallback(() => {
     stopMove()
-    if (net) setDraft({ ...net.work, picks: picksRef.current, cut: cutRef.current })
+    if (net) setDraft({ ...net.work, picks: picksRef.current, cut: cutRef.current, memo: memoRef.current })
     setNet(null)
     setUndo(null)
     setCards([])
@@ -363,9 +401,11 @@ export function useIdea(size: Size) {
     workIdRef.current = draft.id
     picksRef.current = draft.picks
     cutRef.current = draft.cut
+    memoRef.current = draft.memo
     setNet({ work: draft })
     setPicksState(draft.picks)
     setCutState(draft.cut)
+    setMemoState(draft.memo)
     setUndo(null)
     const last = draft.picks[draft.picks.length - 1]
     const pos = revealLayout(draft.nodes, startPositions(draft), draft.picks)
@@ -526,12 +566,17 @@ export function useIdea(size: Size) {
   }, [net, reveal, picks, current, allLevels])
 
   const showAll = useCallback(() => {
-    if (net) moveCameraTo(fitCamera([...reveal.values()], size))
-  }, [net, reveal, size, moveCameraTo])
+    if (screen === 'result') {
+      if (resultWork) moveCameraTo(fitResult(resultWork))
+    } else if (net) {
+      moveCameraTo(fitCamera([...reveal.values()], size))
+    }
+  }, [screen, resultWork, fitResult, net, reveal, size, moveCameraTo])
 
   /** 言葉を押して、ピックにする（ピックの最後に足す。ピック済みの言葉も、始まりの言葉も足す）。カメラがそこへ寄る */
   const pickWord = useCallback(
     (text: string) => {
+      if (screenRef.current !== 'net') return // 完成品のページは、読むだけ
       const p = reveal.get(text)
       if (!p) return
       if (picksRef.current[picksRef.current.length - 1]?.word === text) return // 現在地は、何もしない
@@ -599,6 +644,127 @@ export function useIdea(size: Size) {
     [applyCut],
   )
 
+  // ---- 完成 ----
+  /** 完成品のページの星座: ピックした言葉を全部（同じ言葉は最初のピックの座標）・ピックの順の線。外した語もそのまま描く */
+  const resultView = useMemo(() => {
+    if (!resultWork) return null
+    const starts = new Set(resultWork.start_words)
+    const seen = new Set<string>()
+    const list: Marker[] = []
+    for (const p of resultWork.picks) {
+      if (seen.has(p.word)) continue
+      seen.add(p.word)
+      const isStart = starts.has(p.word)
+      list.push({
+        text: p.word, x: p.x, y: p.y, index: list.length, start: isStart, current: false,
+        font: isStart ? START_FONT : WORD_FONT, bold: isStart, color: 'accent', alpha: 1,
+      })
+    }
+    const markers = [...list.filter((m) => m.start), ...list.filter((m) => !m.start)] // 始まりの言葉を先に（文字の場所を取る順）
+    const trailLines: Segment[] = []
+    for (let i = 1; i < resultWork.picks.length; i++) {
+      const a = resultWork.picks[i - 1]
+      const b = resultWork.picks[i]
+      if (a.word === b.word) continue
+      trailLines.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, width: 3, alpha: 0.9 })
+    }
+    return { markers, trailLines }
+  }, [resultWork])
+
+  /** 完成品の一覧を読み直して、一覧の画面にする */
+  const showResults = useCallback(() => {
+    setResults(null)
+    setScreen('results')
+    api
+      .getResults()
+      .then(setResults)
+      .catch((e) => {
+        setResults([])
+        showNotice(message(e))
+      })
+  }, [showNotice])
+
+  /** 「完成品」: 一覧を開く（開く前の画面を覚えておく。網と削るの状態はそのまま） */
+  const openResults = useCallback(() => {
+    const cur = screenRef.current
+    if (cur !== 'results' && cur !== 'result') returnTo.current = cur
+    showResults()
+  }, [showResults])
+
+  /** 一覧の「戻る」: 一覧を開く前の画面へ */
+  const closeResults = useCallback(() => {
+    const to = returnTo.current
+    setScreen((to === 'net' || to === 'cut') && !net ? 'input' : to)
+  }, [net])
+
+  /** 完成品のページに入る（開く前の網のカメラは覚えておく） */
+  const showResult = useCallback(
+    (work: api.Work) => {
+      savedCamera.current = cameraRef.current
+      setResultWork(work)
+      setCameraNow(fitResult(work))
+      setScreen('result')
+    },
+    [fitResult, setCameraNow],
+  )
+
+  /** 一覧の1件を押す: その完成品のページを開く */
+  const openResult = useCallback(
+    async (workId: number) => {
+      if (busy) return
+      setBusy(true)
+      try {
+        showResult(await api.getWork(workId))
+      } catch (e) {
+        showNotice(message(e))
+      } finally {
+        setBusy(false)
+      }
+    },
+    [busy, showResult, showNotice],
+  )
+
+  /** 完成品のページの「一覧へ」: 網のカメラを戻して、一覧へ */
+  const backToResults = useCallback(() => {
+    if (savedCamera.current) setCameraNow(savedCamera.current)
+    savedCamera.current = null
+    showResults()
+  }, [setCameraNow, showResults])
+
+  /** 削る画面の「完成」: 確認してから、保存の順番待ちが終わるのを待って、完成品にする */
+  const completeCurrent = useCallback(async () => {
+    if (!net || busy) return
+    if (remaining < 1 || remaining > MAX_RESULT_WORDS) return
+    if (!window.confirm('完成にすると、この作業はもう変えられません。よいですか')) return
+    setBusy(true)
+    try {
+      await chain.current // ピック・外した語・メモの保存が、全部終わってから
+      const work = await api.completeWork(net.work.id)
+      // 作りかけは片付ける
+      workIdRef.current = null
+      picksRef.current = []
+      cutRef.current = []
+      memoRef.current = ''
+      setNet(null)
+      setDraft(null)
+      setPicksState([])
+      setCutState([])
+      setMemoState('')
+      setUndo(null)
+      setInputs([''])
+      setCards([])
+      setLevel(0)
+      returnTo.current = 'input'
+      showResult(work)
+    } catch (e) {
+      showNotice(message(e))
+    } finally {
+      setBusy(false)
+    }
+  }, [net, busy, remaining, showResult, showNotice])
+
+  const onResult = screen === 'result' && resultView !== null
+
   return {
     screen,
     draft,
@@ -620,10 +786,10 @@ export function useIdea(size: Size) {
     restart,
     busy,
     work: net?.work ?? null,
-    markers: view.markers,
-    lines: view.lines,
-    trailLines: view.trailLines,
-    nearLines: view.nearLines,
+    markers: onResult ? resultView.markers : view.markers,
+    lines: onResult ? [] : view.lines,
+    trailLines: onResult ? resultView.trailLines : view.trailLines,
+    nearLines: onResult ? [] : view.nearLines,
     current,
     picks,
     pickWord,
@@ -637,6 +803,15 @@ export function useIdea(size: Size) {
     goCut,
     backToNet,
     toggleCut,
+    memo,
+    setMemo: applyMemo,
+    completeCurrent,
+    results,
+    openResults,
+    closeResults,
+    openResult,
+    resultWork,
+    backToResults,
     camera,
     labelMode,
     setLabelMode,
