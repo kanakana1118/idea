@@ -9,15 +9,17 @@ ruri のベクトル（DB にあるもの）の上で、次の方法を5分割�
   cd backend && uv run python scripts/attr_eval.py eval --sanity     # 学習と答え合わせを同じ語にする（C・E がほぼ満点になるかの確かめ）
   cd backend && uv run python scripts/attr_eval.py apply             # eval で一番よかった方法で、DB の全部の言葉に振る
   cd backend && uv run python scripts/attr_eval.py clusters --k 15   # 全部の言葉を k 組に分け、組ごとの語と、カテゴリとの対応を見る
+  cd backend && uv run python scripts/attr_eval.py curve             # 学習曲線（学習に使う語を 40・80・120・全部 と変えたときの数。先に eval を動かす）
   カテゴリの別の分け方を試す: --category-column 案1（data/category_drafts.csv の列を、category の正解にする）
   前置きを付けたベクトルで試す: --prefix query か topic（初回は全部の言葉のベクトルを作り、data/vectors_*.npz に保存する）
 
 書き出すもの（どれもコミットしない。.gitignore）:
   data/attr_eval_results.csv（全部の結果）・data/attr_eval_report.md（表）・
-  data/attr_estimates.csv と data/attr_samples.md（apply）・data/attr_clusters.md（clusters）
+  data/attr_estimates.csv と data/attr_samples.md（apply）・data/attr_clusters.md（clusters）・data/attr_curve.md（curve）
 """
 
 import argparse
+import copy
 import csv
 import itertools
 import json
@@ -40,6 +42,7 @@ REPORT_PATH = DATA_DIR / "attr_eval_report.md"
 ESTIMATES_PATH = DATA_DIR / "attr_estimates.csv"
 SAMPLES_PATH = DATA_DIR / "attr_samples.md"
 CLUSTERS_PATH = DATA_DIR / "attr_clusters.md"
+CURVE_PATH = DATA_DIR / "attr_curve.md"
 
 SEED = 20261115
 FOLDS = 5
@@ -50,7 +53,10 @@ RIDGE_LAMBDAS = [0.01, 0.1, 1.0, 10.0, 100.0]
 WEIGHT_GRID = [0.0, 0.25, 0.5, 0.75, 1.0]
 BASE_METHODS = ["A", "B", "C", "D", "E"]
 BASELINE = "基準"
+LEARN_METHODS = ["C", "D", "E"]  # 200語から学ぶ方法（A・B は学ばない）
 TOP_BLENDS = 5
+CURVE_SIZES = [40, 80, 120, None]  # 学習側（約160語）から使う語の数。None は全部
+CURVE_TOTALS = [300, 400]  # 正解の付いた語を、全部でこの数にしたときの見積もりを出す
 SANITY = False  # --sanity のとき、E は一番弱い強さにする（覚え込めるかを見るため）
 
 # ruri-v3 の前置き。（言葉に付けるもの, 値の言葉・説明文に付けるもの）
@@ -422,18 +428,22 @@ def average_metrics(items: list[dict]) -> dict:
     return out
 
 
-def evaluate_once(attr, x, y, values, anchors, methods, rng) -> list[dict]:
+def evaluate_once(attr, x, y, values, anchors, methods, rng, configs=None, keep=None) -> list[dict]:
+    """5分割の交差検証を1回。keep(組の番号, 学習側の語の番号) を渡すと、学習に使う語をしぼる（curve 用）。"""
     k = len(values)
     strat = y if ATTRS[attr]["type"] == "single" else None
     folds = make_folds(len(x), strat, FOLDS, rng)
     per_fold = []
     for f in range(FOLDS):
-        tr, te = folds != f, folds == f
+        tr, te = np.flatnonzero(folds != f), folds == f
+        if keep is not None:
+            tr = keep(f, tr)
         test = {m: score(m, attr, k, anchors, x[tr], y[tr], x[te]) for m in methods + [BASELINE]}
         oof = {m: oof_scores(m, attr, k, anchors, x[tr], y[tr], rng) for m in methods + [BASELINE]}
         per_fold.append((tr, te, test, oof))
 
-    configs: list[tuple[str, ...]] = [(BASELINE,)] + [(m,) for m in methods] + blend_configs(methods)
+    if configs is None:
+        configs = [(BASELINE,)] + [(m,) for m in methods] + blend_configs(methods)
     results = []
     for config_ in configs:
         pred = np.zeros_like(y, dtype=float)
@@ -515,14 +525,19 @@ def report_attr(attr, results, values, label) -> list[str]:
     return lines
 
 
-def run_eval(args) -> None:
+def labeled_vectors(args) -> tuple[list[dict[str, str]], np.ndarray]:
+    """正解の付いた語（vocab.csv）と、そのベクトル。"""
     rows = load_labels(args.category_column)
     words, vectors, _ = load_vectors(args.prefix)
     index = {w: i for i, w in enumerate(words)}
     missing = [r["word"] for r in rows if r["word"] not in index]
     if missing:
         raise SystemExit(f"DB にベクトルの無い言葉があります（seed をやり直す）: {missing[:5]}")
-    x = vectors[[index[r["word"]] for r in rows]]
+    return rows, vectors[[index[r["word"]] for r in rows]]
+
+
+def run_eval(args) -> None:
+    rows, x = labeled_vectors(args)
     cache: dict[str, np.ndarray] = {}
     label = f"前置き {args.prefix}" + (f"・カテゴリ {args.category_column}" if args.category_column else "")
     report = [f"# 属性の推定の比べ（{label}・{len(rows)}語・{FOLDS}分割の交差検証を{REPEATS}回）", "", "揺れ: 一番上の数（太字の数）の、くり返しごとのばらつき（標準偏差）。差がこれより小さい方法どうしは、どちらが良いとは言えない", ""]
@@ -561,15 +576,142 @@ def run_eval(args) -> None:
     print(f"\n書き出し: {REPORT_PATH.relative_to(BACKEND_DIR)}・{RESULTS_PATH.relative_to(BACKEND_DIR)}")
 
 
+# ---------- 学習曲線 ----------
+
+
+def stratified_order(idx: np.ndarray, strat: np.ndarray | None, rng: np.random.Generator) -> np.ndarray:
+    """語の並び。頭から何語取っても、値ごとの割合がだいたい保たれるように並べる（1つ選ぶ属性）。"""
+    if strat is None:
+        return rng.permutation(idx)
+    keys = np.empty(len(idx))
+    for v in np.unique(strat[idx]):
+        pos = np.flatnonzero(strat[idx] == v)
+        pos = rng.permutation(pos)
+        keys[pos] = (np.arange(len(pos)) + rng.random()) / len(pos)
+    return idx[np.argsort(keys)]
+
+
+def log_fit(ns: list[float], vs: list[float]) -> tuple[float, float]:
+    """数 = a + b × log(語の数) を当てはめる。"""
+    b, a = np.polyfit(np.log(ns), vs, 1)
+    return float(a), float(b)
+
+
+def run_curve(args) -> None:
+    rows, x = labeled_vectors(args)
+    best = best_configs(args.prefix, args.category_column)
+    learn = best_configs(args.prefix, args.category_column, learn_only=True)
+    lacking = [a for a in args.attrs if a not in best]
+    if lacking:
+        raise SystemExit(f"先に eval を動かしてください（同じ --prefix・--category-column で）。結果の無い属性: {lacking}")
+    cache: dict[str, np.ndarray] = {}
+    label = f"前置き {args.prefix}" + (f"・カテゴリ {args.category_column}" if args.category_column else "")
+    report = [
+        f"# 属性の推定の学習曲線（{label}・{len(rows)}語・{FOLDS}分割の交差検証を{REPEATS}回）",
+        "",
+        "- 答え合わせ側（1組 約40語）は変えず、学習側（約160語）から決まった数だけ選んで学習した。1つ選ぶ属性は、値ごとの割合を保って選んだ",
+        "- 「一番よかった方法」は eval で一番よかったもの、「学ぶだけの方法」は 200語から学ぶ方法（C・D・E とその混ぜ方。A・B を含まない）の中で eval で一番よかったもの。A・B は学ばないので、語の数では変わらない。学ぶだけの方法が伸びて、一番よかった方法を追い越すかを見る。「全部」の行は、eval の数と同じになる",
+        "- 伸び・見積もり・値ごとの表は、学ぶだけの方法のもの",
+        "- 見積もりは、4点に「数 = a + b × log(学習の語の数)」を当てはめて伸ばしたもの。粗い目安で、本当にそうなるとは限らない",
+        "",
+    ]
+    for attr in args.attrs:
+        values = attr_values(attr, rows)
+        y = make_target(attr, rows, values)
+        k = len(values)
+        kind = ATTRS[attr]["type"]
+        desc_key = f"category:{args.category_column}" if attr == "category" and args.category_column else attr
+        anchors = text_anchors(attr, values, desc_key, args.prefix, cache)
+        methods = [m for m in BASE_METHODS if m not in ("A", "B") or m in anchors]
+        config = tuple(best[attr].split("+"))
+        learn_config = tuple(learn[attr].split("+"))
+        if any(m not in methods for m in config + learn_config):
+            raise SystemExit(f"{attr} の方法 {best[attr]}・{learn[attr]} に、embedder が要ります。起動してから、もう一度実行してください")
+        configs = [(BASELINE,), config, learn_config]
+        strat = y if kind == "single" else None
+        rng = attr_rng(attr)
+        sub_rng = np.random.default_rng([SEED, list(ATTRS).index(attr), 1])
+        runs: dict = {n: [] for n in CURVE_SIZES}
+        sizes: dict = {n: [] for n in CURVE_SIZES}
+        counts: dict = {n: [] for n in CURVE_SIZES}
+        for _ in range(REPEATS):
+            # どの数でも、eval と同じ組分け・同じ内側の組分けになるように、乱数の状態をそろえる
+            state = copy.deepcopy(rng.bit_generator.state)
+            orders: dict[int, np.ndarray] = {}
+            for n in CURVE_SIZES:
+                r = np.random.default_rng()
+                r.bit_generator.state = copy.deepcopy(state)
+
+                def keep(f, tr, n=n):
+                    if n is not None and n < len(tr):
+                        if f not in orders:
+                            orders[f] = stratified_order(tr, strat, sub_rng)
+                        tr = np.sort(orders[f][:n])
+                    sizes[n].append(len(tr))
+                    if kind != "number":
+                        counts[n].append(as_matrix(attr, y[tr], k).sum(axis=0))
+                    return tr
+
+                runs[n].append(evaluate_once(attr, x, y, values, anchors, methods, r, configs, keep))
+            rng.bit_generator.state = r.bit_generator.state
+
+        metric_name, higher = MAIN_METRIC[kind]
+        title = f"## {attr}（{kind}・値 {k}・{metric_name}）"
+        lines = [title, "", f"| 学習の語の数 | 基準 | 一番よかった方法 {best[attr]} | 学ぶだけ {learn[attr]} | 揺れ（学ぶだけ） |", "|---|---|---|---|---|"]
+        mains, ns, avg = [], [], {}
+        for n in CURVE_SIZES:
+            m_base = average_metrics([run[0]["metrics"] for run in runs[n]])
+            m_top = average_metrics([run[1]["metrics"] for run in runs[n]])
+            m_best = average_metrics([run[2]["metrics"] for run in runs[n]])
+            spread = float(np.std([main_value(attr, run[2]["metrics"]) for run in runs[n]]))
+            mean_n = float(np.mean(sizes[n]))
+            avg[n] = (m_best, spread)
+            mains.append(main_value(attr, m_best))
+            ns.append(mean_n)
+            name = f"{mean_n:.0f}" + ("（全部）" if n is None else "")
+            lines.append(f"| {name} | {fmt(main_value(attr, m_base))} | {fmt(main_value(attr, m_top))} | {fmt(main_value(attr, m_best))} | ±{fmt(spread)} |")
+        gain = (mains[-1] - mains[-2]) * (1 if higher else -1)
+        spread_all = avg[None][1]
+        verdict = "**まだ伸びている**（伸びが揺れより大きい）" if gain > spread_all else "平ら（伸びが揺れ以下）"
+        lines += ["", f"- {ns[-2]:.0f}語 → {ns[-1]:.0f}語の伸び: {gain:+.3f}（揺れ ±{spread_all:.3f}）。{verdict}"]
+        a, b = log_fit(ns, mains)
+        est = []
+        for total in CURVE_TOTALS:
+            n_train = total * (FOLDS - 1) / FOLDS
+            est.append(f"全部で{total}語（学習 約{n_train:.0f}語）なら {a + b * np.log(n_train):.2f}")
+        lines.append(f"- 見積もり（粗い）: " + "・".join(est))
+        if kind != "number":
+            per = "値ごとの正解率" if kind == "single" else "F1"
+            lines += ["", f"値ごとの{per}（かっこの中は、学習に入っていたその値の語の数の平均）", ""]
+            lines.append("| 値 | " + " | ".join(f"{np.mean(sizes[n]):.0f}語" for n in CURVE_SIZES) + " |")
+            lines.append("|---" * (len(CURVE_SIZES) + 1) + "|")
+            for j, v in enumerate(values):
+                if v not in avg[None][0][per]:
+                    continue
+                cells = []
+                for n in CURVE_SIZES:
+                    c = float(np.mean([cnt[j] for cnt in counts[n]]))
+                    cells.append(f"{fmt(avg[n][0][per][v])}（{c:.0f}）")
+                lines.append(f"| {v} | " + " | ".join(cells) + " |")
+        lines.append("")
+        print("\n".join(lines))
+        report += lines
+    CURVE_PATH.write_text("\n".join(report) + "\n", encoding="utf-8")
+    print(f"\n書き出し: {CURVE_PATH.relative_to(BACKEND_DIR)}")
+
+
 # ---------- 全部の言葉に振る ----------
 
 
-def best_configs(prefix: str, category_column: str | None) -> dict[str, str]:
+def best_configs(prefix: str, category_column: str | None, learn_only: bool = False) -> dict[str, str]:
+    """eval の結果から、属性ごとに一番よかった方法。learn_only なら、200語から学ぶだけの方法（C・D・E とその混ぜ方）の中で。"""
     best: dict[str, tuple[float, str]] = {}
     if not RESULTS_PATH.exists():
         return {}
     for r in db.read_csv(RESULTS_PATH):
         if r["prefix"] != prefix or r["category_column"] != (category_column or "") or r["config"] == BASELINE:
+            continue
+        if learn_only and not set(r["config"].split("+")) <= set(LEARN_METHODS):
             continue
         v = float(r["main"])
         if r["attr"] not in best or better(r["attr"], v, best[r["attr"]][0]):
@@ -740,7 +882,7 @@ def run_clusters(args) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=["eval", "apply", "clusters"])
+    parser.add_argument("command", choices=["eval", "apply", "clusters", "curve"])
     parser.add_argument("--attrs", default=",".join(ATTRS), help="カンマ区切り（例 hue,season）")
     parser.add_argument("--prefix", choices=list(PREFIXES), default="none")
     parser.add_argument("--category-column", default=None, help="data/category_drafts.csv の列（例 案1）")
@@ -752,7 +894,7 @@ def main() -> None:
     args.attrs = [a for a in args.attrs.split(",") if a]
     global SANITY
     SANITY = args.sanity
-    {"eval": run_eval, "apply": run_apply, "clusters": run_clusters}[args.command](args)
+    {"eval": run_eval, "apply": run_apply, "clusters": run_clusters, "curve": run_curve}[args.command](args)
 
 
 if __name__ == "__main__":
