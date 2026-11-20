@@ -119,3 +119,8 @@
 - `season2` を動かし、1段目・2段目・組み合わせの数が出る。組み合わせの正解率を、混同表から手で確かめる
 - `cd backend && uv run pytest`、`cd frontend && npm run lint && npm run build`
 - フローチャートが GitHub の書き方（mermaid）として正しいか（括弧・矢印の書き方。VS Code のプレビューか、書き方を目で確かめる）
+
+## 変更（2026-11-21 08:18）
+
+- kNN の k は、ユーザーの決定で「属性ごとに選ぶ」にする。`eval` は、いつも k=3・5・10・20 を比べ、属性ごとに一番よかった k の D を、混ぜ方にも使う（`--knn-k` の既定を `3,5,10,20` にする。今までと同じにしたいときは `--knn-k 5`）。`season2` の1段目・2段目も同じにする
+- そのため、`eval`・`curve`・`season2` の数が変わる。`docs/attr-eval.md`・`docs/attr-improvement-flow.md`・README の数を、動かし直した結果で書き直す

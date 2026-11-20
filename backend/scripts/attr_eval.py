@@ -11,7 +11,7 @@ ruri のベクトル（DB にあるもの）の上で、次の方法を5分割�
   cd backend && uv run python scripts/attr_eval.py clusters --k 15   # 全部の言葉を k 組に分け、組ごとの語と、カテゴリとの対応を見る
   cd backend && uv run python scripts/attr_eval.py curve             # 学習曲線（学習に使う語を 40・80・120・全部 と変えたときの数。先に eval を動かす）
   cd backend && uv run python scripts/attr_eval.py season2           # 季節の2段の判定（季節あり・なし → どの季節か）を試す
-  kNN の k を比べる: eval --knn-k 3,5,10,20（D を k ごとに比べ、混ぜ方には一番よかった k を使う）
+  kNN の k: eval・season2 は、いつも k=3・5・10・20 を比べ、属性ごとに一番よかった k の D を混ぜ方にも使う（--knn-k 5 で k を選ばない）
   カテゴリの別の分け方を試す: --category-column 案1（data/category_drafts.csv の列を、category の正解にする）
   前置きを付けたベクトルで試す: --prefix query か topic（初回は全部の言葉のベクトルを作り、data/vectors_*.npz に保存する）
 
@@ -51,7 +51,8 @@ SEED = 20261115
 FOLDS = 5
 REPEATS = 3  # 組分けを変えて交差検証をくり返し、平均する（200語だと、組分けで数が揺れるため）
 INNER_FOLDS = 4
-KNN_K = 5
+KNN_K = 5  # D と書いたときの k
+KNN_KS = [3, 5, 10, 20]  # eval・season2 で比べる k。属性ごとに一番よかった k の D を、混ぜ方にも使う
 RIDGE_LAMBDAS = [0.01, 0.1, 1.0, 10.0, 100.0]
 WEIGHT_GRID = [0.0, 0.25, 0.5, 0.75, 1.0]
 BASE_METHODS = ["A", "B", "C", "D", "E"]
@@ -652,6 +653,17 @@ def stratified_order(idx: np.ndarray, strat: np.ndarray | None, rng: np.random.G
     return idx[np.argsort(keys)]
 
 
+def chosen_knn(prefix: str, category_column: str | None, attr: str) -> str:
+    """eval が選んだ k の D の名前（D・D10 など）。混ぜ方の行（A〜E を混ぜたもの）から読む。"""
+    if RESULTS_PATH.exists():
+        for r in db.read_csv(RESULTS_PATH):
+            if r["attr"] == attr and r["prefix"] == prefix and r["category_column"] == (category_column or "") and "+" in r["config"]:
+                for m in r["config"].split("+"):
+                    if is_knn(m):
+                        return m
+    return "D"
+
+
 def log_fit(ns: list[float], vs: list[float]) -> tuple[float, float]:
     """数 = a + b × log(語の数) を当てはめる。"""
     b, a = np.polyfit(np.log(ns), vs, 1)
@@ -686,6 +698,9 @@ def run_curve(args) -> None:
         methods = [m for m in BASE_METHODS if m not in ("A", "B") or m in anchors]
         config = tuple(best[attr].split("+"))
         learn_config = tuple(learn[attr].split("+"))
+        # eval が選んだ k の D を使う（eval と同じ方法の並びにして、乱数の使い方もそろえる）
+        chosen = chosen_knn(args.prefix, args.category_column, attr)
+        methods = [chosen if m == "D" else m for m in methods]
         if any(m not in methods for m in config + learn_config):
             raise SystemExit(f"{attr} の方法 {best[attr]}・{learn[attr]} に、embedder が要ります。起動してから、もう一度実行してください")
         configs = [(BASELINE,), config, learn_config]
@@ -804,12 +819,14 @@ def run_season2(args) -> None:
         anchors = text_anchors(attr, values, desc_key, args.prefix, cache)
         if not anchors:
             print("embedder が使えないので、A・B を飛ばします")
-        results, _ = evaluate_attr(attr, xs, y, values, anchors, False, attr_rng(attr))
+        results, _ = evaluate_attr(attr, xs, y, values, anchors, False, attr_rng(attr), args.knn_k)
         for r in results:
             r["y"] = y
         best = best_result(attr, results)
         config = tuple(best["config"].split("+"))
         methods = [m for m in BASE_METHODS if m not in ("A", "B") or m in anchors]
+        chosen = next((r["config"] for r in results if is_knn(r["config"])), "D")  # evaluate_attr が選んだ k の D
+        methods = [chosen if m == "D" else m for m in methods]
         rng = attr_rng(attr)  # evaluate_attr と同じ乱数で、くり返しごとの答えを取り直す
         preds = [evaluate_once(attr, xs, y, values, anchors, methods, rng, configs=[config])[0]["pred"] for _ in range(REPEATS)]
         assert (preds[0] == best["pred"]).all()
@@ -1041,11 +1058,13 @@ def main() -> None:
     parser.add_argument("--sanity", action="store_true")
     parser.add_argument("--use", action="append", help="apply で使う方法（例 --use hue=C+E）")
     parser.add_argument("--k", type=int, default=15)
-    parser.add_argument("--knn-k", default=None, help="eval で、方法 D の k を比べる（カンマ区切り。例 3,5,10,20）")
+    parser.add_argument("--knn-k", default=",".join(map(str, KNN_KS)), help="eval・season2 で比べる方法 D の k（カンマ区切り）。5 だけにすると、k を選ばない（2026-11-20 までと同じ）")
     parser.add_argument("--match-ratio", action="store_true", help="apply で、値ごとの割合を200語に合わせる")
     args = parser.parse_args()
     args.attrs = [a for a in args.attrs.split(",") if a]
-    args.knn_k = [int(v) for v in args.knn_k.split(",")] if args.knn_k else None
+    args.knn_k = [int(v) for v in args.knn_k.split(",") if v]
+    if args.knn_k == [KNN_K]:
+        args.knn_k = None
     global SANITY
     SANITY = args.sanity
     {"eval": run_eval, "apply": run_apply, "clusters": run_clusters, "curve": run_curve, "season2": run_season2}[args.command](args)
