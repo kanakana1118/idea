@@ -157,12 +157,21 @@ def load_labels(category_column: str | None, field_column: str = FIELD_DEFAULT) 
     if category_column:
         drafts = {r["word"]: r for r in db.read_csv(DRAFTS_PATH)}
         for row in rows:
-            row["category"] = drafts[row["word"]][category_column].strip()
+            if row["word"] in drafts:  # 下書きの無い語（あとで足した語）は、vocab.csv の値のまま
+                row["category"] = drafts[row["word"]][category_column].strip()
     if FIELD_DRAFTS_PATH.exists():
         drafts_f = {r["word"]: r for r in db.read_csv(FIELD_DRAFTS_PATH)}
         for row in rows:
             row["field"] = drafts_f.get(row["word"], {}).get(field_column, "").strip()
     return rows
+
+
+def labeled_only(attr: str, rows: list[dict[str, str]], x: np.ndarray) -> tuple[list[dict[str, str]], np.ndarray]:
+    """その属性の列が空でない語と、そのベクトルだけ。1つの列だけ付けた語（段1b）の空の列は、学習にも答え合わせにも使わない。"""
+    keep = [i for i, r in enumerate(rows) if (r.get(attr) or "").strip()]
+    if len(keep) == len(rows):
+        return rows, x
+    return [rows[i] for i in keep], x[keep]
 
 
 def attr_values(attr: str, rows: list[dict[str, str]]) -> list[str]:
@@ -634,7 +643,9 @@ def run_eval(args) -> None:
     label = f"前置き {args.prefix}" + (f"・カテゴリ {args.category_column}" if args.category_column else "")
     report = [f"# 属性の推定の比べ（{label}・{len(rows)}語・{FOLDS}分割の交差検証を{REPEATS}回）", "", "揺れ: 一番上の数（太字の数）の、くり返しごとのばらつき（標準偏差）。差がこれより小さい方法どうしは、どちらが良いとは言えない", ""]
     out_rows = []
+    all_rows, all_x = rows, x
     for attr in args.attrs:
+        rows, x = labeled_only(attr, all_rows, all_x)
         values = attr_values(attr, rows)
         y = make_target(attr, rows, values)
         desc_key = f"category:{args.category_column}" if attr == "category" and args.category_column else attr
@@ -651,7 +662,7 @@ def run_eval(args) -> None:
                 "weights": " ".join(str(w) for w in r.get("weights", [])),
                 "metrics": json.dumps(r["metrics"], ensure_ascii=False),
             })
-        title = f"{attr}（{ATTRS[attr]['type']}・値 {len(values)}）"
+        title = f"{attr}（{ATTRS[attr]['type']}・値 {len(values)}{'' if len(rows) == len(all_rows) else f'・付いた{len(rows)}語'}）"
         lines = report_attr(attr, results, values, title) + knn_table(attr, knn_rows, values)
         print("\n".join(lines))
         report += lines
@@ -750,7 +761,9 @@ def run_curve(args) -> None:
         "- 見積もりは、4点に「数 = a + b × log(学習の語の数)」を当てはめて伸ばしたもの。粗い目安で、本当にそうなるとは限らない",
         "",
     ]
+    all_rows, all_x = rows, x
     for attr in args.attrs:
+        rows, x = labeled_only(attr, all_rows, all_x)
         values = attr_values(attr, rows)
         y = make_target(attr, rows, values)
         k = len(values)
@@ -770,7 +783,7 @@ def run_curve(args) -> None:
                                          np.random.default_rng([SEED, list(ATTRS).index(attr), 1]))
 
         metric_name, higher = MAIN_METRIC[kind]
-        title = f"## {attr}（{kind}・値 {k}・{metric_name}）"
+        title = f"## {attr}（{kind}・値 {k}・{metric_name}{'' if len(rows) == len(all_rows) else f'・付いた{len(rows)}語'}）"
         lines = [title, "", f"| 学習の語の数 | 基準 | 一番よかった方法 {best[attr]} | 学ぶだけ {learn[attr]} | 揺れ（学ぶだけ） |", "|---|---|---|---|---|"]
         mains, ns, avg = [], [], {}
         for n in CURVE_SIZES:
@@ -850,7 +863,7 @@ def curve_target(name: str, x, args, cache: dict) -> dict:
     """測る対象1つ（分野の列、または「カテゴリ:案3」）の、方法の選び方まで。"""
     if name.startswith("カテゴリ:"):
         col = name.split(":", 1)[1]
-        rows = load_labels(col)
+        rows, x = labeled_only("category", load_labels(col), x)
         attr, desc_key = "category", f"category:{col}"
         values = attr_values(attr, rows)
     else:
@@ -869,7 +882,7 @@ def curve_target(name: str, x, args, cache: dict) -> dict:
     learn = best_result(attr, [r for r in results if all(m[0] in "CDE" for m in r["config"].split("+"))])
     chosen = next((r["config"] for r in results if is_knn(r["config"])), "D")
     methods = [chosen if m == "D" else m for m in BASE_METHODS if m not in ("A", "B") or m in anchors]
-    return {"name": name, "attr": attr, "values": values, "y": y, "anchors": anchors, "methods": methods, "best": best, "learn": learn}
+    return {"name": name, "x": x, "attr": attr, "values": values, "y": y, "anchors": anchors, "methods": methods, "best": best, "learn": learn}
 
 
 def proxy_curve(prefix: str, ks: list[int], sizes: list[int], repeats: int) -> list[str]:
@@ -928,7 +941,7 @@ def run_curve_field(args) -> None:
         attr, values = t["attr"], t["values"]
         configs = [tuple(t["best"]["config"].split("+")), tuple(t["learn"]["config"].split("+"))]
         rng = attr_rng(attr)
-        runs, sz, _ = curve_runs(attr, x, t["y"], values, t["anchors"], t["methods"], configs, sizes, rng,
+        runs, sz, _ = curve_runs(attr, t["x"], t["y"], values, t["anchors"], t["methods"], configs, sizes, rng,
                                  np.random.default_rng([SEED, list(ATTRS).index(attr), 1]))
         k = len(values)
         report += [f"### {name}（{k}値）", "",
@@ -985,7 +998,7 @@ def best_result(attr: str, results: list[dict]) -> dict:
 
 def run_season2(args) -> None:
     """1段目「季節あり・なし」（200語）→ 2段目「どの季節か」（季節のある語だけ）を組み合わせ、1段の判定と比べる。"""
-    rows, x = labeled_vectors(args)
+    rows, x = labeled_only("season", *labeled_vectors(args))
     season_values = ATTRS["season"]["values"]
     nashi = season_values.index("季節なし")
     has = np.array([r["season"] != "季節なし" for r in rows])
@@ -1356,7 +1369,9 @@ def run_apply(args) -> None:
     cache: dict[str, np.ndarray] = {}
     columns: dict[str, list[str]] = {}
     samples = [f"# 推定の見本（{args.prefix}{'・割合を200語に合わせる' if args.match_ratio else ''}）", "", "200語は除いて、値ごとに無作為で選んだ語。", ""]
+    all_rows, all_x = rows, x
     for attr in args.attrs:
+        rows, x = labeled_only(attr, all_rows, all_x)
         values = attr_values(attr, rows)
         y = make_target(attr, rows, values)
         k = len(values)
