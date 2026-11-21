@@ -10,6 +10,7 @@ ruri のベクトル（DB にあるもの）の上で、次の方法を5分割�
   cd backend && uv run python scripts/attr_eval.py apply             # eval で一番よかった方法で、DB の全部の言葉に振る
   cd backend && uv run python scripts/attr_eval.py clusters --k 15   # 全部の言葉を k 組に分け、組ごとの語と、カテゴリとの対応を見る
   cd backend && uv run python scripts/attr_eval.py curve             # 学習曲線（学習に使う語を 40・80・120・全部 と変えたときの数。先に eval を動かす）
+  cd backend && uv run python scripts/attr_eval.py curve-field        # 語を増やすと何語で届くか（試算。分野・カテゴリ案3の κ の曲線と、ruri の組を正解にした代用の曲線）
   cd backend && uv run python scripts/attr_eval.py season2           # 季節の2段の判定（季節あり・なし → どの季節か）を試す
   cd backend && uv run python scripts/attr_eval.py field             # 分野（10個。data/field_drafts.csv の Claude の下書き）を試す。自信のある語だけ振る・分野をまとめて減らす
   cd backend && uv run python scripts/attr_eval.py field --field-column 仲間   # 別の振り方（列 仲間・まとまり・細かい。ruri組15 は ruri の k-means の組の番号そのもの）
@@ -49,6 +50,7 @@ SAMPLES_PATH = DATA_DIR / "attr_samples.md"
 CLUSTERS_PATH = DATA_DIR / "attr_clusters.md"
 CURVE_PATH = DATA_DIR / "attr_curve.md"
 SEASON2_PATH = DATA_DIR / "attr_season2.md"
+CURVE_FIELD_PATH = DATA_DIR / "attr_curve_field.md"
 FIELD_PATH = DATA_DIR / "attr_field.md"  # --field-column が「分野」のとき。別の列は attr_field_<列>.md
 
 SEED = 20261115
@@ -78,6 +80,10 @@ FIELD_VALUES = ["自然", "体と健康", "食と暮らし", "人と関係", "�
 FIELD_COVERAGES = [1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1]  # 自信の高い順に、振る語の割合
 FIELD_MIN_VALUES = 2  # 分野をまとめて減らすとき、ここまで減らす
 FIELD_MAX_SHARE = 0.3  # 偏りを抑えるとき、1つの組の語が全体のこの割合以下（エフェクトの種類を保つため）
+CURVE_FIELD_SIZES = [20, 40, 60, 80, 100, 120, 140, None]  # curve-field: 学習側（約160語）から使う語の数
+PROXY_SIZES = [100, 160, 200, 400, 800, 1600, 3200]  # curve-field の代用の曲線: 学習の語の数
+PROXY_TEST = 2000  # 代用の曲線の、固定の答え合わせの語の数
+PROXY_REPEATS = 5
 FIELD_HOLDOUTS = 20  # 半分で確かめるときの、半分の分け方の数
 FIELD_DEFAULT = "分野"  # field_drafts.csv の、ふつうの列（10個）
 KAPPA_LINES = [0.41, 0.67, 0.8]  # 使い物になる・絞り込みにも使える・十分（docs/attr-improvement-flow.md の線の案）
@@ -695,6 +701,37 @@ def log_fit(ns: list[float], vs: list[float]) -> tuple[float, float]:
     return float(a), float(b)
 
 
+def curve_runs(attr, x, y, values, anchors, methods, configs, curve_sizes, rng, sub_rng):
+    """学習の語の数ごとに、eval と同じ組分けで測る。rng は、eval と同じ乱数（状態は進む）。戻り値: 数ごとの結果・学習の語の数・値ごとの語の数。"""
+    k = len(values)
+    kind = ATTRS[attr]["type"]
+    strat = y if kind == "single" else None
+    runs: dict = {n: [] for n in curve_sizes}
+    sizes: dict = {n: [] for n in curve_sizes}
+    counts: dict = {n: [] for n in curve_sizes}
+    for _ in range(REPEATS):
+        # どの数でも、eval と同じ組分け・同じ内側の組分けになるように、乱数の状態をそろえる
+        state = copy.deepcopy(rng.bit_generator.state)
+        orders: dict[int, np.ndarray] = {}
+        for n in curve_sizes:
+            r = np.random.default_rng()
+            r.bit_generator.state = copy.deepcopy(state)
+
+            def keep(f, tr, n=n):
+                if n is not None and n < len(tr):
+                    if f not in orders:
+                        orders[f] = stratified_order(tr, strat, sub_rng)
+                    tr = np.sort(orders[f][:n])
+                sizes[n].append(len(tr))
+                if kind != "number":
+                    counts[n].append(as_matrix(attr, y[tr], k).sum(axis=0))
+                return tr
+
+            runs[n].append(evaluate_once(attr, x, y, values, anchors, methods, r, configs, keep))
+        rng.bit_generator.state = r.bit_generator.state
+    return runs, sizes, counts
+
+
 def run_curve(args) -> None:
     rows, x = labeled_vectors(args)
     best = best_configs(args.prefix, args.category_column)
@@ -729,32 +766,8 @@ def run_curve(args) -> None:
         if any(m not in methods for m in config + learn_config):
             raise SystemExit(f"{attr} の方法 {best[attr]}・{learn[attr]} に、embedder が要ります。起動してから、もう一度実行してください")
         configs = [(BASELINE,), config, learn_config]
-        strat = y if kind == "single" else None
-        rng = attr_rng(attr)
-        sub_rng = np.random.default_rng([SEED, list(ATTRS).index(attr), 1])
-        runs: dict = {n: [] for n in CURVE_SIZES}
-        sizes: dict = {n: [] for n in CURVE_SIZES}
-        counts: dict = {n: [] for n in CURVE_SIZES}
-        for _ in range(REPEATS):
-            # どの数でも、eval と同じ組分け・同じ内側の組分けになるように、乱数の状態をそろえる
-            state = copy.deepcopy(rng.bit_generator.state)
-            orders: dict[int, np.ndarray] = {}
-            for n in CURVE_SIZES:
-                r = np.random.default_rng()
-                r.bit_generator.state = copy.deepcopy(state)
-
-                def keep(f, tr, n=n):
-                    if n is not None and n < len(tr):
-                        if f not in orders:
-                            orders[f] = stratified_order(tr, strat, sub_rng)
-                        tr = np.sort(orders[f][:n])
-                    sizes[n].append(len(tr))
-                    if kind != "number":
-                        counts[n].append(as_matrix(attr, y[tr], k).sum(axis=0))
-                    return tr
-
-                runs[n].append(evaluate_once(attr, x, y, values, anchors, methods, r, configs, keep))
-            rng.bit_generator.state = r.bit_generator.state
+        runs, sizes, counts = curve_runs(attr, x, y, values, anchors, methods, configs, CURVE_SIZES, attr_rng(attr),
+                                         np.random.default_rng([SEED, list(ATTRS).index(attr), 1]))
 
         metric_name, higher = MAIN_METRIC[kind]
         title = f"## {attr}（{kind}・値 {k}・{metric_name}）"
@@ -799,6 +812,154 @@ def run_curve(args) -> None:
         report += lines
     CURVE_PATH.write_text("\n".join(report) + "\n", encoding="utf-8")
     print(f"\n書き出し: {CURVE_PATH.relative_to(BACKEND_DIR)}")
+
+
+# ---------- 語を増やすと何語で届くか（試算） ----------
+
+
+def fit_saturating(ns, ks):
+    """κ = κmax − b × n^(−c) を当てはめる（κmax は、見えた最大の κ から 1 まで。c は 0.05〜2）。戻り値: (κmax, b, c) か None。"""
+    ns, ks = np.array(ns, float), np.array(ks, float)
+    best = None
+    for c in np.arange(0.05, 2.0001, 0.05):
+        xs = ns ** (-c)
+        for kmax in np.arange(ks.max() + 0.005, 1.0001, 0.005):
+            d = kmax - ks
+            b = float((xs * d).sum() / (xs * xs).sum())
+            if b <= 0:
+                continue
+            sse = float(((d - b * xs) ** 2).sum())
+            if best is None or sse < best[0]:
+                best = (sse, float(kmax), b, float(c))
+    return best[1:] if best else None
+
+
+def words_for(fit, target: float) -> float | None:
+    """当てはめた式で、κ が target に届く語の数（届かない式なら None）。"""
+    if fit is None:
+        return None
+    kmax, b, c = fit
+    return None if kmax <= target else float((b / (kmax - target)) ** (1 / c))
+
+
+def fmt_words(v: float | None) -> str:
+    return "届かない" if v is None else (f"{v:,.0f}" if v < 100000 else "10万超")
+
+
+def curve_target(name: str, x, args, cache: dict) -> dict:
+    """測る対象1つ（分野の列、または「カテゴリ:案3」）の、方法の選び方まで。"""
+    if name.startswith("カテゴリ:"):
+        col = name.split(":", 1)[1]
+        rows = load_labels(col)
+        attr, desc_key = "category", f"category:{col}"
+        values = attr_values(attr, rows)
+    else:
+        rows = load_labels(None, name)
+        attr = "field"
+        values, desc_key = field_values(rows, name)
+        missing = [r["word"] for r in rows if r.get("field") not in values]
+        if missing:
+            raise SystemExit(f"列 {name} に、値の無い語があります: {missing[:5]}")
+    y = make_target(attr, rows, values)
+    anchors = text_anchors(attr, values, desc_key, args.prefix, cache)
+    if not anchors:
+        print("embedder が使えないので、A・B を飛ばします")
+    results, _ = evaluate_attr(attr, x, y, values, anchors, False, attr_rng(attr), args.knn_k)
+    best = best_result(attr, results)
+    learn = best_result(attr, [r for r in results if all(m[0] in "CDE" for m in r["config"].split("+"))])
+    chosen = next((r["config"] for r in results if is_knn(r["config"])), "D")
+    methods = [chosen if m == "D" else m for m in BASE_METHODS if m not in ("A", "B") or m in anchors]
+    return {"name": name, "attr": attr, "values": values, "y": y, "anchors": anchors, "methods": methods, "best": best, "learn": learn}
+
+
+def proxy_curve(prefix: str, ks: list[int], sizes: list[int], repeats: int) -> list[str]:
+    """ruri の k-means の組の番号を正解にして、語を数千まで増やしたときの κ（全部の言葉に正解が付いているので測れる）。"""
+    words, vectors, _ = load_vectors(prefix)
+    total = len(words)
+    lines = []
+    for kc in ks:
+        labels = kmeans(vectors, kc, np.random.default_rng(SEED))
+        rng = np.random.default_rng([SEED, 7, kc])
+        test = rng.choice(total, PROXY_TEST, replace=False)
+        pool = np.setdiff1d(np.arange(total), test)
+        res = {m: {n: [] for n in sizes} for m in ("C", "D10", "E")}
+        for _ in range(repeats):
+            order = rng.permutation(pool)
+            for n in sizes:
+                tr = order[:n]
+                for m in res:
+                    pred = score(m, "field", kc, {}, vectors[tr], labels[tr], vectors[test]).argmax(axis=1)
+                    res[m][n].append(kappa(pred, labels[test], kc))
+        mean = {m: [float(np.mean(res[m][n])) for n in sizes] for m in res}
+        best_each = [max(mean[m][i] for m in res) for i in range(len(sizes))]
+        lines += [f"### 組の数 {kc}（答え合わせは固定の無作為 {PROXY_TEST}語。学習の語は、残りから無作為に {repeats} 回）", "",
+                  "| 学習の語の数 | C | D10 | E | 一番よかった方法 |", "|---|---|---|---|---|"]
+        for i, n in enumerate(sizes):
+            lines.append(f"| {n} | {fmt(mean['C'][i])} | {fmt(mean['D10'][i])} | {fmt(mean['E'][i])} | **{fmt(best_each[i])}** |")
+        fits = []
+        for r in range(repeats):
+            each = [max(res[m][n][r] for m in res) for n in sizes]
+            fits.append(fit_saturating(sizes, each))
+        main_fit = fit_saturating(sizes, best_each)
+        a, b = log_fit([float(n) for n in sizes[2:]], best_each[2:])
+        lines += ["", f"- 飽和の式の当てはめ（平均）: κmax {main_fit[0]:.2f}" if main_fit else "- 飽和の式が当てはまらない"]
+        for target in KAPPA_LINES[1:]:
+            need = [words_for(f, target) for f in fits]
+            ok = [v for v in need if v is not None]
+            rng_text = f"{fmt_words(min(ok))}〜{fmt_words(max(ok))}" if ok else "—"
+            log_n = float(np.exp((target - a) / b)) if b > 0 else None
+            lines.append(f"- κ {target} に届く学習の語の数: 飽和の式 {fmt_words(words_for(main_fit, target))}"
+                         f"（くり返しごとの当てはめの幅 {rng_text}。届かない当てはめ {len(need) - len(ok)}/{len(need)} 回）・参考の log 当てはめ {fmt_words(log_n)}")
+        lines.append("")
+    return lines
+
+
+def run_curve_field(args) -> None:
+    rows, x = labeled_vectors(args)
+    cache: dict[str, np.ndarray] = {}
+    report = [f"# 語を増やすと何語で届くか（試算。前置き {args.prefix}・{len(rows)}語）", "",
+              "- A: 200語の本物の正解（Claude の下書き）で、学習の語を 20〜全部（約160）と変えたときの κ。答え合わせ側は変えない（eval と同じ組分け。3回の平均）",
+              "- 「学ぶだけ」は C・D・E とその混ぜ方の中で一番よかったもの、「B 込み」は A・B も含めて一番よかったもの。B は学習に語を使わないので、少ない語のときの下限になる",
+              "- B: ruri の k-means の組の番号を正解にして、語を数千まで増やした代用の曲線。ruri 自身の分け方なので、人が意味で付けた正解より当てやすい。必要な語数の下限の目安", ""]
+    report += ["## A. 200語の本物の正解での曲線", ""]
+    sizes = CURVE_FIELD_SIZES
+    for name in args.curve_targets:
+        t = curve_target(name, x, args, cache)
+        attr, values = t["attr"], t["values"]
+        configs = [tuple(t["best"]["config"].split("+")), tuple(t["learn"]["config"].split("+"))]
+        rng = attr_rng(attr)
+        runs, sz, _ = curve_runs(attr, x, t["y"], values, t["anchors"], t["methods"], configs, sizes, rng,
+                                 np.random.default_rng([SEED, list(ATTRS).index(attr), 1]))
+        k = len(values)
+        report += [f"### {name}（{k}値）", "",
+                   f"| 学習の語の数 | 1つの値あたり | 学ぶだけ {t['learn']['config']} の κ | B 込み {t['best']['config']} の κ | 揺れ（B 込み） |", "|---|---|---|---|---|"]
+        xs, learn_k, best_k = [], [], []
+        for n in sizes:
+            mb = [run[0]["metrics"]["κ"] for run in runs[n]]
+            ml = [run[1]["metrics"]["κ"] for run in runs[n]]
+            mean_n = float(np.mean(sz[n]))
+            xs.append(mean_n)
+            best_k.append(float(np.mean(mb)))
+            learn_k.append(float(np.mean(ml)))
+            report.append(f"| {mean_n:.0f}{'（全部）' if n is None else ''} | {mean_n / k:.1f} | {fmt(learn_k[-1])} | {fmt(best_k[-1])} | ±{fmt(float(np.std(mb)))} |")
+        fit = fit_saturating(xs, learn_k)
+        a, b = log_fit(xs[2:], learn_k[2:])
+        report += ["", "- 学ぶだけの曲線から、κ に届く学習の語の数（粗い見積もり）: " + "・".join(
+            f"κ {tg}: 飽和の式 {fmt_words(words_for(fit, tg))}・log 当てはめ {fmt_words(float(np.exp((tg - a) / b)) if b > 0 else None)}" for tg in KAPPA_LINES[1:]), ""]
+        print("\n".join(report[-14:]))
+    report += ["## B. 代用の曲線（ruri の組を正解にして、語を数千まで）", ""]
+    report += proxy_curve(args.prefix, args.proxy_ks, PROXY_SIZES, PROXY_REPEATS)
+    rows_c = load_labels(None)
+    drafts = {r["word"]: r for r in db.read_csv(DRAFTS_PATH)}
+    values_c = attr_values("category", rows_c)
+    yc = np.array([values_c.index(r["category"]) for r in rows_c])
+    y3 = np.array([values_c.index(drafts[r["word"]]["案3"].strip()) for r in rows_c])
+    report += ["## C. 付け方のぶれの目安", "",
+               f"- sii-nph の200語のカテゴリ（今）と、Claude が決め方を付け直した案3（同じ9値）の κ: **{kappa(y3, yc, len(values_c)):.2f}**（一致 {float((y3 == yc).mean()):.2f}）。案3は、今の付け方を見て作った案なので、ほかの人どうしのぶれより一致が高く出る",
+               "- 同じ200語を Claude が別の順で付け直したときの一致: 測っていない", ""]
+    print("\n".join(report[-30:]))
+    CURVE_FIELD_PATH.write_text("\n".join(report) + "\n", encoding="utf-8")
+    print(f"\n書き出し: {CURVE_FIELD_PATH.relative_to(BACKEND_DIR)}")
 
 
 # ---------- 季節の2段の判定 ----------
@@ -1331,24 +1492,28 @@ def run_clusters(args) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=["eval", "apply", "clusters", "curve", "season2", "field"])
+    parser.add_argument("command", choices=["eval", "apply", "clusters", "curve", "season2", "field", "curve-field"])
     parser.add_argument("--attrs", default=",".join(a for a in ATTRS if not ATTRS[a].get("hidden")), help="カンマ区切り（例 hue,season）")
     parser.add_argument("--prefix", choices=list(PREFIXES), default="none")
     parser.add_argument("--category-column", default=None, help="data/category_drafts.csv の列（例 案1）")
     parser.add_argument("--sanity", action="store_true")
     parser.add_argument("--use", action="append", help="apply で使う方法（例 --use hue=C+E）")
     parser.add_argument("--field-column", default=FIELD_DEFAULT, help="field で使う、data/field_drafts.csv の列（分野・仲間・まとまり・細かい・ruri組15）")
+    parser.add_argument("--curve-targets", default="分野,仲間,まとまり,細かい,カテゴリ:案3", help="curve-field で測る対象（カンマ区切り。分野の列、または カテゴリ:案3）")
+    parser.add_argument("--proxy-ks", default="10,15,30", help="curve-field の代用の曲線で使う、ruri の k-means の組の数（カンマ区切り）")
     parser.add_argument("--k", type=int, default=15)
     parser.add_argument("--knn-k", default=",".join(map(str, KNN_KS)), help="eval・season2・field で比べる方法 D の k（カンマ区切り）。5 だけにすると、k を選ばない（2026-11-20 までと同じ）")
     parser.add_argument("--match-ratio", action="store_true", help="apply で、値ごとの割合を200語に合わせる")
     args = parser.parse_args()
     args.attrs = [a for a in args.attrs.split(",") if a]
+    args.curve_targets = [v for v in args.curve_targets.split(",") if v]
+    args.proxy_ks = [int(v) for v in args.proxy_ks.split(",") if v]
     args.knn_k = [int(v) for v in args.knn_k.split(",") if v]
     if args.knn_k == [KNN_K]:
         args.knn_k = None
     global SANITY
     SANITY = args.sanity
-    {"eval": run_eval, "apply": run_apply, "clusters": run_clusters, "curve": run_curve, "season2": run_season2, "field": run_field}[args.command](args)
+    {"eval": run_eval, "apply": run_apply, "clusters": run_clusters, "curve": run_curve, "season2": run_season2, "field": run_field, "curve-field": run_curve_field}[args.command](args)
 
 
 if __name__ == "__main__":
