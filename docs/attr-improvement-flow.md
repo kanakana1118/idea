@@ -4,7 +4,7 @@
 - 計画: [plan/20261121-0741_season-two-stage.md](plan/20261121-0741_season-two-stage.md)・分野の段を足した回 [plan/20261121-2254_field-attr.md](plan/20261121-2254_field-attr.md)
 - 何のためか: 属性の推定（ruri のベクトルの上の判定役）を、どの順で良くしていくか。前の手順の結果で、次に何をするかの分かれ道を図にした
 - **まだ決まったことではない**。優先順位・流れ・線は kanakana1118 と Claude の案で、sii-nph と相談して決める（図の中の黄色い箱が、2人で決める所）
-- 今の結果は [attr-eval.md](attr-eval.md)、ファインチューニングの調査は [finetune-research.md](finetune-research.md)、見た論文の一覧は [references.md](references.md)
+- ruri が得意な属性分けの調査は [ruri-strengths.md](ruri-strengths.md)、今の結果は [attr-eval.md](attr-eval.md)、ファインチューニングの調査は [finetune-research.md](finetune-research.md)、見た論文の一覧は [references.md](references.md)
 
 ## 1. 進め方の図
 

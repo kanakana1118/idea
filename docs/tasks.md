@@ -107,6 +107,7 @@
 - [x] 属性の推定の学習曲線を測る（何語増やせば効くか。2026-11-21。[docs/attr-eval.md](attr-eval.md) の「学習曲線」）
 - [x] 季節の2段の判定を試す（2026-11-21。κ 0.05 → 0.20。[docs/attr-eval.md](attr-eval.md) の「季節の2段の判定」）
 - [x] 分野の属性（10個）を試す（2026-11-21。κ 0.58。自信の上位30%なら 0.82。[docs/attr-eval.md](attr-eval.md) の「分野（試し）」）
+- [x] ruri が得意な属性分けを論文から調べる（2026-11-21。[docs/ruri-strengths.md](ruri-strengths.md)）
 - [ ] 分野を属性として足すか・エフェクトに使う形（10個で自信の上位だけ・5つにまとめる など）を2人で決める
 - [ ] 属性の推定の進め方（優先順位・語の増やし方の流れ・使い物になる線の案）を2人で決める（[docs/attr-improvement-flow.md](attr-improvement-flow.md)）
 - [ ] 正解の付いた語を増やすかを2人で決める（属性ごとの目安は [docs/attr-eval.md](attr-eval.md) の「学習曲線」の「増やし方の提案」。1つの属性だけ付ける語を認めるなら、`attr_eval.py` で空の属性を学習に使わないように直す）
