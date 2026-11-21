@@ -12,13 +12,14 @@ ruri のベクトル（DB にあるもの）の上で、次の方法を5分割�
   cd backend && uv run python scripts/attr_eval.py curve             # 学習曲線（学習に使う語を 40・80・120・全部 と変えたときの数。先に eval を動かす）
   cd backend && uv run python scripts/attr_eval.py season2           # 季節の2段の判定（季節あり・なし → どの季節か）を試す
   cd backend && uv run python scripts/attr_eval.py field             # 分野（10個。data/field_drafts.csv の Claude の下書き）を試す。自信のある語だけ振る・分野をまとめて減らす
+  cd backend && uv run python scripts/attr_eval.py field --field-column 仲間   # 別の振り方（列 仲間・まとまり・細かい。ruri組15 は ruri の k-means の組の番号そのもの）
   kNN の k: eval・season2 は、いつも k=3・5・10・20 を比べ、属性ごとに一番よかった k の D を混ぜ方にも使う（--knn-k 5 で k を選ばない）
   カテゴリの別の分け方を試す: --category-column 案1（data/category_drafts.csv の列を、category の正解にする）
   前置きを付けたベクトルで試す: --prefix query か topic（初回は全部の言葉のベクトルを作り、data/vectors_*.npz に保存する）
 
 書き出すもの（どれもコミットしない。.gitignore）:
   data/attr_eval_results.csv（全部の結果）・data/attr_eval_report.md（表）・
-  data/attr_estimates.csv と data/attr_samples.md（apply）・data/attr_clusters.md（clusters）・data/attr_curve.md（curve）・data/attr_season2.md（season2）・data/attr_field.md（field）
+  data/attr_estimates.csv と data/attr_samples.md（apply）・data/attr_clusters.md（clusters）・data/attr_curve.md（curve）・data/attr_season2.md（season2）・data/attr_field*.md（field）
 """
 
 import argparse
@@ -48,7 +49,7 @@ SAMPLES_PATH = DATA_DIR / "attr_samples.md"
 CLUSTERS_PATH = DATA_DIR / "attr_clusters.md"
 CURVE_PATH = DATA_DIR / "attr_curve.md"
 SEASON2_PATH = DATA_DIR / "attr_season2.md"
-FIELD_PATH = DATA_DIR / "attr_field.md"
+FIELD_PATH = DATA_DIR / "attr_field.md"  # --field-column が「分野」のとき。別の列は attr_field_<列>.md
 
 SEED = 20261115
 FOLDS = 5
@@ -75,7 +76,10 @@ PREFIXES = {
 
 FIELD_VALUES = ["自然", "体と健康", "食と暮らし", "人と関係", "仕事とお金", "社会と争い", "文化と遊び", "学問と技術", "場所と移動", "心と様子"]
 FIELD_COVERAGES = [1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1]  # 自信の高い順に、振る語の割合
-FIELD_MIN_VALUES = 4  # 分野をまとめて減らすとき、ここまで減らす
+FIELD_MIN_VALUES = 2  # 分野をまとめて減らすとき、ここまで減らす
+FIELD_MAX_SHARE = 0.3  # 偏りを抑えるとき、1つの組の語が全体のこの割合以下（エフェクトの種類を保つため）
+FIELD_HOLDOUTS = 20  # 半分で確かめるときの、半分の分け方の数
+FIELD_DEFAULT = "分野"  # field_drafts.csv の、ふつうの列（10個）
 KAPPA_LINES = [0.41, 0.67, 0.8]  # 使い物になる・絞り込みにも使える・十分（docs/attr-improvement-flow.md の線の案）
 HUE_RING = ["赤", "黄赤", "黄", "黄緑", "緑", "青緑", "青", "青紫", "紫", "赤紫"]
 ATTRS: dict[str, dict] = {
@@ -142,16 +146,16 @@ def load_vectors(prefix: str) -> tuple[list[str], np.ndarray, dict[str, bool]]:
     return words, normalize(vectors), common
 
 
-def load_labels(category_column: str | None) -> list[dict[str, str]]:
+def load_labels(category_column: str | None, field_column: str = FIELD_DEFAULT) -> list[dict[str, str]]:
     rows = db.read_csv(VOCAB_PATH)
     if category_column:
         drafts = {r["word"]: r for r in db.read_csv(DRAFTS_PATH)}
         for row in rows:
             row["category"] = drafts[row["word"]][category_column].strip()
     if FIELD_DRAFTS_PATH.exists():
-        fields = {r["word"]: r["分野"].strip() for r in db.read_csv(FIELD_DRAFTS_PATH)}
+        drafts_f = {r["word"]: r for r in db.read_csv(FIELD_DRAFTS_PATH)}
         for row in rows:
-            row["field"] = fields.get(row["word"], "")
+            row["field"] = drafts_f.get(row["word"], {}).get(field_column, "").strip()
     return rows
 
 
@@ -599,7 +603,7 @@ def report_attr(attr, results, values, label) -> list[str]:
 
 def labeled_vectors(args) -> tuple[list[dict[str, str]], np.ndarray]:
     """正解の付いた語（vocab.csv）と、そのベクトル。"""
-    rows = load_labels(args.category_column)
+    rows = load_labels(args.category_column, getattr(args, "field_column", FIELD_DEFAULT))
     words, vectors, _ = load_vectors(args.prefix)
     index = {w: i for i, w in enumerate(words)}
     missing = [r["word"] for r in rows if r["word"] not in index]
@@ -918,13 +922,27 @@ def widest(cov: list[dict], line: float) -> str:
     return f"{int(ok[0]['割合'] * 100)}%" if ok else "届かない"
 
 
-def field_level(rows, x, groups, prefix, cache, knn_ks) -> dict:
-    """分野の分け方1つ（groups: 値ごとの、元の分野の一覧。今は10個のままだけで使う）を測る。"""
-    names = ["・".join(g) for g in groups]
-    to_group = {v: i for i, g in enumerate(groups) for v in g}
+def field_values(rows, column: str) -> tuple[list[str], str | None]:
+    """列の値の並びと、方法 A・B の目印の名前（無ければ None）。「分野」は今までと同じ並び。"""
+    if column == FIELD_DEFAULT:
+        return FIELD_VALUES, "field"
+    present = {r["field"] for r in rows}
+    if column.startswith("ruri組"):
+        return sorted(present, key=lambda v: int(v[1:])), None
+    keys = list(json.loads(DESC_PATH.read_text(encoding="utf-8"))[f"field:{column}"])
+    unknown = present - set(keys)
+    if unknown:
+        raise SystemExit(f"attr_descriptions.json の field:{column} に無い値があります: {sorted(unknown)[:5]}")
+    return [v for v in keys if v in present], f"field:{column}"
+
+
+def field_level(rows, x, values, desc_key, prefix, cache, knn_ks) -> dict:
+    """分野の分け方1つ（values: 値の並び）を測る。desc_key が None なら、方法 A・B は使わない。"""
+    names = list(values)
+    to_group = {v: i for i, v in enumerate(values)}
     y = np.array([to_group[r["field"]] for r in rows])
-    anchors = text_anchors("field", names, "field", prefix, cache)
-    if not anchors:
+    anchors = text_anchors("field", names, desc_key, prefix, cache) if desc_key else {}
+    if desc_key and not anchors:
         print("embedder が使えないので、A・B を飛ばします")
     results, knn_rows = evaluate_attr("field", x, y, names, anchors, False, attr_rng("field"), knn_ks)
     for r in results:
@@ -942,7 +960,7 @@ def field_level(rows, x, groups, prefix, cache, knn_ks) -> dict:
     assert (runs[0][0] == best["pred"]).all()
     cov = coverage_rows(runs, y, len(names))
     assert abs(cov[0]["κ"] - best["metrics"]["κ"]) < 1e-9
-    return {"groups": groups, "names": names, "y": y, "results": results, "knn_rows": knn_rows, "best": best, "cov": cov, "runs": runs}
+    return {"names": names, "y": y, "results": results, "knn_rows": knn_rows, "best": best, "cov": cov, "runs": runs}
 
 
 def merge_runs(runs, y, groups: list[list[int]]):
@@ -960,6 +978,65 @@ def merged_kappa(runs, y, groups) -> float:
     return float(np.mean([kappa(pred, my, len(groups)) for pred, _ in merged]))
 
 
+def conf_matrix(pred: np.ndarray, y: np.ndarray, k: int) -> np.ndarray:
+    c = np.zeros((k, k))
+    np.add.at(c, (y, pred), 1)
+    return c
+
+
+def kappa_conf(c: np.ndarray) -> float:
+    """混同表から κ を出す（kappa() と同じ数）。"""
+    n = c.sum()
+    po = np.trace(c) / n
+    pe = float((c.sum(axis=0) * c.sum(axis=1)).sum() / n**2)
+    return float((po - pe) / (1 - pe)) if pe < 1 else 0.0
+
+
+def merge_matrix(m: int, a: int, b: int) -> np.ndarray:
+    """m 個の値のうち a と b を1つにまとめる行列（まとめた値は、残りの後ろに置く）。"""
+    keep = [i for i in range(m) if i not in (a, b)]
+    p = np.zeros((m, m - 1))
+    for j, i in enumerate(keep):
+        p[i, j] = 1
+    p[a, m - 2] = p[b, m - 2] = 1
+    return p
+
+
+def best_merge(confs: list[np.ndarray]) -> tuple[float, int, int]:
+    """くり返しごとの混同表の、κ の平均が一番高くなる、2つのまとめ方。"""
+    m = confs[0].shape[0]
+    best = None
+    for a, b in itertools.combinations(range(m), 2):
+        p = merge_matrix(m, a, b)
+        kap = float(np.mean([kappa_conf(p.T @ c @ p) for c in confs]))
+        if best is None or kap > best[0]:
+            best = (kap, a, b)
+    return best
+
+
+def holdout_kappas(runs, y: np.ndarray, k: int, rng: np.random.Generator) -> dict[int, float]:
+    """まとめ方を200語の半分だけで選び、残りの半分で κ を測る（入れ替えて、半分の分け方 FIELD_HOLDOUTS 通りの平均）。値の数 → κ。"""
+    acc: dict[int, list[float]] = {}
+    for _ in range(FIELD_HOLDOUTS):
+        half = np.zeros(len(y), dtype=bool)
+        for v in np.unique(y):
+            idx = rng.permutation(np.flatnonzero(y == v))
+            half[idx[: (len(idx) + int(rng.integers(2))) // 2]] = True
+        for sel in (half, ~half):
+            ev = ~sel
+            c_sel = [conf_matrix(pred[sel], y[sel], k) for pred, _ in runs]
+            c_ev = [conf_matrix(pred[ev], y[ev], k) for pred, _ in runs]
+            while True:
+                acc.setdefault(c_sel[0].shape[0], []).append(float(np.mean([kappa_conf(c) for c in c_ev])))
+                if c_sel[0].shape[0] <= FIELD_MIN_VALUES:
+                    break
+                _, a, b = best_merge(c_sel)
+                p = merge_matrix(c_sel[0].shape[0], a, b)
+                c_sel = [p.T @ c @ p for c in c_sel]
+                c_ev = [p.T @ c @ p for c in c_ev]
+    return {n: float(np.mean(v)) for n, v in acc.items()}
+
+
 def coverage_table(cov: list[dict]) -> list[str]:
     lines = ["| 振る語の割合 | 語の数 | κ | 正解率 | κ の揺れ |", "|---|---|---|---|---|"]
     for r in cov:
@@ -967,61 +1044,107 @@ def coverage_table(cov: list[dict]) -> list[str]:
     return lines
 
 
+def field_report_path(column: str) -> Path:
+    return FIELD_PATH if column == FIELD_DEFAULT else DATA_DIR / f"attr_field_{column}.md"
+
+
 def run_field(args) -> None:
-    """分野（10個）を測り、自信のある語だけ振ったとき・分野をまとめて減らしたときの κ を見る。"""
+    """分野（列を選べる）を測り、自信のある語だけ振ったとき・分野をまとめて減らしたときの κ を見る。"""
+    column = args.field_column
     rows, x = labeled_vectors(args)
-    missing = [r["word"] for r in rows if r.get("field") not in FIELD_VALUES]
+    extra: list[str] = []
+    if column.startswith("ruri組"):  # ruri の k-means の組の番号そのものを正解にする（clusters と同じ組分け）
+        words, vectors, _ = load_vectors(args.prefix)
+        labels = kmeans(vectors, int(column[5:]), np.random.default_rng(SEED))
+        index = {w: i for i, w in enumerate(words)}
+        for r in rows:
+            r["field"] = f"組{labels[index[r['word']]]}"
+    elif column == "まとまり":  # 自分で付けた名前が、ruri の組とどれだけ対応するか（clusters と同じ組分け）
+        words, vectors, _ = load_vectors(args.prefix)
+        labels = kmeans(vectors, 15, np.random.default_rng(SEED))
+        index = {w: i for i, w in enumerate(words)}
+        extra = [f"- 付けた名前と、ruri の15組（clusters --k 15）の対応: NMI {nmi([r['field'] for r in rows], [int(labels[index[r['word']]]) for r in rows]):.3f}"]
+    values, desc_key = field_values(rows, column)
+    missing = [r["word"] for r in rows if r.get("field") not in values]
     if missing:
-        raise SystemExit(f"{FIELD_DRAFTS_PATH.relative_to(BACKEND_DIR)} に分野の無い・知らない分野の語があります: {missing[:5]}")
+        raise SystemExit(f"{FIELD_DRAFTS_PATH.relative_to(BACKEND_DIR)} の列 {column} に、値の無い・知らない値の語があります: {missing[:5]}")
     cache: dict[str, np.ndarray] = {}
     lines_text = "・".join(f"{v} {fmt(t)}" for v, t in zip(["使い物になる", "絞り込みにも使える", "十分"], KAPPA_LINES))
-    report = [f"# 分野の推定（試し。前置き {args.prefix}・{len(rows)}語・{FOLDS}分割の交差検証を{REPEATS}回）", "",
-              f"- 正解は {FIELD_DRAFTS_PATH.relative_to(BACKEND_DIR)}（Claude の下書き。sii-nph の付け方ではない）",
+    k0 = len(values)
+    report = [f"# 分野の推定（試し。列「{column}」{k0}個。前置き {args.prefix}・{len(rows)}語・{FOLDS}分割の交差検証を{REPEATS}回）", "",
+              f"- 正解は {FIELD_DRAFTS_PATH.relative_to(BACKEND_DIR)} の列「{column}」（Claude の下書き。sii-nph の付け方ではない）",
               f"- κ の線（案）: {lines_text}",
               "- 自信: 一番よかった方法の、答え合わせ側の点数の、1位と2位の差。自信の高い順に振る語をしぼり、振った語だけで κ を出した（線を答え合わせの語も見て引いているので、少し楽観的）",
-              f"- まとめて減らす: 10個で推定した答えと点数を、あとからまとめた分野に写す（まとめた分野の点数は、中の分野の一番高い点数）。毎回、まとめた後の κ が一番高くなる2つをまとめる。値が{FIELD_MIN_VALUES}つになるまで", ""]
+              f"- まとめて減らす: {k0}個で推定した答えを、あとからまとめた分野に写す。毎回、まとめた後の κ が一番高くなる2つをまとめる。値が{FIELD_MIN_VALUES}つになるまで",
+              "- 半分で確かめる: まとめ方を200語の半分（値ごとに半分ずつ）だけで選び、残りの半分で κ を測る（入れ替えて、半分の分け方"
+              f"{FIELD_HOLDOUTS}通りの平均）。まとめ方を答え合わせと同じ語で選ぶと、どれだけ良く出るかを見るため", *extra, ""]
 
-    first = field_level(rows, x, [[v] for v in FIELD_VALUES], args.prefix, cache, args.knn_k)
-    print(f"値 10: {first['best']['config']} κ {fmt(first['best']['metrics']['κ'])}")
-    groups = [[i] for i in range(len(FIELD_VALUES))]
+    first = field_level(rows, x, values, desc_key, args.prefix, cache, args.knn_k)
+    print(f"値 {k0}: {first['best']['config']} κ {fmt(first['best']['metrics']['κ'])}")
+    y0, runs = first["y"], first["runs"]
+    confs = [conf_matrix(pred, y0, k0) for pred, _ in runs]
+    groups = [[i] for i in range(k0)]
     levels = []
     while True:
-        merged, my = merge_runs(first["runs"], first["y"], groups)
-        names = ["・".join(FIELD_VALUES[v] for v in g) for g in groups]
+        merged, my = merge_runs(runs, y0, groups)
+        names = ["・".join(values[v] for v in g) for g in groups]
         ms = [metrics("field", pred, my, names) for pred, _ in merged]
         level = {"names": names, "metrics": average_metrics(ms), "揺れ": float(np.std([m["κ"] for m in ms])),
-                 "cov": coverage_rows(merged, my, len(groups))}
+                 "cov": coverage_rows(merged, my, len(groups)), "sizes": [int((my == i).sum()) for i in range(len(groups))]}
         levels.append(level)
         if len(groups) <= FIELD_MIN_VALUES:
             break
-        pairs = [(merged_kappa(first["runs"], first["y"], [g for n, g in enumerate(groups) if n not in (a, b)] + [groups[a] + groups[b]]), a, b)
-                 for a, b in itertools.combinations(range(len(groups)), 2)]
-        kap, a, b = max(pairs)
+        kap, a, b = best_merge(confs)
         level["merge"] = (names[a], names[b], kap)
+        p = merge_matrix(len(groups), a, b)
+        confs = [p.T @ c @ p for c in confs]
         groups = [g for n, g in enumerate(groups) if n not in (a, b)] + [groups[a] + groups[b]]
     assert abs(levels[0]["metrics"]["κ"] - first["best"]["metrics"]["κ"]) < 1e-9
+    held = holdout_kappas(runs, y0, k0, np.random.default_rng([SEED, 99]))
 
-    report += ["## 1. 10個のまま", ""] + report_attr("field", first["results"], first["names"], "方法ごと")
+    report += [f"## 1. {k0}個のまま", ""] + report_attr("field", first["results"], first["names"], "方法ごと")
     report += knn_table("field", first["knn_rows"], first["names"])
     report += ["値ごとの κ（その分野か、そうでないか）: " + "・".join(f"{v} {fmt(t)}" for v, t in first["best"]["metrics"]["値ごとのκ"].items()), ""]
-    report += ["## 2. 自信のある語だけ振る（10個）", "", *coverage_table(first["cov"]), "",
+    report += [f"## 2. 自信のある語だけ振る（{k0}個）", "", *coverage_table(first["cov"]), "",
                "κ が線に届く、一番広い割合: " + "・".join(f"{t} → {widest(first['cov'], t)}" for t in KAPPA_LINES), ""]
-    report += ["## 3. 分野をまとめて減らす（10個の推定の答えを、あとからまとめる）", "",
-               "| 値の数 | 値ごとの正解率の平均 | 正解率 | κ | 揺れ | κ 0.67 の割合 | κ 0.8 の割合 | 次にまとめる2つ（まとめた後の κ） |",
-               "|---|---|---|---|---|---|---|---|"]
+    full = [lv for lv in levels if lv["metrics"]["κ"] >= KAPPA_LINES[2]]
+    full_best = full[0] if full else None  # 値の数が一番多い（levels は値が多い順）
+    cap = int(FIELD_MAX_SHARE * len(rows))
+
+    def most(line, balanced):
+        ok = [lv for lv in levels if lv["metrics"]["κ"] >= line and (not balanced or max(lv["sizes"]) <= cap)]
+        return (f"{len(ok[0]['names'])}（最大の組 {max(ok[0]['sizes'])}語）" if ok else "届かない")
+
+    def held_most(line):
+        ok = [n for n in sorted(held, reverse=True) if held[n] >= line]
+        return str(ok[0]) if ok else "届かない"
+
+    report += ["## 3. 分野をまとめて減らす（あとからまとめる。全部の語を使う）", "",
+               f"- **全部の語で κ 0.8 に届く、一番多い値の数: {most(KAPPA_LINES[2], False)}**",
+               f"- 同じく、最大の組が全体の{int(FIELD_MAX_SHARE * 100)}%（{cap}語）以下のとき: κ 0.8 → {most(KAPPA_LINES[2], True)}・κ 0.67 → {most(KAPPA_LINES[1], True)}・κ 0.41 → {most(KAPPA_LINES[0], True)}",
+               f"- 半分で確かめた κ で届く、一番多い値の数: κ 0.8 → {held_most(KAPPA_LINES[2])}・κ 0.67 → {held_most(KAPPA_LINES[1])}・κ 0.41 → {held_most(KAPPA_LINES[0])}",
+               "- 注意: 値を減らすとき、取り違えた語を1つの大きな組に吸わせると κ は上がるが、エフェクトの種類は減る（最大の組の語の数の列を見る）", "",
+               "| 値の数 | 値ごとの正解率の平均 | 正解率 | κ | 揺れ | 半分で確かめた κ | 最大の組の語の数 | κ 0.67 の割合 | κ 0.8 の割合 | 次にまとめる2つ（まとめた後の κ） |",
+               "|---|---|---|---|---|---|---|---|---|---|"]
     for lv in levels:
         m = lv["metrics"]
+        n = len(lv["names"])
         merge = f"{lv['merge'][0]} ＋ {lv['merge'][1]}（{fmt(lv['merge'][2])}）" if "merge" in lv else "—"
-        report.append(f"| {len(lv['names'])} | {fmt(m['値ごとの正解率の平均'])} | {fmt(m['正解率'])} | {fmt(m['κ'])} | ±{fmt(lv['揺れ'])} | "
+        report.append(f"| {n} | {fmt(m['値ごとの正解率の平均'])} | {fmt(m['正解率'])} | {fmt(m['κ'])} | ±{fmt(lv['揺れ'])} | {fmt(held[n])} | {max(lv['sizes'])} | "
                       f"{widest(lv['cov'], KAPPA_LINES[1])} | {widest(lv['cov'], KAPPA_LINES[2])} | {merge} |")
     report.append("")
+    show = {len(full_best["names"])} if full_best else set()
     for lv in levels[1:]:
-        report += [f"### 値 {len(lv['names'])}: " + " / ".join(lv["names"]), "",
-                   "値ごとの κ: " + "・".join(f"{v} {fmt(t)}" for v, t in lv["metrics"]["値ごとのκ"].items()), "",
-                   *coverage_table(lv["cov"]), ""]
+        n = len(lv["names"])
+        if n in show or n in (10, 8, 6, 5, 4):
+            report += [f"### 値 {n}" + ("（全部の語で κ 0.8 に届く一番多い値の数）" if full_best and n == len(full_best["names"]) else ""), "",
+                       *[f"- {nm}（{sz}語）" for nm, sz in zip(lv["names"], lv["sizes"])], "",
+                       "値ごとの κ: " + "・".join(f"{v} {fmt(t)}" for v, t in lv["metrics"]["値ごとのκ"].items()), "",
+                       *coverage_table(lv["cov"]), ""]
     print("\n".join(report))
-    FIELD_PATH.write_text("\n".join(report) + "\n", encoding="utf-8")
-    print(f"\n書き出し: {FIELD_PATH.relative_to(BACKEND_DIR)}")
+    path = field_report_path(column)
+    path.write_text("\n".join(report) + "\n", encoding="utf-8")
+    print(f"\n書き出し: {path.relative_to(BACKEND_DIR)}")
 
 
 # ---------- 全部の言葉に振る ----------
@@ -1214,6 +1337,7 @@ def main() -> None:
     parser.add_argument("--category-column", default=None, help="data/category_drafts.csv の列（例 案1）")
     parser.add_argument("--sanity", action="store_true")
     parser.add_argument("--use", action="append", help="apply で使う方法（例 --use hue=C+E）")
+    parser.add_argument("--field-column", default=FIELD_DEFAULT, help="field で使う、data/field_drafts.csv の列（分野・仲間・まとまり・細かい・ruri組15）")
     parser.add_argument("--k", type=int, default=15)
     parser.add_argument("--knn-k", default=",".join(map(str, KNN_KS)), help="eval・season2・field で比べる方法 D の k（カンマ区切り）。5 だけにすると、k を選ばない（2026-11-20 までと同じ）")
     parser.add_argument("--match-ratio", action="store_true", help="apply で、値ごとの割合を200語に合わせる")
