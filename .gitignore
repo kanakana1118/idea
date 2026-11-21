@@ -34,4 +34,5 @@ backend/data/attr_samples.md
 backend/data/attr_clusters.md
 backend/data/attr_curve.md
 backend/data/attr_season2.md
+backend/data/attr_field.md
 backend/data/vectors_*.npz
