@@ -9,7 +9,7 @@
 - UI/UX の作り直し（デザイン案 `docs/ideas/20261123-ui-design.md`）の順番（006〜019）と共通の決まりは `docs/ui-plan.md`。006 から先の仕様書は、ここから書く
 - 構成: 画面（`frontend/` React + TypeScript + Vite :5173）→ バックエンド（`backend/` FastAPI :8000）→ SQLite と embedder（`embedder/` 言葉をベクトルにするサーバー :7997）
 - 準備と起動のしかたは README.md
-- 画面（`frontend/src/`）: 通信は `api.ts`、網の配置・線の太さ・カメラの計算（純粋な関数）は `layout.ts`、状態と操作は `useIdea.ts`、画面モードごとの色と角の丸みは `index.css` の `data-stage` の変数（`stage.ts`。値は仮）、動きの数は `motion.ts`、描くだけの部品は `components/`。描画は Three.js（入れるのは 007）。新しいライブラリは、指示なしに入れない
+- 画面（`frontend/src/`）: 通信は `api.ts`、網の配置・線の太さ・カメラの計算（純粋な関数）は `layout.ts`、状態と操作は `useIdea.ts`、画面モードごとの色と角の丸みは `index.css` の `data-stage` の変数（`stage.ts`。値は仮）、動きの数は `motion.ts`、描くだけの部品は `components/`。描画は素の Three.js（`gl/`。`view.ts` が2つの層、`text.ts` が文字の絵、`lines.ts` が線、`color.ts` が CSS の変数の色。React との橋は `useGlView.ts`。文字の間引き・当たり判定は `layout.ts`）。新しいライブラリは、指示なしに入れない
 - `prototypes/` は、過去の試作の丸ごとの写し（例: `prototypes/000-hello/`・`001-ui-proposal/`）。中は直さない（読むだけ）。直すのは本体の `embedder/`・`backend/`・`frontend/`
 
 ## 話し方

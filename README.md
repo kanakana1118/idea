@@ -32,6 +32,7 @@
 - [x] 004 MVP のピックと削る: ピック・星座・1つずつ／全部外す・削る・続きから／初めから（[docs/specs/004-picks.md](docs/specs/004-picks.md)）
 - [x] 005 MVP の完成品: メモ・完成・完成品の一覧と1つのページ（[docs/specs/005-results.md](docs/specs/005-results.md)）
 - [x] 006 UI/UX の見た目の土台: 4つの画面モード（準備＝黒・探索＝白・純化＝黄・完成＝赤）の色と角の丸みの変数・切り替わるときの動き・動きを減らす設定・アプリの確認（[docs/specs/006-look-base.md](docs/specs/006-look-base.md)）
+- [x] 007 UI/UX の Three.js への描き替え: 網と星座（削る画面・完成品のページ）を、今と同じ動きのまま Three.js で描く（素の three・文字は Canvas の文字の絵。[docs/specs/007-threejs.md](docs/specs/007-threejs.md)）
 
 ## 準備
 
@@ -125,7 +126,7 @@ CLAUDE.md        Claude Code 用（AGENTS.md を読み込む）
 GEMINI.md        Antigravity 用（計画の写し方と、Windows のセットアップへの案内）
 embedder/        言葉をベクトルにするサーバー（main.py。OpenAI 互換の /v1/embeddings）
 backend/         FastAPI（app/ ルート・DB（版と自動の移し方）・embedder 呼び出し・cos類似度・網を作る tree.py・ピックと削る picks.py・seed、data/ 語彙表と出典（NOTICE.md・licenses/ ライセンスの写し）、scripts/ 語彙表を作るスクリプトと属性の推定を比べる attr_eval.py、tests/（data/ はテスト用の語彙表））
-frontend/        React + TypeScript + Vite（src/api.ts 通信、layout.ts 網の配置・線の太さ・カメラの計算、stage.ts 画面モード、motion.ts 動きの数、useIdea.ts 状態と操作、index.css 画面モードごとの色と角の丸み、components/ 部品）
+frontend/        React + TypeScript + Vite（src/api.ts 通信、layout.ts 網の配置・線の太さ・カメラの計算、stage.ts 画面モード、motion.ts 動きの数、useIdea.ts 状態と操作、index.css 画面モードごとの色と角の丸み、gl/ Three.js で描く道具（view・text・lines・color・useGlView）、components/ 部品）
 local/           このPCだけに置くもの（デザインのイメージ図など。`.gitignore` で共有しない。無くても動く）
 prototypes/      過去の試作の丸ごとの写し（000-hello/・001-ui-proposal/。直さない。動かし方は中の README）
 docs/
@@ -260,4 +261,12 @@ PR を出したとき・PR に push したときに、GitHub がテストとビ�
   - 確認は `window.confirm` をやめて、`<dialog>` の部品（`ConfirmDialog.tsx`）にした。`useIdea.ts` の `ask()` が答えを待つ
   - 目視は、本物の DB のコピーで、ヘッドレス Chrome を Playwright で操作して行った（4つの画面モードのスクリーンショット・確認の Esc・動きを減らす設定）。embedder なしで動いた。リポジトリには入れていない
   - 棚のイメージ図は、`local/` に置いた（コミットしない）。中身は [docs/ui-plan.md](docs/ui-plan.md) の 012 に言葉で書いた
+- 007 Three.js への描き替え（2026-11-23）
+  - 描き方: 世界の層（線。真上から見る `OrthographicCamera`）と画面の層（文字と点。画面の px）の2枚を重ねる。値が変わったときだけ1回描く（`gl/useGlView.ts` の `redraw`）。文字の間引き・押したときの当たり判定は、今までどおり画面の座標の計算（`layout.ts` の `planLabels`・`hitTest`）で、three の Raycaster は使わない
+  - 色は、見えない要素（`.gl-probe`）に CSS の変数を当てて、計算後の色を読む（`gl/color.ts`）。`color-mix` と rgba の濃さが読める。この要素に `transition` を効かせてあるので、画面モードが変わる間は、途中の色を毎回描く（削る画面で線が灰から黄へ滑らかに移る）
+  - フォントは今のまま OS の標準（`gl/text.ts` の `FONT_FAMILY`。Mac はヒラギノ角ゴシック、Windows は游ゴシック UI など）。文字の絵は、暗い色の文字は黒、明るい色の文字は白で描いてから色の部分だけ白にそろえる（白で描いたものを暗く塗ると、明るい背景で文字が太く見えたため）
+  - `npm run build` は、three の分で JS が約 816kB になり、500kB 超の警告が出る（警告だけ。分けるのは必要になったとき）
+  - 目視は、本物の DB のコピーで、ヘッドレス Chrome（`--use-angle=swiftshader`＝CPU で WebGL を描く）を DevTools Protocol で操作して行った。描き替え前の main と並べて、網・削る画面（言葉の太さ・色・位置）が同じに見えること、ピック・カメラが寄る・ホイールの拡大・外す ⇄ 戻す・14語から外して線が黄へ移る・完成・完成品のページを確かめた
+  - 速さ: 220語・線 600本の1回の描画は、GPU の無い環境（CPU 描画・画素 2 倍）で 10〜20ms（そのうち、間引きの計算は 0.1ms 未満）。GPU のある実機では、もっと速い見込み。手で触っての滑らかさの確認は、実機で行う
+  - つまずいた点: 同じ線に重なる 2 本の線が、three では別々に半透明で重なる（Canvas は 1 本の道にまとめて塗っていた）。網の線は薄い色（rgba で濃さ 0.3）なので、線が集まる点の近くが少し濃く見えることがある（言葉の点・文字の下になるので、目立たない）
 - GitHub の「ブランチの保護」（承認の無いマージを禁止する、など）は、Private の無料プランでは使えない。AI もユーザーの GitHub アカウントで動くので、GitHub からは人と区別できない。そのため、AI 側（AGENTS.md と `.claude/settings.json`）で守っている。GitHub 側でも守りたくなったら、GitHub Pro にして「承認が1人以上要る」設定にする案がある
