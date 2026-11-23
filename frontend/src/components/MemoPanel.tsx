@@ -12,7 +12,7 @@ type Props = {
 export function MemoPanel({ memo, maxLength, remaining, maxWords, busy, onChange, onComplete }: Props) {
   const ok = remaining >= 1 && remaining <= maxWords
   return (
-    <aside className="side-panel memo-panel" aria-label="メモ">
+    <aside className="side-panel panel memo-panel" aria-label="メモ">
       <h2>メモ</h2>
       <textarea
         value={memo}

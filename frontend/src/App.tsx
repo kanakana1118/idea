@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ConfirmDialog } from './components/ConfirmDialog'
 import { CutView } from './components/CutView'
 import { MemoPanel } from './components/MemoPanel'
 import { NetView } from './components/NetView'
@@ -11,6 +12,8 @@ import { StartInput } from './components/StartInput'
 import { Status } from './components/Status'
 import { ZoomButtons } from './components/ZoomButtons'
 import { PANEL_W } from './layout'
+import { STAGE_MS } from './motion'
+import { refineMix, stageOf } from './stage'
 import {
   LEVEL_COUNT,
   MAX_MEMO,
@@ -38,6 +41,20 @@ function App() {
   }, [])
 
   const idea = useIdea(size)
+
+  // 画面モード: <html> に data-stage（純化のときは --refine-mix も）を付けると、index.css の色と角の丸みが切り替わる。
+  // 切り替わった直後の STAGE_MS のあいだだけ data-switching を付けて、滑らかに移す
+  const stage = stageOf(idea.screen)
+  const mix = stage === 'refine' ? refineMix(idea.cutTotal, idea.remaining) : null
+  useEffect(() => {
+    const root = document.documentElement
+    root.dataset.stage = stage
+    if (mix === null) root.style.removeProperty('--refine-mix')
+    else root.style.setProperty('--refine-mix', String(mix))
+    root.dataset.switching = ''
+    const timer = window.setTimeout(() => delete root.dataset.switching, STAGE_MS + 50)
+    return () => window.clearTimeout(timer)
+  }, [stage, mix])
 
   return (
     <main className="app">
@@ -132,7 +149,7 @@ function App() {
       )}
       {idea.screen === 'net' && (
         <>
-          <PickList picks={idea.picks} onRemove={idea.removePick} onClear={idea.clearPicks} />
+          <PickList picks={idea.picks} onRemove={idea.removePick} onClear={() => void idea.clearPicks()} />
           <ZoomButtons
             onIn={() => idea.zoom(1.5, undefined, true)}
             onOut={() => idea.zoom(1 / 1.5, undefined, true)}
@@ -140,7 +157,7 @@ function App() {
             onText={idea.showText}
           />
           {idea.undo && (
-            <p className="undo" role="status">
+            <p className="undo panel" role="status">
               ピックを全部外しました
               <button type="button" onClick={idea.undoClear}>
                 元に戻す
@@ -185,8 +202,9 @@ function App() {
           onToggle={idea.toggleCut}
         />
       )}
+      <ConfirmDialog confirm={idea.confirm} onAnswer={idea.answerConfirm} />
       {idea.notice && (
-        <p className="notice" role="status">
+        <p className="notice panel" role="status">
           {idea.notice}
         </p>
       )}

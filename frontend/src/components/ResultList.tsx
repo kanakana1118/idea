@@ -24,7 +24,7 @@ export function ResultList({ results, onOpen, onBack }: Props) {
         <ul className="results-items">
           {results.map((r) => (
             <li key={r.id}>
-              <button type="button" className="result-item" onClick={() => onOpen(r.work_id)}>
+              <button type="button" className="result-item panel" onClick={() => onOpen(r.work_id)}>
                 <span className="result-starts">{r.start_words.join('・')}</span>
                 <span className="result-date">{formatDate(r.created_at)}</span>
                 <span className="result-words">{r.words.join('・')}</span>

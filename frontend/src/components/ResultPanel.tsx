@@ -3,7 +3,7 @@ import { formatDate, type WorkResult } from '../api'
 /** 完成品のページの左: 削った後の語（外した語は出さない）・メモ・日付 */
 export function ResultPanel({ result }: { result: WorkResult }) {
   return (
-    <aside className="side-panel result-panel" aria-label="完成品">
+    <aside className="side-panel panel result-panel" aria-label="完成品">
       <h2>削った後の語</h2>
       <ol>
         {result.words.map((w, i) => (

@@ -1,6 +1,7 @@
 // 画面の状態と操作（続きから → 始まり → 確かめる → 網 ⇄ 削る）。画面の部品（components/）は、ここから受け取った値を描くだけにする。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as api from './api'
+import { MOVE_MS, reducedMotion } from './motion'
 import {
   MAX_EDGE,
   PANEL_W,
@@ -37,7 +38,7 @@ export type Marker = {
   current: boolean
   font: number
   bold: boolean
-  color: 'accent' | 'text' | 'word'
+  color: 'accent' | 'text' | 'word' | 'current'
   alpha: number
 }
 /** 線分（星座の線・始まりの言葉への線） */
@@ -52,10 +53,10 @@ export const MAX_MEMO = 1000 // メモの字数（バックエンドの MAX_MEMO
 const NOTICE_MS = 4000
 
 type Net = { work: api.Work }
+/** 開いている確認（アプリの確認の部品で出す。window.confirm は使わない） */
+export type Confirm = { message: string; okLabel: string }
 /** 「全部外す」の前の状態（「元に戻す」で戻す） */
 type Undo = { picks: api.PickItem[]; cut: string[] }
-
-const MOVE_MS = 400 // ボタンでカメラを動かす時間
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -116,6 +117,25 @@ export function useIdea(size: Size) {
     setNotice(text)
     window.clearTimeout(noticeTimer.current)
     noticeTimer.current = window.setTimeout(() => setNotice(null), NOTICE_MS)
+  }, [])
+
+  // 確認（初めから・全部外す・完成）。ask は答えを待ち、answerConfirm が答える。開いている間に ask が呼ばれたら、前の確認は「いいえ」で閉じる
+  const [confirmState, setConfirmState] = useState<Confirm | null>(null)
+  const confirmResolve = useRef<((ok: boolean) => void) | null>(null)
+  const ask = useCallback(
+    (message: string, okLabel: string) =>
+      new Promise<boolean>((resolve) => {
+        confirmResolve.current?.(false)
+        confirmResolve.current = resolve
+        setConfirmState({ message, okLabel })
+      }),
+    [],
+  )
+  const answerConfirm = useCallback((ok: boolean) => {
+    const resolve = confirmResolve.current
+    confirmResolve.current = null
+    setConfirmState(null)
+    resolve?.(ok)
   }, [])
 
   const refreshHealth = useCallback(async () => {
@@ -240,7 +260,7 @@ export function useIdea(size: Size) {
   const moveCameraTo = useCallback(
     (to: Camera) => {
       stopMove()
-      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (reducedMotion()) {
         setCameraNow(to)
         return
       }
@@ -417,7 +437,7 @@ export function useIdea(size: Size) {
   /** 「初めから」: 確認してから、作りかけを消して、入力へ */
   const discardDraft = useCallback(async () => {
     if (!draft || busy) return
-    if (!window.confirm('続きのデータは消えますが、よいですか')) return
+    if (!(await ask('続きのデータは消えますが、よいですか', '消す'))) return
     setBusy(true)
     try {
       await api.deleteWork(draft.id)
@@ -431,7 +451,7 @@ export function useIdea(size: Size) {
     } finally {
       setBusy(false)
     }
-  }, [draft, busy, showNotice])
+  }, [draft, busy, showNotice, ask])
 
   // ---- 網のカメラ（続き） ----
   const pan = useCallback(
@@ -500,7 +520,7 @@ export function useIdea(size: Size) {
       const isCurrent = n.text === current
       const base = { text: n.text, x: p.x, y: p.y, index, start: isStart, current: isCurrent }
       if (isCurrent) {
-        ranked.push({ rank: 0, m: { ...base, font: START_FONT, bold: true, color: 'accent', alpha: 1 } })
+        ranked.push({ rank: 0, m: { ...base, font: START_FONT, bold: true, color: 'current', alpha: 1 } })
       } else if (isStart) {
         ranked.push({
           rank: 1,
@@ -605,13 +625,13 @@ export function useIdea(size: Size) {
   )
 
   /** 「全部外す」: 確認してから、全部外す（「元に戻す」を出す） */
-  const clearPicks = useCallback(() => {
+  const clearPicks = useCallback(async () => {
     if (picksRef.current.length === 0) return
-    if (!window.confirm('ピックを全部外しますか')) return
+    if (!(await ask('ピックを全部外しますか', '外す'))) return
     const before = { picks: picksRef.current, cut: cutRef.current }
     applyPicks([])
     setUndo(before)
-  }, [applyPicks])
+  }, [applyPicks, ask])
 
   /** 「元に戻す」: 全部外す前のピックと外した語に戻す */
   const undoClear = useCallback(() => {
@@ -629,9 +649,12 @@ export function useIdea(size: Size) {
   }, [picks])
   const remaining = cutTargets.filter((p) => !cut.includes(p.word)).length
 
+  /** 削る画面に入ったときの、残っている語数（外した語は数えない）。純化の色が、白から黄へ移る幅の元（stage.ts の refineMix） */
+  const [cutTotal, setCutTotal] = useState(0)
   const goCut = useCallback(() => {
     if (picksRef.current.length === 0) return
     setUndo(null)
+    setCutTotal(new Set(picksRef.current.map((p) => p.word).filter((w) => !cutRef.current.includes(w))).size)
     setScreen('cut')
   }, [])
   const backToNet = useCallback(() => setScreen('net'), [])
@@ -735,7 +758,7 @@ export function useIdea(size: Size) {
   const completeCurrent = useCallback(async () => {
     if (!net || busy) return
     if (remaining < 1 || remaining > MAX_RESULT_WORDS) return
-    if (!window.confirm('完成にすると、この作業はもう変えられません。よいですか')) return
+    if (!(await ask('完成にすると、この作業はもう変えられません。よいですか', '完成にする'))) return
     setBusy(true)
     try {
       await chain.current // ピック・外した語・メモの保存が、全部終わってから
@@ -761,7 +784,7 @@ export function useIdea(size: Size) {
     } finally {
       setBusy(false)
     }
-  }, [net, busy, remaining, showResult, showNotice])
+  }, [net, busy, remaining, showResult, showNotice, ask])
 
   const onResult = screen === 'result' && resultView !== null
 
@@ -800,6 +823,7 @@ export function useIdea(size: Size) {
     cut,
     cutTargets,
     remaining,
+    cutTotal,
     goCut,
     backToNet,
     toggleCut,
@@ -822,5 +846,7 @@ export function useIdea(size: Size) {
     health,
     backendDown,
     notice,
+    confirm: confirmState,
+    answerConfirm,
   }
 }

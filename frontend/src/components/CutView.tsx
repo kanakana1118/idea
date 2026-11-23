@@ -34,7 +34,7 @@ export function CutView({ picks, targets, cut, starts, size, left, onToggle }: P
   return (
     <svg className="cut-view" width={size.w} height={size.h} role="group" aria-label="星座">
       {segments.map((l) => (
-        <line key={l.key} x1={l.a.x} y1={l.a.y} x2={l.b.x} y2={l.b.y} stroke="var(--accent)" strokeWidth={3} strokeOpacity={0.9} strokeLinecap="round" />
+        <line key={l.key} x1={l.a.x} y1={l.a.y} x2={l.b.x} y2={l.b.y} className="cut-line" />
       ))}
       {targets.map((p) => {
         const pt = view.at(p.x, p.y)
@@ -48,7 +48,6 @@ export function CutView({ picks, targets, cut, starts, size, left, onToggle }: P
             dominantBaseline="middle"
             fontSize={isStart ? START_FONT : WORD_FONT}
             fontWeight={isStart ? 700 : 400}
-            fill="var(--accent)"
             opacity={cutSet.has(p.word) ? 0.3 : 1}
             className="cut-word"
             role="button"
