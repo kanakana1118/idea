@@ -12,7 +12,7 @@ const MARGIN = 60
 const TOP_H = 560 // 上の段（小瓶と星座）の高さ
 const VIAL_W = 400
 const CONSTELLATION_W = 520
-const CONSTELLATION_SCALE = 1.6 // 星座の絵の、文字・線・余白の倍率（棚のカードの絵に対して）
+const CONSTELLATION_SCALE = 2.2 // 星座の絵の、文字・線・余白の倍率（棚のカードの絵に対して）
 
 const css = (c: Rgba) => `rgba(${Math.round(c.r * 255)}, ${Math.round(c.g * 255)}, ${Math.round(c.b * 255)}, ${c.a})`
 

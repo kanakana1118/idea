@@ -936,6 +936,7 @@ dialog.confirm::backdrop {
 }
 
 .vial-panel {
+  bottom: auto; /* 内容の高さだけ（下の右隅のズームボタンに被らない） */
   gap: 10px;
 }
 

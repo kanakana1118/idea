@@ -665,7 +665,7 @@ export function thumbScene(input: ThumbInput): ThumbScene {
   for (const p of input.picks) if (!world.has(p.word)) world.set(p.word, { x: p.x, y: p.y })
   for (const s of startPositions({ start_words: input.startWords })) if (!world.has(s.text)) world.set(s.text, { x: s.x, y: s.y })
   const inner = { w: size.w - pad * 2, h: size.h - pad * 2 }
-  const cam = fitCamera([...world.values()], inner, THUMB_MARGIN, THUMB_RANGE)
+  const cam = fitCamera([...world.values()], inner, THUMB_MARGIN, { min: THUMB_RANGE.min, max: THUMB_RANGE.max * k })
   const at = new Map<string, Point>(
     [...world].map(([w, p]) => {
       const q = toScreen(p, cam, inner)

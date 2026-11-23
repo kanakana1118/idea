@@ -16,8 +16,8 @@ export type Pt = { x: number; y: number }
 export type VialTuning = {
   fill: number // 液面の高さ（瓶の中の割合）
   blur: number // 層の境目のぼかし
-  startSize: number // 始まりの言葉の立体の大きさ（瓶の中の幅に対して）
-  wordSize: number // 残した語の立体の大きさ
+  startSize: number // 始まりの言葉の立体の大きさ（瓶の座標の幅 0.5 に対する割合）
+  wordSize: number // 残した語の立体の大きさ（同じ）
   spin: number // 回る速さ
   float: number // 漂う幅（瓶の幅に対して）
   sealMs: number // 密閉の演出の長さ（ms）
@@ -193,8 +193,9 @@ const CATEGORY_KIND: Record<string, CategoryKind> = {
   概念: 'nested',
 }
 const ELEMENT_KIND: Record<Element, PlatonicKind> = { fire: 'tetra', air: 'octa', water: 'icosa', earth: 'cube' }
-export const NEUTRAL_SOLID: Rgb = { r: 0.82, g: 0.85, b: 0.95 } // 属性の色が無い語の立体の色（中立の明るい色）
+export const NEUTRAL_SOLID: Rgb = { r: 0.7, g: 0.74, b: 0.9 } // 属性の色が無い語の立体の色（中立の明るい色）
 const START_SCALE_STAR = 1.25 // カテゴリの無い語（星形）は、大きめ
+const SIZE_REF = 0.5 // 立体の大きさ（startSize・wordSize）の基準にする幅（瓶の座標。瓶の形によらず同じ大きさにする）
 
 export type VialSolid = {
   word: string
@@ -274,7 +275,7 @@ export function vialSolids(
     for (const item of items) {
       const kind = solidKind(item.word, item.start, attrs, threshold)
       const base = item.start ? tuning.startSize : tuning.wordSize
-      const size = base * maxW * scale * (kind === 'star' ? START_SCALE_STAR : 1)
+      const size = base * SIZE_REF * scale * (kind === 'star' ? START_SCALE_STAR : 1)
       const y = rowBottom + Math.max(size, ...row.map((r) => r.size)) * 0.55
       const span = innerSpan(shape.inner, y) ?? { l: -maxW / 2, r: maxW / 2 }
       const width = row.reduce((s, r) => s + r.size + 0.012, 0) + size
