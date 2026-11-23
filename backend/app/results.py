@@ -46,7 +46,7 @@ def complete(conn: sqlite3.Connection, work_id: int) -> dict:
 
 
 def list_results(conn: sqlite3.Connection) -> list[dict]:
-    """完成品の一覧。新しい順。"""
+    """完成品の一覧。新しい順。picks は、棚のカードの星座の絵に使う。"""
     rows = conn.execute(
         "SELECT r.work_id, w.start_words FROM results r JOIN works w ON w.id = r.work_id ORDER BY r.id DESC"
     ).fetchall()
@@ -63,6 +63,7 @@ def list_results(conn: sqlite3.Connection) -> list[dict]:
                 "words": result["words"],
                 "memo": result["memo"],
                 "created_at": result["created_at"],
+                "picks": tree.get_picks(conn, row["work_id"]),
             }
         )
     return out
