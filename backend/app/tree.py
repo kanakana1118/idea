@@ -362,6 +362,16 @@ def _add_near_starts(
         node["near_starts"] = [{"start": w, "score": x} for w, x in found.items() if w != node["parent"]]
 
 
+def get_picks(conn: sqlite3.Connection, work_id: int) -> list[dict]:
+    """ピック（押した順）。[{word, x, y}]。"""
+    rows = conn.execute(
+        "SELECT w.text, p.x, p.y FROM picks p JOIN words w ON w.id = p.word_id "
+        "WHERE p.work_id = ? ORDER BY p.ord",
+        (work_id,),
+    ).fetchall()
+    return [{"word": r["text"], "x": r["x"], "y": r["y"]} for r in rows]
+
+
 def get_result(conn: sqlite3.Connection, work_id: int) -> dict | None:
     """完成していれば、完成品 {id, words, memo, created_at}。作業中は None。"""
     row = conn.execute("SELECT * FROM results WHERE work_id = ?", (work_id,)).fetchone()
@@ -414,11 +424,6 @@ def get_work(conn: sqlite3.Connection, work_id: int, notice: str | None = None) 
             forced.setdefault(r["child"], {})[r["parent"]] = round(r["score"], 3)
     settings = json.loads(work["settings"])
     _add_near_starts(conn, nodes, word_id, start_words, forced, settings.get("near_score", NEAR_START_SCORE))
-    pick_rows = conn.execute(
-        "SELECT w.text, p.x, p.y FROM picks p JOIN words w ON w.id = p.word_id "
-        "WHERE p.work_id = ? ORDER BY p.ord",
-        (work_id,),
-    ).fetchall()
     return {
         "id": work["id"],
         "status": work["status"],
@@ -437,7 +442,7 @@ def get_work(conn: sqlite3.Connection, work_id: int, notice: str | None = None) 
             }
             for r in rows
         ],
-        "picks": [{"word": r["text"], "x": r["x"], "y": r["y"]} for r in pick_rows],
+        "picks": get_picks(conn, work_id),
         "cut": json.loads(work["cut_words"]),
         "memo": work["memo"],
         "result": get_result(conn, work_id),

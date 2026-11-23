@@ -33,6 +33,8 @@ export type ResultSummary = {
   words: string[]
   memo: string
   created_at: string
+  /** ピック（押した順。棚のカードの星座の絵に使う） */
+  picks: PickItem[]
 }
 
 /** 作業（網）。nodes は、始まりの言葉 → 線の順に初めて出てきた言葉 */
