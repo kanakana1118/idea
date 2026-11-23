@@ -771,6 +771,12 @@ export function useIdea(size: Size, tuning: Tuning) {
 
   const onNetResult = screen === 'result' && resultMode === 'net' && resultScene !== null
 
+  /** 網に出ている言葉の属性（辿った線の形・色と粒子に使う。完成品の「当時の網」では、その網の言葉） */
+  const attrsByWord = useMemo(() => {
+    const nodes = onNetResult && resultWork ? resultWork.nodes : (net?.work.nodes ?? [])
+    return new Map(nodes.map((n) => [n.text, n.attrs]))
+  }, [onNetResult, resultWork, net])
+
   return {
     screen,
     draft,
@@ -829,6 +835,8 @@ export function useIdea(size: Size, tuning: Tuning) {
     camera,
     labelMode,
     attrTuning: tuning.attr,
+    effectTuning: tuning.effect,
+    attrsByWord,
     pan,
     zoom,
     showAll,

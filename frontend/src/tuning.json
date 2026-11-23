@@ -33,6 +33,18 @@
     "glowRadius": 18,
     "glowAlpha": 0.35
   },
+  "effect": {
+    "motion": "always",
+    "threshold": 0.15,
+    "wobble": 8,
+    "lineSpeed": 1,
+    "lineTint": 0.5,
+    "particleCount": 12,
+    "particleWords": 2,
+    "particleSpeed": 1,
+    "particleSize": 3,
+    "particleRange": 40
+  },
   "colors": {
     "yellow": "#d9a400",
     "red": "#d8443a",

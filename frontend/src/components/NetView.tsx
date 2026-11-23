@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { attrRgb } from '../attrColor'
+import { effectSegments, elementOf, particleColor, particleDraws, tintedGroups, type ParticleCenter } from '../effects'
 import {
   easeOut,
   hitTest,
   partSegment,
   planLabels,
   segmentGroups,
+  toScreen,
   toolAnchor,
   type Point,
+  type Segment,
 } from '../layout'
 import type { LineBatch } from '../gl/lines'
 import { useGlView } from '../gl/useGlView'
@@ -21,6 +25,8 @@ const WHEEL_SPEED = 0.0015
 const WHEEL_SPEED_PINCH = 0.01 // トラックパッドのピンチ（ctrl つきのホイール）
 const CLICK_MOVE = 5 // これより動かさずに離したら、押したことにする（画面の px）
 const MAX_RIPPLES = 8
+const LIVE_TAIL = 12 // 動き続ける辿った線のうち、毎回描き直す本数（新しい方から。古い線は止めた形で描く）
+const FROZEN_T = GROW_MS / 1000 // 止めた形の時刻（秒）。「伸びるときだけ」では、伸び終わった形がこれ
 
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 
@@ -30,7 +36,7 @@ const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
  */
 export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; colorsKey: string }) {
   const { camera, markers, lines, trailLines, nearLines, labelMode, current, grow, endGrow, pan, zoom, pickWord } = idea
-  const { favoriteSet, toggleFavorite, attrTuning } = idea
+  const { favoriteSet, toggleFavorite, attrTuning, effectTuning: fx, attrsByWord, picks } = idea
   const explore = idea.screen === 'net' // 完成品のページは、読むだけ（虫眼鏡・波紋・伸びは無し）
   const pointers = useRef(new Map<number, Point>())
   const travel = useRef(new Map<number, number>()) // ポインターごとの動いた距離（押したのか、動かしたのかを分ける）
@@ -42,38 +48,98 @@ export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; col
   // 文字にする言葉・点にする言葉・押せる範囲（描くときも、押したときも、同じものを使う）
   const plan = useMemo(() => planLabels(markers, camera, size, labelMode, favoriteSet), [markers, camera, size, labelMode, favoriteSet])
 
-  // 伸びている間は、辿った線の最後の1本を、本体の線から外す（伸びる線の層で描く）
+  // 伸びている間は、辿った線の最後の1本を、本体の線から外す（動いている線の層で描く）
   const growing = explore ? grow : null
   const trail = useMemo(() => (growing ? trailLines.slice(0, -1) : trailLines), [growing, trailLines])
+
+  // 辿った線の形・色: 行き先の語の4元素で形を変え、行き先の語の属性の色を薄く混ぜる
+  const calm = reducedMotion() // 動きを減らす設定。線は止めた形・粒子は出さない
+  const elementFor = useCallback((s: Segment) => (s.to ? elementOf(attrsByWord.get(s.to), fx.threshold) : null), [attrsByWord, fx.threshold])
+  const shape = useCallback(
+    (segs: Segment[], t: number): Segment[] =>
+      segs.flatMap((s) => {
+        const el = elementFor(s)
+        return el ? effectSegments(s, el, t, fx) : [s]
+      }),
+    [elementFor, fx],
+  )
+  const toBatches = useCallback(
+    (segs: Segment[]): LineBatch[] =>
+      tintedGroups(segs, (w) => attrRgb(attrsByWord.get(w), attrTuning.chroma)).map((g) => ({
+        ...g,
+        color: 'accent' as const,
+        tintMix: fx.lineTint,
+      })),
+    [attrsByWord, attrTuning.chroma, fx.lineTint],
+  )
+  // 動き続けるときは、新しい方の LIVE_TAIL 本を毎回描き直す。それより古い線と、動かないときの線は、止めた形
+  const liveFrom = explore && fx.motion === 'always' && !calm ? Math.max(0, trail.length - LIVE_TAIL) : trail.length
+  const staticTrail = useMemo(() => trail.slice(0, liveFrom), [trail, liveFrom])
+  const liveTrail = useMemo(() => trail.slice(liveFrom), [trail, liveFrom])
+  const staticBatches = useMemo(() => toBatches(shape(staticTrail, FROZEN_T)), [toBatches, shape, staticTrail])
 
   // 線: 網の線・始まりの言葉への補助線（--line。控えめ）・辿った線（--accent）。太い線を上にするため、この順に重ねる
   const batches = useMemo<LineBatch[]>(
     () => [
       ...lines.map((g) => ({ ...g, color: 'line' as const })),
       ...segmentGroups(nearLines).map((g) => ({ ...g, color: 'line' as const })),
-      ...segmentGroups(trail).map((g) => ({ ...g, color: 'accent' as const })),
+      ...staticBatches,
     ],
-    [lines, nearLines, trail],
+    [lines, nearLines, staticBatches],
   )
+
+  /** 粒子の中心: 現在地と、その前のピック（同じ語は1つ）。属性の色の無い語には出さない（探索の網だけ） */
+  const particleCenters = (): ParticleCenter[] => {
+    const out: ParticleCenter[] = []
+    if (!explore || calm) return out
+    const seen = new Set<string>()
+    const limit = Math.round(fx.particleWords) + 1
+    for (let i = picks.length - 1; i >= 0 && seen.size < limit; i--) {
+      const p = picks[i]
+      if (seen.has(p.word)) continue
+      const rank = seen.size
+      seen.add(p.word)
+      const attrs = attrsByWord.get(p.word)
+      const rgb = attrRgb(attrs, attrTuning.chroma)
+      if (!rgb || !attrs) continue
+      const at = toScreen(p, camera, size)
+      out.push({ key: p.word, sx: at.x, sy: at.y, color: particleColor(rgb), season: attrs.season, weight: rank === 0 ? 1 : Math.pow(0.5, rank) })
+    }
+    return out
+  }
 
   const { containerRef, redraw, failed } = useGlView((view) => {
     view.setLines(batches)
+    const now = performance.now()
+    const t = now / 1000
     let more = false
-    if (growing) {
-      const t = Math.min(1, (performance.now() - growing.start) / GROW_MS)
-      const [g] = segmentGroups([partSegment(growing.seg, easeOut(t))])
-      view.setGrowLine({ ...g, color: 'accent' })
-      if (t < 1) more = true
-      else endGrow() // 伸び終わったら、本体の線に戻す（同じ線なので、見た目は変わらない）
-    } else {
-      view.setGrowLine(null)
+    // 動いている線: 動き続ける辿った線（新しい方）と、伸びている線
+    const live: Segment[] = []
+    if (liveTrail.length > 0) {
+      live.push(...shape(liveTrail, t))
+      if (liveTrail.some((s) => elementFor(s))) more = true
     }
-    view.render({ size, camera, labels: plan.labels, dots: plan.dots, tags: plan.tags, attr: attrTuning })
+    if (growing) {
+      const p = Math.min(1, (now - growing.start) / GROW_MS)
+      const el = elementFor(growing.seg)
+      if (el) {
+        const at = fx.motion === 'always' ? t : p * FROZEN_T // 「伸びるときだけ」は、伸びる間だけ時間を進める
+        live.push(...effectSegments(growing.seg, el, at, fx, easeOut(p)))
+      } else {
+        live.push(partSegment(growing.seg, easeOut(p)))
+      }
+      if (p < 1) more = true
+      else endGrow() // 伸び終わったら、本体の線に戻す（同じ線なので、見た目は変わらない）
+    }
+    view.setLiveLines(toBatches(live))
+    const particles = particleDraws(particleCenters(), t, fx)
+    if (particles.length > 0 && fx.particleSpeed > 0) more = true
+    view.render({ size, camera, labels: plan.labels, dots: plan.dots, tags: plan.tags, attr: attrTuning, particles })
     return more
   })
 
-  // カメラ・網・画面の大きさ・伸びる線・色が変わったら、次の描画の時に1回だけ描く
-  useEffect(() => redraw(), [redraw, camera, plan, batches, size, growing, colorsKey, attrTuning])
+  // カメラ・網・画面の大きさ・伸びる線・色・エフェクトの数が変わったら、次の描画の時に1回だけ描く
+  useEffect(() => redraw(), [redraw, camera, plan, batches, size, growing, colorsKey, attrTuning, fx, attrsByWord, picks, liveTrail])
 
   useEffect(() => {
     // ホイールは、ページのスクロールやブラウザの拡大を止めるため、passive にしない
