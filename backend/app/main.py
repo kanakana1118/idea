@@ -59,6 +59,7 @@ class WorkIn(BaseModel):
     depth: int = tree.DEFAULT_DEPTH
     branches: int = tree.DEFAULT_BRANCHES
     random_rate: float | None = None
+    near_score: float = tree.NEAR_START_SCORE
     seed: int | None = None
 
 
@@ -76,10 +77,13 @@ def create_work(body: WorkIn) -> dict:
     check_range("branches", body.branches, 1, tree.MAX_BRANCHES)
     rate = tree.RANDOM_RATES[body.level] if body.random_rate is None else body.random_rate
     check_range("random_rate", rate, 0, 1)
+    check_range("near_score", body.near_score, 0, 1)
     seed = random.randint(0, tree.MAX_SEED) if body.seed is None else body.seed
     check_range("seed", seed, 0, tree.MAX_SEED)
     with db.connect() as conn:
-        return tree.create_work(conn, words, body.level, body.depth, body.branches, rate, seed)
+        return tree.create_work(
+            conn, words, body.level, body.depth, body.branches, rate, seed, body.near_score
+        )
 
 
 @app.get("/api/works/draft")
