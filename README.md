@@ -272,7 +272,7 @@ PR を出したとき・PR に push したときに、GitHub がテストとビ�
   - お気に入りの言葉は、`favorites` の表（`word_id` は `words.id`・足した順の `id`・日時）に持つ。API は `GET /api/favorites`・`POST /api/favorites`（`{"word"}`）・`DELETE /api/favorites?word=…` で、どれも新しい順の一覧 `{"favorites": [{word, created_at}]}` を返す。`words` に無い言葉は 404、もう入っていれば何もしない。作業や完成品を消しても残る
   - 荷札の目印は、`gl/view.ts` の `makeTagGeometry`（札と紐を1つの形に）を `InstanceLayer`（点の描き方を、点と荷札で使い回せるようにした層）で描く。付け根の位置は `layout.ts` の `labelTag`・`dotTag`（文字は四角の右下、点は点の右下）。`planLabels` に `favorites` を渡すと `tags` も返す（`Marker` や `netScene` は変えていない）。色は `--fav`（`tuning.json` の各画面モードの `fav`。デバッグ画面で変えられる）
   - 足す・外すボタンは `components/TagIcon.tsx` の `FavoriteButton`（入っているときは `fav-on` で塗りつぶす。`button.on` という既存のルールとぶつかるので、`on` は使わない）。網と当時の網は `WordTools`（虫眼鏡の右。当時の網は、マウスを乗せた言葉だけ）、削るは `CutList`、詳細は `ResultPanel`。`useIdea.ts` の `toggleFavorite` は、先に画面を変えてから送り、失敗したら戻す
-  - 準備画面は「お気に入りから入れる（N）」で開く一覧（`Prep.tsx`）。押すと候補と同じく入力欄に入り、× で外す
+  - 準備画面は「お気に入りから入れる（N）」で開く一覧（`Prep.tsx`）。押すと候補と同じく入力欄に入る。誤タップを避けるため、この画面からは外せない（外すのは、網・削る・詳細の荷札のボタン）
   - 目視は、本物の DB のコピーで、ヘッドレス Chrome を Playwright で操作して行った（網で足す・外す・荷札が垂れる・削る画面の一覧と星座・詳細の星座と当時の網（マウスを乗せて足す）・準備画面の一覧）。リポジトリには入れていない。起動中の開発用サーバー（`fastapi dev`）は、コードを変えると自動で読み直すので、本物の DB は、そのとき版 5 に移った（完成品7件はそのまま）
 - 012 完成「赤」の棚と詳細（2026-11-23）
   - カードの星座の絵は、Three.js の描画（`GlView`）を1つだけ作り、カードごとに描いて `toDataURL` で画像にして貼る（`gl/thumbs.ts`。カードごとに描画を作ると、ブラウザの WebGL の上限（16個ほど）にかかるため）。絵の中身は `layout.ts` の `thumbScene`（純粋な関数）。画面モードの色が移り変わる間（`data-switching`）は待ってから描く（`whenSettled`。色が途中の値にならないように）。描いたあとの `GPU stall due to ReadPixels` という警告は、`toDataURL` で読むためで、害は無い

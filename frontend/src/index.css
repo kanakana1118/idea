@@ -300,20 +300,14 @@ button.add {
 }
 
 .fav-chip {
-  display: flex;
-  align-items: center;
-  border: 1px solid var(--fav);
-  border-radius: var(--radius);
-}
-
-.fav-chip button {
-  border: 0;
+  border-color: var(--fav);
   background: transparent;
   color: var(--text);
 }
 
-.fav-chip button:disabled {
-  opacity: 0.35;
+.fav-chip:hover:not(:disabled) {
+  border-color: var(--fav);
+  background: var(--panel);
 }
 
 .slider {

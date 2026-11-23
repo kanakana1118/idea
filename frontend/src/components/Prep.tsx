@@ -12,8 +12,7 @@ type Props = {
   onAdd: () => void
   onRemove: (index: number) => void
   onCandidate: (word: string) => void
-  favorites: string[] // お気に入り（新しい順）
-  onRemoveFavorite: (word: string) => void // お気に入りから外す
+  favorites: string[] // お気に入り（新しい順。この画面からは外せない。誤タップを避けるため）
   onReroll: () => void
   onLevel: (level: number) => void
   onGenerate: () => void
@@ -111,17 +110,9 @@ export function Prep(p: Props) {
           ) : (
             <ul className="fav-list" aria-label="お気に入り">
               {p.favorites.map((word) => (
-                <li key={word} className="fav-chip">
-                  <button type="button" disabled={p.busy || typed.includes(word)} onClick={() => p.onCandidate(word)}>
+                <li key={word}>
+                  <button type="button" className="fav-chip" disabled={p.busy || typed.includes(word)} onClick={() => p.onCandidate(word)}>
                     {word}
-                  </button>
-                  <button
-                    type="button"
-                    className="icon"
-                    aria-label={`「${word}」をお気に入りから外す`}
-                    onClick={() => p.onRemoveFavorite(word)}
-                  >
-                    ×
                   </button>
                 </li>
               ))}

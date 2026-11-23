@@ -9,7 +9,7 @@
 
 ## 2026-11-23 20:07〜20:25　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code）
 
-- やったこと: 013 お気に入り。仕様書 `docs/specs/013-favorites.md` と計画 `docs/plan/20261123-2007_013-favorites.md` を書き、`favorites` の表（DB の版 5。版 4 から自動で移る）と API（一覧・足す・外す。`backend/app/favorites.py`）を作った。お気に入りの言葉には、言葉の右下から紐が垂れる荷札の目印を Three.js で付ける（`gl/view.ts` の荷札・`layout.ts` の `labelTag`・`dotTag`。点に間引かれた言葉・外した語の点にも付く）。足す・外すボタンも荷札の形（`components/TagIcon.tsx`）で、網は虫眼鏡の右・削るは左の一覧・詳細は左の欄と当時の網（言葉のそば）に出す。準備画面は「お気に入りから入れる（N）」で開く一覧から、入力欄に入れる・× で外す
+- やったこと: 013 お気に入り。仕様書 `docs/specs/013-favorites.md` と計画 `docs/plan/20261123-2007_013-favorites.md` を書き、`favorites` の表（DB の版 5。版 4 から自動で移る）と API（一覧・足す・外す。`backend/app/favorites.py`）を作った。お気に入りの言葉には、言葉の右下から紐が垂れる荷札の目印を Three.js で付ける（`gl/view.ts` の荷札・`layout.ts` の `labelTag`・`dotTag`。点に間引かれた言葉・外した語の点にも付く）。足す・外すボタンも荷札の形（`components/TagIcon.tsx`）で、網は虫眼鏡の右・削るは左の一覧・詳細は左の欄と当時の網（言葉のそば）に出す。準備画面は「お気に入りから入れる（N）」で開く一覧から、入力欄に入れる（外せない。ユーザーの指示で、誤タップを避けるため）
 - 決まったこと: 目印は荷札（札には何も書かない）・足すボタンも荷札の形（確認なし）・準備画面は開く一覧。色 `fav` を `tuning.json` に足した（仮の値。デバッグ画面で変えられる）。棚のカードの絵には出さない
 - 確かめたこと: `npm run lint`・`npm run build`・`uv run pytest`（76件）が通る。本物の DB のコピーで、ヘッドレス Chrome（Playwright）から、網で足す・外す・荷札が垂れる・削る画面の一覧と星座・詳細の星座と当時の網（マウスを乗せて虫眼鏡と荷札が出る）・準備画面の一覧、を見た。起動中の開発用サーバーが自動で読み直し、本物の DB は版 5 に移った（完成品7件はそのまま）
 - つまずいた点: 荷札のボタンのクラス名 `on` が、既存の `button.on` のルールとぶつかって枠が出たので、`fav-on` に変えた。`Marker`・`netScene` は変えず、`planLabels` に `favorites` を渡す形にした（計画から変更。仕様書に書いた）
