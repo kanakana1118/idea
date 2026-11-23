@@ -289,6 +289,48 @@ def test_v3_migrated_db_has_same_shape_as_new_db(tmp_path, monkeypatch):
     assert shape(old) == shape(new)
 
 
+def make_v4_db(path):
+    """MVP 005 のころの DB（版 4。favorites が無い）に、言葉と完成品を入れたもの。"""
+    conn = sqlite3.connect(path)
+    conn.executescript(db.SCHEMA)
+    conn.execute("DROP TABLE favorites")
+    conn.executescript(
+        "INSERT INTO words (text, origin, common) VALUES ('夜', 'vocab', 1), ('月', 'vocab', 1);"
+        "INSERT INTO works (start_words, seed, settings, model, status, created_at)"
+        " VALUES ('[\"夜\"]', 1, '{}', 'm', 'done', 'x');"
+        "INSERT INTO results (work_id, memo, created_at) VALUES (1, 'メモ', 'x');"
+        "INSERT INTO result_words VALUES (1, 0, 1);"
+        "PRAGMA user_version = 4;"
+    )
+    conn.commit()
+    conn.close()
+
+
+def test_v4_db_is_migrated_to_v5_and_keeps_results(tmp_path, monkeypatch, capsys):
+    old = tmp_path / "v4.db"
+    make_v4_db(old)
+    monkeypatch.setenv("DB_PATH", str(old))
+    db.init_db()
+    assert f"版 4 から {db.SCHEMA_VERSION} に移しました" in capsys.readouterr().out
+    with db.connect() as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
+        assert conn.execute("SELECT memo FROM results").fetchone()["memo"] == "メモ"
+        assert conn.execute("SELECT COUNT(*) FROM result_words").fetchone()[0] == 1
+        assert conn.execute("SELECT COUNT(*) FROM words").fetchone()[0] == 2
+        assert conn.execute("SELECT COUNT(*) FROM favorites").fetchone()[0] == 0
+
+
+def test_v4_migrated_db_has_same_shape_as_new_db(tmp_path, monkeypatch):
+    old = tmp_path / "v4.db"
+    make_v4_db(old)
+    monkeypatch.setenv("DB_PATH", str(old))
+    db.init_db()
+    new = tmp_path / "new.db"
+    monkeypatch.setenv("DB_PATH", str(new))
+    db.init_db()
+    assert shape(old) == shape(new)
+
+
 def test_newer_db_stops_and_is_not_changed(tmp_path, monkeypatch):
     path = tmp_path / "newer.db"
     make_v1_db(path)

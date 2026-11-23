@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Response
 from pydantic import BaseModel
 
-from . import config, db, embed, picks, results, tree, vectors
+from . import config, db, embed, favorites, picks, results, tree, vectors
 
 
 @asynccontextmanager
@@ -209,3 +209,32 @@ def get_results() -> dict:
     """完成品の一覧（新しい順）。"""
     with db.connect() as conn:
         return {"results": results.list_results(conn)}
+
+
+@app.get("/api/favorites")
+def get_favorites() -> dict:
+    """お気に入りの一覧（新しい順）。"""
+    with db.connect() as conn:
+        return {"favorites": favorites.list_favorites(conn)}
+
+
+class FavoriteIn(BaseModel):
+    word: str = ""
+
+
+@app.post("/api/favorites")
+def add_favorite(body: FavoriteIn) -> dict:
+    """言葉をお気に入りに足す（入っていれば何もしない）。一覧を返す。"""
+    word = clean_text(body.word)
+    try:
+        with db.connect() as conn:
+            return {"favorites": favorites.add_favorite(conn, word)}
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+@app.delete("/api/favorites")
+def remove_favorite(word: str = "") -> dict:
+    """言葉をお気に入りから外す（入っていなければ何もしない）。一覧を返す。"""
+    with db.connect() as conn:
+        return {"favorites": favorites.remove_favorite(conn, word.strip())}
