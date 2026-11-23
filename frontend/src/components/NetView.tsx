@@ -30,7 +30,7 @@ const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
  */
 export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; colorsKey: string }) {
   const { camera, markers, lines, trailLines, nearLines, labelMode, current, grow, endGrow, pan, zoom, pickWord } = idea
-  const { favoriteSet, toggleFavorite } = idea
+  const { favoriteSet, toggleFavorite, attrTuning } = idea
   const explore = idea.screen === 'net' // 完成品のページは、読むだけ（虫眼鏡・波紋・伸びは無し）
   const pointers = useRef(new Map<number, Point>())
   const travel = useRef(new Map<number, number>()) // ポインターごとの動いた距離（押したのか、動かしたのかを分ける）
@@ -68,12 +68,12 @@ export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; col
     } else {
       view.setGrowLine(null)
     }
-    view.render({ size, camera, labels: plan.labels, dots: plan.dots, tags: plan.tags })
+    view.render({ size, camera, labels: plan.labels, dots: plan.dots, tags: plan.tags, attr: attrTuning })
     return more
   })
 
   // カメラ・網・画面の大きさ・伸びる線・色が変わったら、次の描画の時に1回だけ描く
-  useEffect(() => redraw(), [redraw, camera, plan, batches, size, growing, colorsKey])
+  useEffect(() => redraw(), [redraw, camera, plan, batches, size, growing, colorsKey, attrTuning])
 
   useEffect(() => {
     // ホイールは、ページのスクロールやブラウザの拡大を止めるため、passive にしない

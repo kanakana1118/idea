@@ -2,6 +2,7 @@
 // 計算（cleanTuning・stageCss など）は純粋な関数。015 から先の段は、自分の数を tuning.json と TUNING_FIELDS に足す。
 import tuningJson from './tuning.json'
 import type { LabelMode, WidthMethod } from './layout'
+import type { AttrTuning } from './attrColor'
 import type { Stage } from './stage'
 
 export type { Stage }
@@ -19,6 +20,7 @@ export type Tuning = {
   text: { labelMode: LabelMode; startFont: number; wordFont: number }
   camera: { minScale: number; maxScale: number }
   cut: { gap: number; maxScale: number; dotAlpha: number; hoverAlpha: number; boneAlpha: number }
+  attr: AttrTuning
   colors: { yellow: string; red: string; stages: Record<Stage, StageColors> }
 }
 
@@ -55,7 +57,7 @@ export type NumberField = { kind: 'number'; group: Group; path: Path; label: str
 export type ChoiceField = { kind: 'choice'; group: Group; path: Path; label: string; options: [string, string][]; now: boolean }
 export type Field = NumberField | ChoiceField
 /** now は「その場で効く」（false は、次の生成・作り直しで効く） */
-export type Group = '網' | '線' | '文字とカメラ' | '削る'
+export type Group = '網' | '線' | '文字とカメラ' | '削る' | '属性の色'
 
 const num = (group: Group, path: Path, label: string, min: number, max: number, step: number, now = true): NumberField => ({
   kind: 'number', group, path, label, min, max, step, now,
@@ -81,6 +83,11 @@ export const TUNING_FIELDS: Field[] = [
   num('削る', ['cut', 'dotAlpha'], '外した語の点の濃さ', 0, 1, 0.05),
   num('削る', ['cut', 'hoverAlpha'], '外した語にカーソルを当てたときの文字の濃さ', 0, 1, 0.05),
   num('削る', ['cut', 'boneAlpha'], '骨組みの線の濃さ', 0, 1, 0.05),
+  num('属性の色', ['attr', 'chroma'], '彩度1あたりの鮮やかさ', 0, 10, 0.5),
+  num('属性の色', ['attr', 'haloContrast'], '輪郭光を付ける明るさの比（これより小さい語に付く）', 1, 8, 0.1),
+  num('属性の色', ['attr', 'haloAlpha'], '輪郭光の濃さ', 0, 1, 0.05),
+  num('属性の色', ['attr', 'glowRadius'], 'まわりの光の広がり（px）', 0, 60, 1),
+  num('属性の色', ['attr', 'glowAlpha'], 'まわりの光の濃さ', 0, 1, 0.05),
 ]
 
 export function getPath(obj: unknown, path: Path): unknown {

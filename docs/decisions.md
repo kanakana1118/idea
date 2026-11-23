@@ -186,8 +186,9 @@ erDiagram
     blob vector
   }
   word_attrs {
+    int id PK
     int word_id FK
-    string attr "色相・明度・季節・熱冷・湿乾・五感・感情"
+    string attr "色相・彩度・明度・季節・熱冷・湿乾・五感・感情・カテゴリ"
     string value_text "赤・夏・視覚など"
     float value_num "明度は0から10、熱冷と湿乾はマイナス1から1"
     string origin "語彙表・推定・編集"
@@ -234,7 +235,7 @@ erDiagram
 ```
 
 - `words`・`embeddings` は、今もある表（`backend/app/db.py`）。ほかは新しく作る。今ある `links` の表は使わないので消す（「7.」）
-- `word_attrs` は1語に何行でも持てるので、五感・感情の複数付けと、絞り込みに向く。今の `words.attrs`（JSON）は、ここへ移す
+- `word_attrs` は1語に何行でも持てるので、五感・感情の複数付けと、絞り込みに向く。014 で作った（DB の版 6）。`words.attrs`（JSON）には、属性ではない語彙表の列（読み・品詞・語釈など）だけが残る
 - 今の `stock` は、`picks` に置き換える
 - 一時ストック＝`status` が「作業中」の `works`（最大1つ）。完成品＝`results`
 - 列の細かい形（型・制約・索引）は、仕様書で決める

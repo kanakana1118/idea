@@ -12,6 +12,7 @@ import { ResultPanel } from './components/ResultPanel'
 import { ResumeChoice } from './components/ResumeChoice'
 import { Status } from './components/Status'
 import { ZoomButtons } from './components/ZoomButtons'
+import { colorByWord } from './attrColor'
 import { PANEL_W } from './layout'
 import { STAGE_MS } from './motion'
 import { refineMix, stageOf } from './stage'
@@ -44,6 +45,9 @@ function App() {
 
   const idea = useIdea(size, tuning)
   const { notify } = idea
+  // 星座（削る画面・詳細ページ）の、言葉ごとの属性の色
+  const cutGlows = useMemo(() => colorByWord(idea.work?.nodes ?? [], tuning.attr.chroma), [idea.work, tuning.attr.chroma])
+  const resultGlows = useMemo(() => colorByWord(idea.resultWork?.nodes ?? [], tuning.attr.chroma), [idea.resultWork, tuning.attr.chroma])
 
   // 色: tuning.json の値から作った CSS を、<style>（main.tsx が入れた）に入れ直す
   useEffect(() => {
@@ -223,6 +227,8 @@ function App() {
                 cutTuning={tuning.cut}
                 minScale={tuning.camera.minScale}
                 colorsKey={colorsKey}
+                glows={resultGlows}
+                attrTuning={tuning.attr}
                 favorites={idea.favoriteSet}
               />
             )
@@ -265,6 +271,8 @@ function App() {
           cutTuning={tuning.cut}
           minScale={tuning.camera.minScale}
           colorsKey={colorsKey}
+          glows={cutGlows}
+          attrTuning={tuning.attr}
           favorites={idea.favoriteSet}
           onToggle={idea.toggleCut}
         />
