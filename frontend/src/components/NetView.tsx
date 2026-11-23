@@ -77,7 +77,7 @@ function draw(canvas: HTMLCanvasElement, scene: Scene, size: Size): Hit[] {
   const y1 = camera.cy + size.h / 2 / s
   const outside = (ax: number, ay: number, bx: number, by: number) =>
     (ax < x0 && bx < x0) || (ax > x1 && bx > x1) || (ay < y0 && by < y0) || (ay > y1 && by > y1)
-  ctx.strokeStyle = cssVar('--line', 'rgba(233, 230, 255, 0.35)')
+  ctx.strokeStyle = cssVar('--line', 'rgba(230, 232, 240, 0.3)')
   ctx.lineCap = 'round'
   for (const group of lines) {
     const c = group.coords
@@ -92,7 +92,7 @@ function draw(canvas: HTMLCanvasElement, scene: Scene, size: Size): Hit[] {
     ctx.stroke()
   }
   // 始まりの言葉への線（一定以上に近い言葉から、その始まりの言葉へ。戻りやすくする）
-  ctx.strokeStyle = cssVar('--accent', '#9ad1ff')
+  ctx.strokeStyle = cssVar('--accent', '#aab0c8')
   for (const l of nearLines) {
     if (outside(l.x1, l.y1, l.x2, l.y2)) continue
     ctx.globalAlpha = l.alpha
@@ -103,7 +103,7 @@ function draw(canvas: HTMLCanvasElement, scene: Scene, size: Size): Hit[] {
     ctx.stroke()
   }
   // 辿った線（辿った順に、言葉どうしをつなぐ）
-  ctx.strokeStyle = cssVar('--accent', '#9ad1ff')
+  ctx.strokeStyle = cssVar('--accent', '#aab0c8')
   for (const l of trailLines) {
     if (outside(l.x1, l.y1, l.x2, l.y2)) continue
     ctx.globalAlpha = l.alpha
@@ -122,9 +122,10 @@ function draw(canvas: HTMLCanvasElement, scene: Scene, size: Size): Hit[] {
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   const colors = {
-    accent: cssVar('--accent', '#9ad1ff'),
-    text: cssVar('--text', '#e9e6ff'),
-    word: cssVar('--word', '#ffd9a0'),
+    accent: cssVar('--accent', '#aab0c8'),
+    text: cssVar('--text', '#e6e8f0'),
+    word: cssVar('--word', '#7e8196'),
+    current: cssVar('--current', '#ffffff'),
   }
   const taken = new Map<number, Rect[]>()
   const hits: Hit[] = []
@@ -150,7 +151,7 @@ function draw(canvas: HTMLCanvasElement, scene: Scene, size: Size): Hit[] {
       hits.push({ text: m.text, x: sx, y: sy, w: DOT_HIT * 2, h: DOT_HIT * 2 })
     }
   }
-  ctx.fillStyle = cssVar('--trail', '#6b6f8a')
+  ctx.fillStyle = cssVar('--trail', '#5d6073')
   for (const alpha of new Set(dots.map((d) => d.alpha))) {
     ctx.globalAlpha = alpha
     ctx.beginPath()

@@ -1,13 +1,99 @@
-/* MVP 003・004（仕様書 003・004）の見た目。仮の画面。色は変数にして、ここに置く */
+/* 006（仕様書 006）: 4つの画面モード（準備・探索・純化・完成）の色と角の丸みは、ここの変数だけで決める。
+   値は仮（sii-nph が直す）。画面モードは、App.tsx が <html data-stage="…"> に付ける */
 :root {
-  --bg: #0f1222;
-  --text: #e9e6ff;
-  --word: #ffd9a0;
-  --accent: #9ad1ff;
-  --trail: #6b6f8a;
-  --line: rgba(233, 230, 255, 0.35);
-  --line-faint: rgba(233, 230, 255, 0.2);
+  /* 全部の段階で同じ値 */
+  --yellow: #d9a400;
+  --red: #d8443a;
+  --dur-stage: 600ms; /* 画面モードが変わるときの色と丸みの移り変わり。motion.ts の STAGE_MS と同じ値にする */
   color-scheme: dark;
+}
+
+/* 準備＝黒。丸み */
+:root,
+:root[data-stage='prep'] {
+  --bg: #07070a;
+  --panel: #101016;
+  --text: #d8d8de;
+  --word: #d8d8de;
+  --accent: #b9b9c6;
+  --accent-text: var(--accent);
+  --current: #ffffff;
+  --trail: #6b6b7a;
+  --line: rgba(216, 216, 222, 0.35);
+  --line-faint: rgba(216, 216, 222, 0.2);
+  --ok: #6ee7a8;
+  --bad: #ff8a8a;
+  --radius: 999px;
+  --radius-panel: 20px;
+}
+
+/* 探索＝白（背景は黒のまま。現在地だけ白） */
+:root[data-stage='explore'] {
+  --bg: #0b0d14;
+  --panel: #12151f;
+  --text: #e6e8f0;
+  --word: #7e8196;
+  --accent: #aab0c8;
+  --accent-text: var(--accent);
+  --current: #ffffff;
+  --trail: #5d6073;
+  --line: rgba(230, 232, 240, 0.3);
+  --line-faint: rgba(230, 232, 240, 0.2);
+  --radius: 12px;
+  --radius-panel: 14px;
+}
+
+/* 純化＝黄（背景は白。アクセントが、--refine-mix（0〜1）で灰から黄へ） */
+:root[data-stage='refine'] {
+  color-scheme: light;
+  --bg: #fbfaf5;
+  --panel: #f0eee4;
+  --text: #1d1c19;
+  --word: #1d1c19;
+  --accent: color-mix(in srgb, var(--yellow) calc(var(--refine-mix, 0) * 100%), #8d8a80);
+  --accent-text: var(--text); /* 黄は白い背景で文字にすると読みにくいので、文字は墨のまま */
+  --current: #1d1c19;
+  --trail: #9b978a;
+  --line: rgba(29, 28, 25, 0.3);
+  --line-faint: rgba(29, 28, 25, 0.2);
+  --ok: #1f8f5a;
+  --bad: #c0392b;
+  --radius: 4px;
+  --radius-panel: 6px;
+}
+
+/* 完成＝赤（暗い背景に明るい線。赤は瓶の飾り（016）に使う） */
+:root[data-stage='done'] {
+  --bg: #0e0b0d;
+  --panel: #1a1517;
+  --text: #ece6e6;
+  --word: #d6cfcf;
+  --accent: #d6cfcf;
+  --accent-text: var(--accent);
+  --current: #ffffff;
+  --trail: #6e6567;
+  --line: rgba(236, 230, 230, 0.35);
+  --line-faint: rgba(236, 230, 230, 0.22);
+  --radius: 0;
+  --radius-panel: 0;
+}
+
+/* 画面モードが変わった直後（App.tsx が STAGE_MS のあいだだけ data-switching を付ける）だけ、色と丸みを滑らかに移す。
+   ふだんから付けておくと、ボタンの上にマウスを乗せたときの色まで遅くなる。動きを減らす設定では --dur-stage が 0 */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-stage: 0ms;
+  }
+}
+
+:root[data-switching] :is(body, button, input, textarea, .panel, .cut-line, .cut-word, .dot) {
+  transition:
+    background-color var(--dur-stage),
+    color var(--dur-stage),
+    border-color var(--dur-stage),
+    border-radius var(--dur-stage),
+    stroke var(--dur-stage),
+    fill var(--dur-stage);
 }
 
 * {
@@ -37,8 +123,8 @@ input {
 button {
   padding: 8px 14px;
   border: 1px solid var(--line-faint);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--bg) 80%, white 6%);
+  border-radius: var(--radius);
+  background: var(--panel);
   cursor: pointer;
 }
 
@@ -53,7 +139,7 @@ button:disabled {
 
 button.primary {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 button:focus-visible,
@@ -89,7 +175,12 @@ input:focus-visible {
 .current {
   margin: 0;
   font-size: 13px;
-  color: var(--accent);
+  color: var(--accent-text);
+}
+
+/* 純化: 黄は文字にすると読みにくいので、下線で見せる */
+:root[data-stage='refine'] .current {
+  border-bottom: 2px solid var(--accent);
 }
 
 .status {
@@ -108,10 +199,16 @@ input:focus-visible {
   background: var(--trail);
 }
 .dot.up {
-  background: #6ee7a8;
+  background: var(--ok);
 }
 .dot.down {
-  background: #ff8a8a;
+  background: var(--bad);
+}
+
+/* 共通のパネル: 地と角の丸み（余白は部品ごと） */
+.panel {
+  background: var(--panel);
+  border-radius: var(--radius-panel);
 }
 
 .notice {
@@ -123,8 +220,6 @@ input:focus-visible {
   max-width: calc(100vw - 32px);
   margin: 0;
   padding: 8px 14px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--bg) 85%, white 10%);
   font-size: 14px;
 }
 
@@ -179,8 +274,8 @@ input:focus-visible {
   padding: 12px 16px;
   font-size: 18px;
   border: 1px solid var(--line-faint);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--bg) 80%, white 4%);
+  border-radius: var(--radius);
+  background: var(--panel);
 }
 
 .input-row input::placeholder {
@@ -299,8 +394,6 @@ button.on {
   padding: 6px 8px;
   overflow-y: auto;
   list-style: none;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--bg) 85%, white 6%);
   font-size: 13px;
 }
 
@@ -316,7 +409,7 @@ button.on {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .pick-list li button.icon {
@@ -327,8 +420,6 @@ button.on {
 .pick-empty {
   margin: 0;
   padding: 6px 8px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--bg) 85%, white 6%);
   font-size: 13px;
   color: var(--trail);
 }
@@ -348,8 +439,6 @@ button.on {
   gap: 12px;
   margin: 0;
   padding: 6px 6px 6px 14px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--bg) 85%, white 10%);
   font-size: 14px;
 }
 
@@ -360,7 +449,16 @@ button.on {
   display: block;
 }
 
+/* 星座: 線は --accent（純化では灰から黄へ）、言葉は読みやすい色のまま */
+.cut-line {
+  stroke: var(--accent);
+  stroke-width: 3;
+  stroke-opacity: 0.9;
+  stroke-linecap: round;
+}
+
 .cut-word {
+  fill: var(--text);
   cursor: pointer;
   user-select: none;
 }
@@ -368,7 +466,7 @@ button.on {
 .warn {
   margin: 0;
   font-size: 13px;
-  color: #ff8a8a;
+  color: var(--bad);
 }
 
 /* ---- 左の欄（メモ・完成品） ---- */
@@ -384,8 +482,6 @@ button.on {
   gap: 8px;
   padding: 10px;
   overflow-y: auto;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--bg) 85%, white 6%);
   font-size: 13px;
 }
 
@@ -393,7 +489,7 @@ button.on {
   margin: 0;
   font-size: 13px;
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .side-panel ol {
@@ -408,7 +504,7 @@ button.on {
   resize: none;
   padding: 6px 8px;
   border: 1px solid var(--line-faint);
-  border-radius: 6px;
+  border-radius: min(var(--radius-panel), 12px);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -479,6 +575,7 @@ button.result-item {
   width: 100%;
   padding: 10px 12px;
   text-align: left;
+  border-radius: var(--radius-panel);
 }
 
 .result-starts {
@@ -487,7 +584,7 @@ button.result-item {
 
 .result-words {
   grid-column: 1 / -1;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .result-memo {
@@ -495,4 +592,20 @@ button.result-item {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   color: var(--trail);
+}
+
+/* ---- 確認（<dialog>。ConfirmDialog.tsx） ---- */
+dialog.confirm {
+  max-width: min(420px, calc(100vw - 32px));
+  padding: 20px 24px;
+  border: 1px solid var(--line-faint);
+  color: var(--text);
+}
+
+dialog.confirm::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.confirm-message {
+  margin: 0 0 16px;
 }

@@ -11,9 +11,9 @@ export function PickList({ picks, onRemove, onClear }: Props) {
   return (
     <aside className="pick-list" aria-label="ピックの一覧">
       {picks.length === 0 ? (
-        <p className="pick-empty">言葉を押すと、ピックになります</p>
+        <p className="pick-empty panel">言葉を押すと、ピックになります</p>
       ) : (
-        <ol>
+        <ol className="panel">
           {picks.map((p, i) => (
             <li key={i}>
               <span className="pick-word">
