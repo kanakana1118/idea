@@ -86,7 +86,7 @@
   }
 }
 
-:root[data-switching] :is(body, button, input, textarea, .panel, .cut-line, .cut-word, .dot) {
+:root[data-switching] :is(body, button, input, textarea, .panel, .dot, .gl-probe) {
   transition:
     background-color var(--dur-stage),
     color var(--dur-stage),
@@ -343,8 +343,27 @@ button.add {
   cursor: grabbing;
 }
 
-.net-canvas {
+.gl-canvas {
   display: block;
+}
+
+/* Three.js が色を読むための、見えない要素（gl/color.ts）。色が変わるときの transition を読むため、消さずに置く */
+.gl-probe {
+  position: fixed;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.gl-failed {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  margin: 0;
+  transform: translate(-50%, -50%);
+  color: var(--word);
 }
 
 .zoom-buttons {
@@ -447,20 +466,6 @@ button.on {
   position: fixed;
   inset: 0;
   display: block;
-}
-
-/* 星座: 線は --accent（純化では灰から黄へ）、言葉は読みやすい色のまま */
-.cut-line {
-  stroke: var(--accent);
-  stroke-width: 3;
-  stroke-opacity: 0.9;
-  stroke-linecap: round;
-}
-
-.cut-word {
-  fill: var(--text);
-  cursor: pointer;
-  user-select: none;
 }
 
 .warn {

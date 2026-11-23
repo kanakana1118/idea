@@ -17,7 +17,11 @@ import {
   startPositions,
   zoomAt,
   type Camera,
+  type LabelMode,
+  type LineGroup,
+  type Marker,
   type Point,
+  type Segment,
   type Size,
 } from './layout'
 
@@ -26,26 +30,7 @@ export type { Size } from './layout'
 export type Screen = 'resume' | 'input' | 'confirm' | 'net' | 'cut' | 'results' | 'result'
 /** 札: 始まりの言葉の候補。on は「入れた」、off（半透明）は「外した」 */
 export type Card = { text: string; on: boolean; random: boolean }
-/** 線。太さの段（0〜9）ごとに、[x1, y1, x2, y2, …] を並べた配列 */
-export type LineGroup = { width: number; alpha: number; coords: Float32Array }
-/** 描く言葉。priority の小さい順に、文字の場所を取る（重ならないものだけ出すとき） */
-export type Marker = {
-  text: string
-  x: number
-  y: number
-  index: number
-  start: boolean
-  current: boolean
-  font: number
-  bold: boolean
-  color: 'accent' | 'text' | 'word' | 'current'
-  alpha: number
-}
-/** 線分（星座の線・始まりの言葉への線） */
-export type Segment = { x1: number; y1: number; x2: number; y2: number; width: number; alpha: number }
-
-/** 文字の間引き方: N 個に1個（拡大率で決まる）／重ならないものだけ出す（画面の上で重なる文字を点にする） */
-export type LabelMode = 'step' | 'free'
+export type { LabelMode, LineGroup, Marker, Segment } from './layout'
 export const MAX_START = 5 // 始まりの言葉の数（バックエンドの MAX_START_WORDS と同じ）
 export const LEVEL_COUNT = 5 // 意外さのつまみの段の数（バックエンドの RANDOM_RATES と同じ）
 export const MAX_RESULT_WORDS = 10 // 削った後の語の上限（バックエンドの MAX_RESULT_WORDS と同じ）
