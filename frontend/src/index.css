@@ -223,7 +223,7 @@ input:focus-visible {
   font-size: 14px;
 }
 
-/* ---- 始まりの画面（入力・確かめる） ---- */
+/* ---- 準備の画面（入力・候補・つまみ） ---- */
 .start {
   position: fixed;
   inset: 0;
@@ -313,8 +313,20 @@ button.add {
   color: var(--word);
 }
 
-.card.off {
+.card:disabled {
   opacity: 0.35;
+}
+
+.candidates {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.candidates-label {
+  font-size: 13px;
+  color: var(--trail);
 }
 
 .slider {

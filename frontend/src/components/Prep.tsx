@@ -1,19 +1,24 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react'
-import { MAX_START } from '../useIdea'
+import { MAX_START, typedWords } from '../useIdea'
 
 type Props = {
   inputs: string[]
-  canSubmit: boolean // 空でない言葉が1つ以上
+  candidates: string[] | null // 候補（null は取ってくる途中）
+  candidatesFailed: boolean
+  level: number
+  levels: number
   busy: boolean
   onChange: (index: number, value: string) => void
   onAdd: () => void
   onRemove: (index: number) => void
-  onSubmit: () => void // 「札にする」
-  onRandom: () => void // 「思いつかない」
+  onCandidate: (word: string) => void
+  onReroll: () => void
+  onLevel: (level: number) => void
+  onGenerate: () => void
 }
 
-/** 始まりの画面（入力）: 入力欄は1つから、5つまで足せる（「＋」か、入力欄の中で Shift+Enter） */
-export function StartInput(p: Props) {
+/** 準備の画面: 言葉を入れる・候補から入れる・意外さを決める・生成する、を1画面で行う */
+export function Prep(p: Props) {
   const fields = useRef<(HTMLInputElement | null)[]>([])
   const focusAfterAdd = useRef<number | null>(null) // Shift+Enter で足したあと、カーソルを移す欄の番号
   useEffect(() => {
@@ -30,6 +35,8 @@ export function StartInput(p: Props) {
     focusAfterAdd.current = p.inputs.length
     p.onAdd()
   }
+
+  const typed = typedWords(p.inputs)
 
   return (
     <section className="start">
@@ -49,12 +56,14 @@ export function StartInput(p: Props) {
               aria-label={`始まりの言葉 ${i + 1}`}
               maxLength={50}
               autoFocus={i === 0}
+              disabled={p.busy}
             />
             {p.inputs.length > 1 && (
               <button
                 type="button"
                 className="icon"
                 aria-label={`入力欄 ${i + 1} を消す`}
+                disabled={p.busy}
                 onClick={() => p.onRemove(i)}
               >
                 ×
@@ -63,17 +72,49 @@ export function StartInput(p: Props) {
           </div>
         ))}
         {p.inputs.length < MAX_START && (
-          <button type="button" className="add" onClick={p.onAdd}>
+          <button type="button" className="add" disabled={p.busy} onClick={p.onAdd}>
             ＋ 入力欄を足す
           </button>
         )}
       </div>
-      <div className="actions">
-        <button type="button" className="primary" disabled={!p.canSubmit || p.busy} onClick={p.onSubmit}>
-          札にする
+      <div className="candidates">
+        <span className="candidates-label">候補</span>
+        <div className="cards">
+          {p.candidates === null && !p.candidatesFailed && <span className="hint">候補を探しています…</span>}
+          {p.candidatesFailed && <span className="hint">候補を取れませんでした</span>}
+          {p.candidates?.map((word) => (
+            <button
+              type="button"
+              key={word}
+              className="card"
+              disabled={p.busy || typed.includes(word)}
+              onClick={() => p.onCandidate(word)}
+            >
+              {word}
+            </button>
+          ))}
+        </div>
+        <button type="button" disabled={p.busy || (p.candidates === null && !p.candidatesFailed)} onClick={p.onReroll}>
+          選び直す
         </button>
-        <button type="button" disabled={p.busy} onClick={p.onRandom}>
-          思いつかない（ランダム）
+      </div>
+      <label className="slider">
+        <span>近い</span>
+        <input
+          type="range"
+          min={0}
+          max={p.levels - 1}
+          step={1}
+          value={p.level}
+          disabled={p.busy}
+          onChange={(e) => p.onLevel(Number(e.target.value))}
+          aria-label="近い ↔ 意外"
+        />
+        <span>意外</span>
+      </label>
+      <div className="actions">
+        <button type="button" className="primary" disabled={typed.length === 0 || p.busy} onClick={p.onGenerate}>
+          {p.busy ? '網を作っています…' : '生成する'}
         </button>
       </div>
     </section>

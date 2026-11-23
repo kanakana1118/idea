@@ -14,7 +14,7 @@ export function stageOf(screen: Screen): Stage {
     case 'result':
       return 'done'
     default:
-      return 'prep' // resume・input・confirm
+      return 'prep' // resume・prep
   }
 }
 
