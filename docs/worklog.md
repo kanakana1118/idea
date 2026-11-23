@@ -7,6 +7,13 @@
 
 ---
 
+## 2026-11-23 16:39〜17:00　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code）
+
+- やったこと: 008 準備「黒」。仕様書 `docs/specs/008-prep.md` と計画 `docs/plan/20261123-1639_008-prep.md` を書き、入力と確かめる（札）を1つの準備画面（`components/Prep.tsx`）にまとめた。`Screen` の `input`・`confirm` を `prep` 1つにし、`StartInput.tsx`・`StartConfirm.tsx` を消した。状態は `useIdea.ts` の `candidates`・`addCandidate`・`rerollCandidates`
+- 決まったこと: 入力欄（1〜5個）は残し、下にランダムの候補5語を出す（開くと出ている。押すと一番上の空の入力欄に入る。欄が無ければ足し、5つ埋まっていたら通知）。「続きから／初めから」は、今までどおり準備の前に聞く
+- 確かめたこと: `npm run lint`・`npm run build`・`uv run pytest` が通る。本物の DB のコピーで、ヘッドレス Chrome（Playwright）から、候補が出る・押して入る・欄が足される・選び直しで入力欄が残る・Shift+Enter・5つで通知・生成・始まりに戻る → 続きから／初めから（確認）・候補が取れないときも手で入れて生成できる、を見た
+- 次: 009 探索「白」（担当は2人で決める）
+
 ## 2026-11-23 16:07〜16:35　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code）
 
 - やったこと: 007 Three.js への描き替え。仕様書 `docs/specs/007-threejs.md` と計画 `docs/plan/20261123-1607_007-threejs.md` を書き、網（`NetView`）と削る画面の星座（`CutView`）を Three.js で描き替えた（完成品のページは `NetView` のまま）。`gl/`（view・text・lines・color・useGlView）を新設し、文字の間引き・当たり判定は `layout.ts` の純粋な関数（`planLabels`・`hitTest`・`toScreen`）に移した。入れたのは `three@0.187.0`・`@types/three@0.187.0` だけ

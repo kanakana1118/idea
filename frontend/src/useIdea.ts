@@ -1,4 +1,4 @@
-// 画面の状態と操作（続きから → 始まり → 確かめる → 網 ⇄ 削る）。画面の部品（components/）は、ここから受け取った値を描くだけにする。
+// 画面の状態と操作（続きから → 準備 → 網 ⇄ 削る）。画面の部品（components/）は、ここから受け取った値を描くだけにする。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as api from './api'
 import { MOVE_MS, reducedMotion } from './motion'
@@ -27,9 +27,7 @@ import {
 
 export type { Size } from './layout'
 
-export type Screen = 'resume' | 'input' | 'confirm' | 'net' | 'cut' | 'results' | 'result'
-/** 札: 始まりの言葉の候補。on は「入れた」、off（半透明）は「外した」 */
-export type Card = { text: string; on: boolean; random: boolean }
+export type Screen = 'resume' | 'prep' | 'net' | 'cut' | 'results' | 'result'
 export type { LabelMode, LineGroup, Marker, Segment } from './layout'
 export const MAX_START = 5 // 始まりの言葉の数（バックエンドの MAX_START_WORDS と同じ）
 export const LEVEL_COUNT = 5 // 意外さのつまみの段の数（バックエンドの RANDOM_RATES と同じ）
@@ -50,25 +48,11 @@ export function typedWords(inputs: string[]): string[] {
   return [...new Set(inputs.map((v) => v.trim()).filter(Boolean))]
 }
 
-/** base の札に、ランダムの語を足す。すでにある言葉は足さない。入れた札が5つになったら、残りは外した札 */
-function mergeRandom(base: Card[], words: string[]): Card[] {
-  const seen = new Set(base.map((c) => c.text))
-  let on = base.filter((c) => c.on).length
-  const added: Card[] = []
-  for (const text of words) {
-    if (seen.has(text)) continue
-    seen.add(text)
-    const isOn = on < MAX_START
-    if (isOn) on++
-    added.push({ text, on: isOn, random: true })
-  }
-  return [...base, ...added]
-}
-
 export function useIdea(size: Size) {
-  const [screen, setScreen] = useState<Screen>('input')
+  const [screen, setScreen] = useState<Screen>('prep')
   const [inputs, setInputs] = useState<string[]>([''])
-  const [cards, setCards] = useState<Card[]>([])
+  const [candidates, setCandidates] = useState<string[] | null>(null) // 始まりの言葉の候補（ランダム5語）。null は取ってくる途中
+  const [candidatesFailed, setCandidatesFailed] = useState(false)
   const [level, setLevel] = useState(0)
   const [labelMode, setLabelMode] = useState<LabelMode>('free')
   const [picks, setPicksState] = useState<api.PickItem[]>([]) // ピック（押した順。辿った言葉と同じ）。最後が現在地（1つだけ）
@@ -90,8 +74,8 @@ export function useIdea(size: Size) {
   const picksRef = useRef<api.PickItem[]>([])
   const cutRef = useRef<string[]>([])
   const memoRef = useRef('')
-  const screenRef = useRef<Screen>('input')
-  const returnTo = useRef<Screen>('input') // 完成品の一覧の「戻る」で戻る画面
+  const screenRef = useRef<Screen>('prep')
+  const returnTo = useRef<Screen>('prep') // 完成品の一覧の「戻る」で戻る画面
   const savedCamera = useRef<Camera | null>(null) // 完成品のページを開く前の、網のカメラ
   const workIdRef = useRef<number | null>(null)
   // 保存の順番（ピックと外した語を、1つずつ、順に送る。待っている間に変わったら、最新を1回だけ送る）
@@ -153,9 +137,9 @@ export function useIdea(size: Size) {
       .then((w) => {
         if (!alive || !w) return
         setDraft(w)
-        setScreen((cur) => (cur === 'input' ? 'resume' : cur))
+        setScreen((cur) => (cur === 'prep' ? 'resume' : cur))
       })
-      .catch(() => undefined) // 届かないときは、そのまま入力の画面
+      .catch(() => undefined) // 届かないときは、そのまま準備の画面
     return () => {
       alive = false
     }
@@ -304,65 +288,46 @@ export function useIdea(size: Size) {
     [],
   )
 
-  const typedCards = useCallback(
-    (): Card[] => typedWords(inputs).map((text) => ({ text, on: true, random: false })),
-    [inputs],
-  )
-
-  /** 「札にする」 */
-  const toCards = useCallback(() => {
-    const base = typedCards()
-    if (base.length === 0) return
-    setCards(base)
-    setScreen('confirm')
-  }, [typedCards])
-
-  /** 「思いつかない」: 入力した言葉の札に、ランダムの5語を足す */
-  const toCardsRandom = useCallback(async () => {
-    setBusy(true)
-    try {
-      const words = await api.randomStart()
-      setCards(mergeRandom(typedCards(), words))
-      setScreen('confirm')
-    } catch (e) {
-      showNotice(message(e))
-    } finally {
-      setBusy(false)
+  // ---- 候補 ----
+  // 準備の画面になって、候補がまだ無いとき（初めて・選び直し・作りかけを消したあと）に、5語を取ってくる
+  useEffect(() => {
+    if (screen !== 'prep' || candidates !== null || candidatesFailed) return
+    let alive = true
+    api
+      .randomStart()
+      .then((words) => alive && setCandidates(words))
+      .catch(() => alive && setCandidatesFailed(true))
+    return () => {
+      alive = false
     }
-  }, [typedCards, showNotice])
+  }, [screen, candidates, candidatesFailed])
 
-  // ---- 確かめる ----
-  const toggleCard = useCallback(
-    (i: number) => {
-      const card = cards[i]
-      if (!card) return
-      if (!card.on && cards.filter((c) => c.on).length >= MAX_START) {
-        showNotice(`入れられる札は${MAX_START}つまでです`)
-        return
-      }
-      setCards(cards.map((c, k) => (k === i ? { ...c, on: !c.on } : c)))
+  /** 「選び直す」: 候補の5語だけを入れ替える（入力欄はそのまま） */
+  const rerollCandidates = useCallback(() => {
+    setCandidatesFailed(false)
+    setCandidates(null)
+  }, [])
+
+  /** 候補を押す: 一番上の空の入力欄に入れる。空が無く5つ未満なら、欄を足す。5つ埋まっていたら通知 */
+  const addCandidate = useCallback(
+    (word: string) => {
+      if (typedWords(inputs).includes(word)) return
+      const empty = inputs.findIndex((v) => v.trim() === '')
+      if (empty >= 0) setInputs(inputs.map((v, k) => (k === empty ? word : v)))
+      else if (inputs.length < MAX_START) setInputs([...inputs, word])
+      else showNotice(`始まりの言葉は${MAX_START}つまでです`)
     },
-    [cards, showNotice],
+    [inputs, showNotice],
   )
 
-  /** 「選び直す」: ランダムの札だけを、新しい5語に入れ替える */
-  const reroll = useCallback(async () => {
-    setBusy(true)
-    try {
-      const words = await api.randomStart()
-      setCards((cur) => mergeRandom(cur.filter((c) => !c.random), words))
-    } catch (e) {
-      showNotice(message(e))
-    } finally {
-      setBusy(false)
-    }
-  }, [showNotice])
-
-  const back = useCallback(() => setScreen('input'), [])
+  const resetCandidates = useCallback(() => {
+    setCandidates(null)
+    setCandidatesFailed(false)
+  }, [])
 
   /** 「生成する」: 入れた札で網を作って、網の画面へ */
   const generate = useCallback(async () => {
-    const words = cards.filter((c) => c.on).map((c) => c.text)
+    const words = typedWords(inputs)
     if (words.length === 0 || busy) return
     setBusy(true)
     try {
@@ -386,7 +351,7 @@ export function useIdea(size: Size) {
     } finally {
       setBusy(false)
     }
-  }, [cards, level, busy, showNotice, refreshHealth, setCameraNow, fitToReveal])
+  }, [inputs, level, busy, showNotice, refreshHealth, setCameraNow, fitToReveal])
 
   /** 「始まりに戻る」: 網を閉じて、「続きから／初めから」へ（作りかけはそのまま残る） */
   const restart = useCallback(() => {
@@ -394,11 +359,11 @@ export function useIdea(size: Size) {
     if (net) setDraft({ ...net.work, picks: picksRef.current, cut: cutRef.current, memo: memoRef.current })
     setNet(null)
     setUndo(null)
-    setCards([])
+    resetCandidates()
     setInputs([''])
     setLevel(0)
     setScreen('resume')
-  }, [stopMove, net])
+  }, [stopMove, net, resetCandidates])
 
   /** 「続きから」: 作りかけの網を開く。現在地があれば、そこを中心にする */
   const continueDraft = useCallback(() => {
@@ -419,7 +384,7 @@ export function useIdea(size: Size) {
     setScreen('net')
   }, [draft, setCameraNow, fitToReveal])
 
-  /** 「初めから」: 確認してから、作りかけを消して、入力へ */
+  /** 「初めから」: 確認してから、作りかけを消して、準備へ */
   const discardDraft = useCallback(async () => {
     if (!draft || busy) return
     if (!(await ask('続きのデータは消えますが、よいですか', '消す'))) return
@@ -428,15 +393,15 @@ export function useIdea(size: Size) {
       await api.deleteWork(draft.id)
       setDraft(null)
       setInputs([''])
-      setCards([])
+      resetCandidates()
       setLevel(0)
-      setScreen('input')
+      setScreen('prep')
     } catch (e) {
       showNotice(message(e))
     } finally {
       setBusy(false)
     }
-  }, [draft, busy, showNotice, ask])
+  }, [draft, busy, showNotice, ask, resetCandidates])
 
   // ---- 網のカメラ（続き） ----
   const pan = useCallback(
@@ -702,7 +667,7 @@ export function useIdea(size: Size) {
   /** 一覧の「戻る」: 一覧を開く前の画面へ */
   const closeResults = useCallback(() => {
     const to = returnTo.current
-    setScreen((to === 'net' || to === 'cut') && !net ? 'input' : to)
+    setScreen((to === 'net' || to === 'cut') && !net ? 'prep' : to)
   }, [net])
 
   /** 完成品のページに入る（開く前の網のカメラは覚えておく） */
@@ -760,16 +725,16 @@ export function useIdea(size: Size) {
       setMemoState('')
       setUndo(null)
       setInputs([''])
-      setCards([])
+      resetCandidates()
       setLevel(0)
-      returnTo.current = 'input'
+      returnTo.current = 'prep'
       showResult(work)
     } catch (e) {
       showNotice(message(e))
     } finally {
       setBusy(false)
     }
-  }, [net, busy, remaining, showResult, showNotice, ask])
+  }, [net, busy, remaining, showResult, showNotice, ask, resetCandidates])
 
   const onResult = screen === 'result' && resultView !== null
 
@@ -782,12 +747,10 @@ export function useIdea(size: Size) {
     setInput,
     addInput,
     removeInput,
-    toCards,
-    toCardsRandom,
-    cards,
-    toggleCard,
-    reroll,
-    back,
+    candidates,
+    candidatesFailed,
+    rerollCandidates,
+    addCandidate,
     level,
     setLevel,
     generate,

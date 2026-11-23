@@ -4,11 +4,10 @@ import { CutView } from './components/CutView'
 import { MemoPanel } from './components/MemoPanel'
 import { NetView } from './components/NetView'
 import { PickList } from './components/PickList'
+import { Prep } from './components/Prep'
 import { ResultList } from './components/ResultList'
 import { ResultPanel } from './components/ResultPanel'
 import { ResumeChoice } from './components/ResumeChoice'
-import { StartConfirm } from './components/StartConfirm'
-import { StartInput } from './components/StartInput'
 import { Status } from './components/Status'
 import { ZoomButtons } from './components/ZoomButtons'
 import { PANEL_W } from './layout'
@@ -18,7 +17,6 @@ import {
   LEVEL_COUNT,
   MAX_MEMO,
   MAX_RESULT_WORDS,
-  typedWords,
   useIdea,
   type LabelMode,
   type Size,
@@ -122,28 +120,20 @@ function App() {
           onDiscard={() => void idea.discardDraft()}
         />
       )}
-      {idea.screen === 'input' && (
-        <StartInput
+      {idea.screen === 'prep' && (
+        <Prep
           inputs={idea.inputs}
-          canSubmit={typedWords(idea.inputs).length > 0}
+          candidates={idea.candidates}
+          candidatesFailed={idea.candidatesFailed}
+          level={idea.level}
+          levels={LEVEL_COUNT}
           busy={idea.busy}
           onChange={idea.setInput}
           onAdd={idea.addInput}
           onRemove={idea.removeInput}
-          onSubmit={idea.toCards}
-          onRandom={() => void idea.toCardsRandom()}
-        />
-      )}
-      {idea.screen === 'confirm' && (
-        <StartConfirm
-          cards={idea.cards}
-          level={idea.level}
-          levels={LEVEL_COUNT}
-          busy={idea.busy}
-          onToggle={idea.toggleCard}
+          onCandidate={idea.addCandidate}
+          onReroll={idea.rerollCandidates}
           onLevel={idea.setLevel}
-          onReroll={() => void idea.reroll()}
-          onBack={idea.back}
           onGenerate={() => void idea.generate()}
         />
       )}
