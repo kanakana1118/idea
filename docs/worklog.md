@@ -7,6 +7,14 @@
 
 ---
 
+## 2026-11-23 20:07〜20:25　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code）
+
+- やったこと: 013 お気に入り。仕様書 `docs/specs/013-favorites.md` と計画 `docs/plan/20261123-2007_013-favorites.md` を書き、`favorites` の表（DB の版 5。版 4 から自動で移る）と API（一覧・足す・外す。`backend/app/favorites.py`）を作った。お気に入りの言葉には、言葉の右下から紐が垂れる荷札の目印を Three.js で付ける（`gl/view.ts` の荷札・`layout.ts` の `labelTag`・`dotTag`。点に間引かれた言葉・外した語の点にも付く）。足す・外すボタンも荷札の形（`components/TagIcon.tsx`）で、網は虫眼鏡の右・削るは左の一覧・詳細は左の欄と当時の網（言葉のそば）に出す。準備画面は「お気に入りから入れる（N）」で開く一覧から、入力欄に入れる・× で外す
+- 決まったこと: 目印は荷札（札には何も書かない）・足すボタンも荷札の形（確認なし）・準備画面は開く一覧。色 `fav` を `tuning.json` に足した（仮の値。デバッグ画面で変えられる）。棚のカードの絵には出さない
+- 確かめたこと: `npm run lint`・`npm run build`・`uv run pytest`（76件）が通る。本物の DB のコピーで、ヘッドレス Chrome（Playwright）から、網で足す・外す・荷札が垂れる・削る画面の一覧と星座・詳細の星座と当時の網（マウスを乗せて虫眼鏡と荷札が出る）・準備画面の一覧、を見た。起動中の開発用サーバーが自動で読み直し、本物の DB は版 5 に移った（完成品7件はそのまま）
+- つまずいた点: 荷札のボタンのクラス名 `on` が、既存の `button.on` のルールとぶつかって枠が出たので、`fav-on` に変えた。`Marker`・`netScene` は変えず、`planLabels` に `favorites` を渡す形にした（計画から変更。仕様書に書いた）
+- 次: 014 属性の色（担当は2人で決める）。2人の PC で、荷札の大きさ・位置・色を触って、数を直す
+
 ## 2026-11-23 19:01〜19:30　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code）
 
 - やったこと: 012 完成「赤」の棚と詳細。仕様書 `docs/specs/012-shelf.md` と計画 `docs/plan/20261123-1901_012-shelf.md` を書き、完成品の一覧を棚に作り替えた。角ばったカード（星座の絵・始まりの言葉・日付）を、棚板の上に段ごとに並べる（`components/ResultList.tsx`）。カードの星座の絵は、Three.js の描画を1つだけ作ってカードごとに画像にして貼る（`gl/thumbs.ts`・`layout.ts` の `thumbScene`）。詳細ページは、星座（011 と同じ形・読むだけ）と「当時の網」（辿った言葉それぞれの隣まで全部出す）を切り替える。`GET /api/results` の1件に `picks` を足した（DB の形は変えない）。作業中の網の計算（`visibleWords`・`netScene`）を `layout.ts` に移し、当時の網と共有した

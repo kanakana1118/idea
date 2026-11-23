@@ -37,6 +37,7 @@
 - [x] 009 UI/UX の探索「白」: 端の UI を左の列に集める・言葉のそばの虫眼鏡（Google 検索）・補助線を控えめに・押したときの波紋・ピックで辿った線が伸びる（[docs/specs/009-explore.md](docs/specs/009-explore.md)）
 - [x] 011 UI/UX の削る「黄」: 星座を左右の欄の間に大きく置き、重なる星を押し広げる。外した語は淡い点と骨組みの線（カーソルを当てると薄い文字）。左に語数「N / 10語」と一覧、右にメモと完成（[docs/specs/011-cut.md](docs/specs/011-cut.md)）
 - [x] 012 UI/UX の完成「赤」の棚と詳細: 完成品を、星座の絵・始まりの言葉・日付の角ばったカードで棚板に並べる。詳細ページは星座（011 と同じ形・読むだけ）と、辿った言葉の選択肢まで出す「当時の網」の切り替え（[docs/specs/012-shelf.md](docs/specs/012-shelf.md)）
+- [x] 013 UI/UX のお気に入り: 言葉を荷札の形のボタンで足す・外す（網・削る・詳細ページと当時の網）。お気に入りの言葉に荷札の目印が付き、準備画面の一覧から始まりの言葉に入れられる（`favorites` の表（DB の版 5）と API。[docs/specs/013-favorites.md](docs/specs/013-favorites.md)）
 - [x] 010 UI/UX のデバッグ画面: 網と線・文字とカメラの数と、4つの画面モードの色を、触りながら変えて、`tuning.json` に書き込む（Ctrl+Alt+Shift+D。[docs/specs/010-debug.md](docs/specs/010-debug.md)）
 
 ## 準備
@@ -109,7 +110,7 @@ embedder は無くても画面は動く（辞書にある言葉は、ベクト�
 
 DB の形の版（`backend/app/db.py` の `SCHEMA_VERSION`）は、DB の中の `PRAGMA user_version` に持つ。
 
-- **表の足し引きだけの変更は、自動で移る**: 起動（とseed）のときに、古い版を `MIGRATIONS` の手順で新しい版に書き換える（言葉とベクトルはそのまま。seed はやり直さない）。003 では、版 1 → 2 で `works`・`tree_edges` を足し、`links`・`stock` を消した（001 のストックは消える）。004 では、版 2 → 3 で `picks` を足し、`works.cut_words` の列を足す。005 では、版 3 → 4 で `results`・`result_words` を足し、`works.memo` の列を足す
+- **表の足し引きだけの変更は、自動で移る**: 起動（とseed）のときに、古い版を `MIGRATIONS` の手順で新しい版に書き換える（言葉とベクトルはそのまま。seed はやり直さない）。003 では、版 1 → 2 で `works`・`tree_edges` を足し、`links`・`stock` を消した（001 のストックは消える）。004 では、版 2 → 3 で `picks` を足し、`works.cut_words` の列を足す。005 では、版 3 → 4 で `results`・`result_words` を足し、`works.memo` の列を足す。013 では、版 4 → 5 で `favorites` を足す
 - **作り直しが要る**のは、次のとき:
   - 語彙表（`backend/data/vocab_common.csv`・`vocab.csv`）を入れ替えたとき（読み込みは足すだけなので、古い言葉が残るため）
   - 版 0（000・001 のころの DB）や、アプリより新しい版の DB。バックエンドの起動と seed が止まり、同じコマンドが案内として出る
@@ -118,6 +119,7 @@ DB の形の版（`backend/app/db.py` の `SCHEMA_VERSION`）は、DB の中の 
 rm backend/data/idea.db && cd backend && uv run python -m app.seed
 ```
 
+- **013 をマージしたら**、012 までの DB（版 4）は、バックエンドを起動すれば自動で版 5 になる（作り直さなくてよい。完成品・作りかけの網はそのまま残る）
 - **005 をマージしたら**、004 までの DB（版 3）は、バックエンドを起動すれば自動で版 4 になる（作り直さなくてよい。版 2 でも、版 3 を通って自動で版 4 になる）。作りかけの網もそのまま残る
 - 002 のマージ後は、古い DB ではバックエンドが起動しない（Mac・Windows とも 003 までに作り直し済み。以後の表の足し引きだけの変更は自動で移り、語彙表やモデルを替えるときだけ作り直す）
 - ブランチを行き来するなど、作り直したくないときは、環境変数 `DB_PATH` で DB を分ける（例 `DB_PATH=data/other.db`。seed とバックエンドの両方に付ける）
@@ -266,6 +268,12 @@ PR を出したとき・PR に push したときに、GitHub がテストとビ�
   - 確認は `window.confirm` をやめて、`<dialog>` の部品（`ConfirmDialog.tsx`）にした。`useIdea.ts` の `ask()` が答えを待つ
   - 目視は、本物の DB のコピーで、ヘッドレス Chrome を Playwright で操作して行った（4つの画面モードのスクリーンショット・確認の Esc・動きを減らす設定）。embedder なしで動いた。リポジトリには入れていない
   - 棚のイメージ図は、`local/` に置いた（コミットしない）。中身は [docs/ui-plan.md](docs/ui-plan.md) の 012 に言葉で書いた
+- 013 お気に入り（2026-11-23）
+  - お気に入りの言葉は、`favorites` の表（`word_id` は `words.id`・足した順の `id`・日時）に持つ。API は `GET /api/favorites`・`POST /api/favorites`（`{"word"}`）・`DELETE /api/favorites?word=…` で、どれも新しい順の一覧 `{"favorites": [{word, created_at}]}` を返す。`words` に無い言葉は 404、もう入っていれば何もしない。作業や完成品を消しても残る
+  - 荷札の目印は、`gl/view.ts` の `makeTagGeometry`（札と紐を1つの形に）を `InstanceLayer`（点の描き方を、点と荷札で使い回せるようにした層）で描く。付け根の位置は `layout.ts` の `labelTag`・`dotTag`（文字は四角の右下、点は点の右下）。`planLabels` に `favorites` を渡すと `tags` も返す（`Marker` や `netScene` は変えていない）。色は `--fav`（`tuning.json` の各画面モードの `fav`。デバッグ画面で変えられる）
+  - 足す・外すボタンは `components/TagIcon.tsx` の `FavoriteButton`（入っているときは `fav-on` で塗りつぶす。`button.on` という既存のルールとぶつかるので、`on` は使わない）。網と当時の網は `WordTools`（虫眼鏡の右。当時の網は、マウスを乗せた言葉だけ）、削るは `CutList`、詳細は `ResultPanel`。`useIdea.ts` の `toggleFavorite` は、先に画面を変えてから送り、失敗したら戻す
+  - 準備画面は「お気に入りから入れる（N）」で開く一覧（`Prep.tsx`）。押すと候補と同じく入力欄に入り、× で外す
+  - 目視は、本物の DB のコピーで、ヘッドレス Chrome を Playwright で操作して行った（網で足す・外す・荷札が垂れる・削る画面の一覧と星座・詳細の星座と当時の網（マウスを乗せて足す）・準備画面の一覧）。リポジトリには入れていない。起動中の開発用サーバー（`fastapi dev`）は、コードを変えると自動で読み直すので、本物の DB は、そのとき版 5 に移った（完成品7件はそのまま）
 - 012 完成「赤」の棚と詳細（2026-11-23）
   - カードの星座の絵は、Three.js の描画（`GlView`）を1つだけ作り、カードごとに描いて `toDataURL` で画像にして貼る（`gl/thumbs.ts`。カードごとに描画を作ると、ブラウザの WebGL の上限（16個ほど）にかかるため）。絵の中身は `layout.ts` の `thumbScene`（純粋な関数）。画面モードの色が移り変わる間（`data-switching`）は待ってから描く（`whenSettled`。色が途中の値にならないように）。描いたあとの `GPU stall due to ReadPixels` という警告は、`toDataURL` で読むためで、害は無い
   - 「当時の網」の文字は、選んだ語（`accent`）と選んでいない語（`word`）で色を分ける。完成モードでは、2つの色が同じで見分けがつかなかったので、`tuning.json` の `colors.stages.done.word` を暗い灰（`#7d7477`）にした（探索の画面と同じ見え方。デバッグ画面で変えられる）

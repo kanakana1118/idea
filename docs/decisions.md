@@ -227,6 +227,7 @@ erDiagram
     int ord
   }
   favorites {
+    int id PK "足した順"
     int word_id FK
     string created_at
   }
