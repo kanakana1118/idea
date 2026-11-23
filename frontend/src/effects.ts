@@ -51,7 +51,6 @@ const MIN_STEPS = 8
 const MAX_STEPS = 80
 const FLAME_PITCH = 18 // 炎の舌の間隔（世界の座標）
 const FLAME_HEIGHT = 4.5 // 炎の舌の高さ（wobble × 強さ に掛ける）
-const FLAME_STEPS = 5
 const CRYSTAL_PITCH = 18 // 結晶の間隔
 const AIR_STRANDS = 3
 
@@ -137,7 +136,7 @@ export function effectSegments(seg: Segment, el: ElementOf, t: number, tuning: E
 /** 塗りつぶしの形。tris は、三角形の頂点（世界の座標）を [x, y, x, y, …] と並べたもの（3頂点で1つ） */
 export type Fill = { tris: number[]; alpha: number; to?: string }
 
-/** 火の炎: 線から画面の上（y が小さい向き）へ立ちのぼる、先の尖った塗りつぶしの舌。舌の高さと先の向きが、場所と時間でゆらぐ。火以外・伸びる前は空 */
+/** 火の炎: 線の上に並ぶ、塗りつぶしの三角形。底辺は線にぴったり沿い（となりどうしで隙間も重なりもなく、線の端から端まで）、先は底辺の真ん中から画面の上へ立つ（傾きは固定）。高さだけが、場所と時間でゆらぐ。火以外は空 */
 export function effectFills(seg: Segment, el: ElementOf, t: number, tuning: EffectTuning, reach = 1): Fill[] {
   if (el.element !== 'fire') return []
   const dx = seg.x2 - seg.x1
@@ -147,32 +146,23 @@ export function effectFills(seg: Segment, el: ElementOf, t: number, tuning: Effe
   if (len < 1e-6 || upTo <= 0) return []
   const amp = tuning.wobble * el.strength
   const w = t * tuning.lineSpeed
-  const n = Math.max(1, Math.floor(len / FLAME_PITCH))
+  const n = Math.max(1, Math.round(len / FLAME_PITCH))
   const out: Fill[] = []
   for (let i = 0; i < n; i++) {
-    const u = (i + 0.5) / n
-    if (u > upTo) break
-    const bx = seg.x1 + dx * u
-    const by = seg.y1 + dy * u
+    const u0 = i / n
+    if (u0 >= upTo) break
+    const u1 = Math.min((i + 1) / n, upTo) // 伸びている途中は、線の先まで
+    const mid = (u0 + u1) / 2
     const flick = 0.6 + 0.4 * Math.sin(w * 2.6 + i * 2.3)
-    const h = amp * FLAME_HEIGHT * env(u) * flick
+    const h = amp * FLAME_HEIGHT * env((i + 0.5) / n) * flick * ((u1 - u0) * n) // 伸びている途中の三角は、底辺の短さに合わせて低く
     if (h < 0.5) continue
-    const sway = h * 0.5 * Math.sin(w * 1.7 + i * 1.9 + u * 7)
-    const half = Math.max(1.5, Math.min(7, h * 0.3)) // 舌の根元の半分の幅
-    // 左右の縁を、根元から先へ。となりあう縁の点で四角を作り、2つの三角形にする（先では左右が1点に合わさる）
-    const edge = (side: number, s: number) => {
-      const f = s / FLAME_STEPS
-      return [bx + side * half * (1 - f) + sway * f * f, by - h * f]
-    }
-    const tris: number[] = []
-    for (let s = 0; s < FLAME_STEPS; s++) {
-      const l0 = edge(-1, s)
-      const r0 = edge(1, s)
-      const l1 = edge(-1, s + 1)
-      const r1 = edge(1, s + 1)
-      tris.push(...l0, ...r0, ...l1, ...r0, ...r1, ...l1)
-    }
-    out.push({ tris, alpha: seg.alpha * tuning.flameAlpha, to: seg.to })
+    const mx = seg.x1 + dx * mid
+    const my = seg.y1 + dy * mid
+    out.push({
+      tris: [seg.x1 + dx * u0, seg.y1 + dy * u0, seg.x1 + dx * u1, seg.y1 + dy * u1, mx, my - h],
+      alpha: seg.alpha * tuning.flameAlpha,
+      to: seg.to,
+    })
   }
   return out
 }
