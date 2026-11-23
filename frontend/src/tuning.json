@@ -19,6 +19,13 @@
     "minScale": 0.05,
     "maxScale": 2
   },
+  "cut": {
+    "gap": 6,
+    "maxScale": 2,
+    "dotAlpha": 0.6,
+    "hoverAlpha": 0.5,
+    "boneAlpha": 1
+  },
   "colors": {
     "yellow": "#d9a400",
     "red": "#d8443a",

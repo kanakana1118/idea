@@ -389,3 +389,76 @@ export function partSegment(seg: Segment, t: number): Segment {
 
 /** 出だしが速く、終わりがゆっくりな動き（0〜1 → 0〜1） */
 export const easeOut = (t: number): number => 1 - Math.pow(1 - t, 3)
+
+// ---- 011 削る「黄」: 星座を大きく置き、重なる言葉を星ごと押し広げる ----
+
+export const BONE_WIDTH = 1.5 // 外した語がつながる、骨組みの線の太さ
+export const CUT_MARGIN = 60 // 星座の外枠のまわりの余白（世界の座標）
+const CUT_MAX_ITER = 300 // 押し広げる回数の上限
+const CUT_EPS = 0.5 // これ以下の重なり（px）は、重なっていないことにする
+
+/** 削る画面に置く言葉（x, y は世界の座標。font は文字の大きさ） */
+export type CutItem = { word: string; x: number; y: number; font: number }
+export type CutOptions = { gap: number; maxScale: number; minScale: number }
+
+/**
+ * 星座を area（左上が原点）の中に大きく置いた、言葉ごとの画面の位置（items と同じ順）。
+ * 1. 外枠が収まる拡大率（minScale〜maxScale。1 より大きくしてよい）で、真ん中に置く
+ * 2. 文字の四角（＋ gap）が重なる組を、重なりの小さい向きへ半分ずつ押し離す。押すたびに、四角が area の外へ出ないよう押し戻す。
+ *    重なりが無くなるか CUT_MAX_ITER 回で止める（語が多すぎて残った重なりは、area の中で重なったまま出す）
+ * 入力が同じなら、いつも同じ答え（乱数は使わない）
+ */
+export function cutLayout(items: CutItem[], area: Size, opts: CutOptions): Point[] {
+  const n = items.length
+  if (n === 0) return []
+  const xs = items.map((i) => i.x)
+  const ys = items.map((i) => i.y)
+  const minX = Math.min(...xs) - CUT_MARGIN
+  const maxX = Math.max(...xs) + CUT_MARGIN
+  const minY = Math.min(...ys) - CUT_MARGIN
+  const maxY = Math.max(...ys) + CUT_MARGIN
+  const scale = Math.min(
+    opts.maxScale,
+    Math.max(opts.minScale, Math.min(Math.max(1, area.w) / (maxX - minX), Math.max(1, area.h) / (maxY - minY))),
+  )
+  const cx = (minX + maxX) / 2
+  const cy = (minY + maxY) / 2
+  const px = items.map((i) => (i.x - cx) * scale + area.w / 2)
+  const py = items.map((i) => (i.y - cy) * scale + area.h / 2)
+  const hw = items.map((i) => (wordSize(i.word, i.font).w + opts.gap) / 2) // 四角の半分の幅・高さ
+  const hh = items.map((i) => (wordSize(i.word, i.font).h + opts.gap) / 2)
+
+  // 四角が area の中に収まるように（四角のほうが大きいときは真ん中）
+  const keepIn = () => {
+    for (let i = 0; i < n; i++) {
+      px[i] = hw[i] * 2 > area.w ? area.w / 2 : Math.min(area.w - hw[i], Math.max(hw[i], px[i]))
+      py[i] = hh[i] * 2 > area.h ? area.h / 2 : Math.min(area.h - hh[i], Math.max(hh[i], py[i]))
+    }
+  }
+  keepIn()
+  for (let iter = 0; iter < CUT_MAX_ITER; iter++) {
+    let moved = false
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) {
+        const dx = px[j] - px[i]
+        const dy = py[j] - py[i]
+        const ox = hw[i] + hw[j] - Math.abs(dx)
+        const oy = hh[i] + hh[j] - Math.abs(dy)
+        if (ox <= CUT_EPS || oy <= CUT_EPS) continue
+        moved = true
+        if (ox < oy) {
+          const d = (dx >= 0 ? 1 : -1) * (ox / 2)
+          px[i] -= d
+          px[j] += d
+        } else {
+          const d = (dy >= 0 ? 1 : -1) * (oy / 2)
+          py[i] -= d
+          py[j] += d
+        }
+      }
+    }
+    keepIn()
+    if (!moved) break
+  }
+  return items.map((_, i) => ({ x: px[i], y: py[i] }))
+}

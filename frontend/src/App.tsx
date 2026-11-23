@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ConfirmDialog } from './components/ConfirmDialog'
+import { CutList } from './components/CutList'
 import { CutView } from './components/CutView'
 import { DebugPanel } from './components/DebugPanel'
 import { MemoPanel } from './components/MemoPanel'
@@ -111,12 +112,6 @@ function App() {
         {idea.screen === 'cut' && idea.work ? (
           <>
             <p className="title">{idea.work.start_words.join('・')}</p>
-            <p className="current">
-              残り {idea.remaining} 語（{MAX_RESULT_WORDS}語まで）
-            </p>
-            {idea.remaining > MAX_RESULT_WORDS && (
-              <p className="warn">{MAX_RESULT_WORDS}語までにしてください</p>
-            )}
             <button type="button" onClick={idea.backToNet}>
               網に戻る
             </button>
@@ -196,6 +191,15 @@ function App() {
         </>
       )}
       {idea.screen === 'cut' && idea.work && (
+        <CutList
+          targets={idea.cutTargets}
+          cut={idea.cut}
+          remaining={idea.remaining}
+          maxWords={MAX_RESULT_WORDS}
+          onToggle={idea.toggleCut}
+        />
+      )}
+      {idea.screen === 'cut' && idea.work && (
         <MemoPanel
           memo={idea.memo}
           maxLength={MAX_MEMO}
@@ -214,8 +218,11 @@ function App() {
           starts={idea.work.start_words}
           size={size}
           left={PANEL_W}
+          right={PANEL_W}
           startFont={tuning.text.startFont}
           wordFont={tuning.text.wordFont}
+          cutTuning={tuning.cut}
+          minScale={tuning.camera.minScale}
           colorsKey={colorsKey}
           onToggle={idea.toggleCut}
         />
