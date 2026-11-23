@@ -18,6 +18,7 @@ export type Tuning = {
   line: { length: number; widthMethod: WidthMethod; widthMin: number; widthMax: number }
   text: { labelMode: LabelMode; startFont: number; wordFont: number }
   camera: { minScale: number; maxScale: number }
+  cut: { gap: number; maxScale: number; dotAlpha: number; hoverAlpha: number; boneAlpha: number }
   colors: { yellow: string; red: string; stages: Record<Stage, StageColors> }
 }
 
@@ -53,7 +54,7 @@ export type NumberField = { kind: 'number'; group: Group; path: Path; label: str
 export type ChoiceField = { kind: 'choice'; group: Group; path: Path; label: string; options: [string, string][]; now: boolean }
 export type Field = NumberField | ChoiceField
 /** now は「その場で効く」（false は、次の生成・作り直しで効く） */
-export type Group = '網' | '線' | '文字とカメラ'
+export type Group = '網' | '線' | '文字とカメラ' | '削る'
 
 const num = (group: Group, path: Path, label: string, min: number, max: number, step: number, now = true): NumberField => ({
   kind: 'number', group, path, label, min, max, step, now,
@@ -74,6 +75,11 @@ export const TUNING_FIELDS: Field[] = [
   num('文字とカメラ', ['text', 'wordFont'], '言葉のフォント（px）', 8, 40, 1),
   num('文字とカメラ', ['camera', 'minScale'], 'ズームの最小', 0.01, 0.9, 0.01),
   num('文字とカメラ', ['camera', 'maxScale'], 'ズームの最大', 1, 8, 0.1),
+  num('削る', ['cut', 'gap'], '文字どうしの隙間（px）', 0, 30, 1),
+  num('削る', ['cut', 'maxScale'], '星座の拡大率の上限', 0.5, 4, 0.1),
+  num('削る', ['cut', 'dotAlpha'], '外した語の点の濃さ', 0, 1, 0.05),
+  num('削る', ['cut', 'hoverAlpha'], '外した語にカーソルを当てたときの文字の濃さ', 0, 1, 0.05),
+  num('削る', ['cut', 'boneAlpha'], '骨組みの線の濃さ', 0, 1, 0.05),
 ]
 
 export function getPath(obj: unknown, path: Path): unknown {

@@ -133,17 +133,6 @@ input:focus-visible {
   font-weight: 700;
 }
 
-.current {
-  margin: 0;
-  font-size: 13px;
-  color: var(--accent-text);
-}
-
-/* 純化: 黄は文字にすると読みにくいので、下線で見せる */
-:root[data-stage='refine'] .current {
-  border-bottom: 2px solid var(--accent);
-}
-
 .status {
   margin: 0 0 0 auto;
   display: flex;
@@ -520,6 +509,48 @@ button.on {
   padding: 10px;
   overflow-y: auto;
   font-size: 13px;
+}
+
+/* 右の欄（削る画面のメモ・完成） */
+.side-panel.right {
+  left: auto;
+  right: 16px;
+}
+
+/* 削る画面の左: 語数と言葉の一覧 */
+.cut-count {
+  margin: 0;
+  font-size: 13px;
+}
+
+.cut-count strong {
+  font-size: 22px;
+  margin-right: 2px;
+}
+
+.cut-list ol {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cut-list li button {
+  width: 100%;
+  padding: 4px 8px;
+  border-color: transparent;
+  background: transparent;
+  text-align: left;
+  font-size: 13px;
+}
+
+.cut-list li button:hover {
+  background: var(--line-faint);
+}
+
+/* 外した語: 淡く・取り消し線 */
+.cut-list li.off button {
+  opacity: 0.45;
+  text-decoration: line-through;
 }
 
 .side-panel h2 {

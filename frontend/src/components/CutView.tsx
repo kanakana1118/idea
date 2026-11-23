@@ -1,17 +1,24 @@
-import { useEffect, useMemo, useRef, type MouseEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import type { PickItem } from '../api'
 import {
-  fitCamera,
+  BONE_WIDTH,
+  DOT_HIT,
+  TRAIL_ALPHA,
+  TRAIL_WIDTH,
+  cutLayout,
   hitTest,
   segmentGroups,
   wordSize,
+  type DotDraw,
   type Hit,
   type LabelDraw,
+  type Point,
   type Segment,
   type Size,
 } from '../layout'
 import type { LineBatch } from '../gl/lines'
 import { useGlView } from '../gl/useGlView'
+import type { Tuning } from '../tuning'
 
 type Props = {
   picks: PickItem[] // ピックの全部（押した順。星座の線に使う）
@@ -20,74 +27,127 @@ type Props = {
   starts: string[]
   size: Size
   left: number // 左の欄の幅（px）。星座は、その右に収める
+  right: number // 右の欄の幅（px）。星座は、その左に収める
   startFont: number // 文字の大きさ（px）
   wordFont: number
+  cutTuning: Tuning['cut']
+  minScale: number // 星座を縮められる下限（camera.minScale）
   colorsKey: string // 色を変えたら変わる値（変わったら描き直す）
   onToggle: (word: string) => void
 }
 
 const TOP = 70 // 上の欄の高さ（px）。星座は、その下に収める
-const CUT_ALPHA = 0.3 // 外した語の濃さ
-const LINE_WIDTH = 3
-const LINE_ALPHA = 0.9
+const BOTTOM = 16
 
-/** 削る: 星座だけを Three.js で描く。言葉を押すと 外す ⇄ 戻す（外した語は半透明。線は消さない） */
-export function CutView({ picks, targets, cut, starts, size, left, startFont, wordFont, colorsKey, onToggle }: Props) {
-  // 星座を、左の欄と上の欄を除いた所に収めたときの、言葉と線の画面の位置
-  const scene = useMemo(() => {
-    const area = { w: Math.max(1, size.w - left), h: Math.max(1, size.h - TOP) }
-    const cam = fitCamera(targets, area)
-    const at = (x: number, y: number) => ({
-      x: (x - cam.cx) * cam.scale + area.w / 2 + left,
-      y: (y - cam.cy) * cam.scale + area.h / 2 + TOP,
-    })
-    const segments: Segment[] = picks.slice(1).flatMap((b, i) => {
-      const a = picks[i]
-      if (a.word === b.word) return []
-      const p = at(a.x, a.y)
-      const q = at(b.x, b.y)
-      return [{ x1: p.x, y1: p.y, x2: q.x, y2: q.y, width: LINE_WIDTH, alpha: LINE_ALPHA }]
-    })
-    const batches: LineBatch[] = segmentGroups(segments).map((g) => ({ ...g, color: 'accent' as const }))
-    return { at, batches }
-  }, [picks, targets, size, left])
+/**
+ * 削る: 星座だけを Three.js で描く。星は、重ならないように押し広げて大きく置く（cutLayout）。
+ * 残す語は文字、外した語は淡い点（カーソルを当てたときだけ薄い文字）。外した語につながる線は骨組みの線。
+ * 言葉を押すと 外す ⇄ 戻す。星の位置は、外す・戻すでは動かさない
+ */
+export function CutView({
+  picks,
+  targets,
+  cut,
+  starts,
+  size,
+  left,
+  right,
+  startFont,
+  wordFont,
+  cutTuning,
+  minScale,
+  colorsKey,
+  onToggle,
+}: Props) {
+  const { gap, maxScale, dotAlpha, hoverAlpha, boneAlpha } = cutTuning
 
-  // 言葉（文字）と、押せる四角
-  const words = useMemo(() => {
-    const cutSet = new Set(cut)
+  // 言葉ごとの画面の位置（外す・戻すでは変わらない）
+  const places = useMemo(() => {
     const startSet = new Set(starts)
+    const area = { w: Math.max(1, size.w - left - right), h: Math.max(1, size.h - TOP - BOTTOM) }
+    const items = targets.map((p) => ({ word: p.word, x: p.x, y: p.y, font: startSet.has(p.word) ? startFont : wordFont }))
+    const at = cutLayout(items, area, { gap, maxScale, minScale })
+    const map = new Map<string, Point & { font: number; start: boolean }>()
+    targets.forEach((p, i) => {
+      map.set(p.word, { x: at[i].x + left, y: at[i].y + TOP, font: items[i].font, start: startSet.has(p.word) })
+    })
+    return map
+  }, [targets, starts, size, left, right, startFont, wordFont, gap, maxScale, minScale])
+
+  // 線: 両端とも残す語なら星座の線、片方でも外した語なら骨組みの線
+  const batches = useMemo(() => {
+    const cutSet = new Set(cut)
+    const trail: Segment[] = []
+    const bone: Segment[] = []
+    picks.slice(1).forEach((b, i) => {
+      const a = picks[i]
+      if (a.word === b.word) return
+      const p = places.get(a.word)
+      const q = places.get(b.word)
+      if (!p || !q) return
+      if (cutSet.has(a.word) || cutSet.has(b.word)) {
+        bone.push({ x1: p.x, y1: p.y, x2: q.x, y2: q.y, width: BONE_WIDTH, alpha: boneAlpha })
+      } else {
+        trail.push({ x1: p.x, y1: p.y, x2: q.x, y2: q.y, width: TRAIL_WIDTH, alpha: TRAIL_ALPHA })
+      }
+    })
+    const out: LineBatch[] = [
+      ...segmentGroups(bone).map((g) => ({ ...g, color: 'line' as const })),
+      ...segmentGroups(trail).map((g) => ({ ...g, color: 'accent' as const })),
+    ]
+    return out
+  }, [picks, cut, places, boneAlpha])
+
+  // カーソルを当てている、外した語（このときだけ、薄い文字を出す）
+  const [hover, setHover] = useState<string | null>(null)
+  const cutSet = useMemo(() => new Set(cut), [cut])
+  const hoverWord = hover !== null && cutSet.has(hover) ? hover : null
+
+  // 言葉（文字・点）と、押せる四角
+  const words = useMemo(() => {
     const labels: LabelDraw[] = []
+    const dots: DotDraw[] = []
     const hits: Hit[] = []
     for (const p of targets) {
-      const pt = scene.at(p.x, p.y)
-      const isStart = startSet.has(p.word)
-      const font = isStart ? startFont : wordFont
-      labels.push({
+      const pl = places.get(p.word)
+      if (!pl) continue
+      const box = wordSize(p.word, pl.font)
+      const label = (alpha: number): LabelDraw => ({
         text: p.word,
-        font,
-        bold: isStart,
+        font: pl.font,
+        bold: pl.start,
         color: 'text',
-        alpha: cutSet.has(p.word) ? CUT_ALPHA : 1,
-        sx: pt.x,
-        sy: pt.y,
+        alpha,
+        sx: pl.x,
+        sy: pl.y,
       })
-      const box = wordSize(p.word, font)
-      hits.push({ text: p.word, x: pt.x, y: pt.y, w: box.w, h: box.h })
+      if (!cutSet.has(p.word)) {
+        labels.push(label(1))
+        hits.push({ text: p.word, x: pl.x, y: pl.y, w: box.w, h: box.h })
+      } else {
+        dots.push({ sx: pl.x, sy: pl.y, alpha: dotAlpha })
+        if (hoverWord === p.word) {
+          labels.push(label(hoverAlpha))
+          hits.push({ text: p.word, x: pl.x, y: pl.y, w: box.w, h: box.h })
+        } else {
+          hits.push({ text: p.word, x: pl.x, y: pl.y, w: DOT_HIT * 2, h: DOT_HIT * 2 })
+        }
+      }
     }
-    return { labels, hits }
-  }, [scene, targets, cut, starts, startFont, wordFont])
+    return { labels, dots, hits }
+  }, [targets, places, cutSet, hoverWord, dotAlpha, hoverAlpha])
 
   const { containerRef, redraw, failed } = useGlView((view) => {
-    view.setLines(scene.batches)
+    view.setLines(batches)
     // 世界の座標を、そのまま画面の px にする（カメラは、画面の真ん中・拡大率 1）
     view.render({
       size,
       camera: { cx: size.w / 2, cy: size.h / 2, scale: 1 },
       labels: words.labels,
-      dots: [],
+      dots: words.dots,
     })
   })
-  useEffect(() => redraw(), [redraw, scene, words, size, colorsKey])
+  useEffect(() => redraw(), [redraw, batches, words, size, colorsKey])
 
   const hitsRef = useRef(words.hits)
   useEffect(() => {
@@ -99,12 +159,21 @@ export function CutView({ picks, targets, cut, starts, size, left, startFont, wo
     if (word !== null) onToggle(word)
   }
   const onMove = (e: MouseEvent<HTMLDivElement>) => {
-    const over = hitTest(hitsRef.current, { x: e.clientX, y: e.clientY }) !== null
-    e.currentTarget.style.cursor = over ? 'pointer' : ''
+    const word = hitTest(hitsRef.current, { x: e.clientX, y: e.clientY })
+    e.currentTarget.style.cursor = word !== null ? 'pointer' : ''
+    setHover(word)
   }
 
   return (
-    <div className="cut-view" role="group" aria-label="星座" onClick={onClick} onMouseMove={onMove} ref={containerRef}>
+    <div
+      className="cut-view"
+      role="group"
+      aria-label="星座"
+      onClick={onClick}
+      onMouseMove={onMove}
+      onMouseLeave={() => setHover(null)}
+      ref={containerRef}
+    >
       {failed && <p className="gl-failed">この環境では星座を描けません（WebGL が使えません）</p>}
     </div>
   )
