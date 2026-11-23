@@ -7,7 +7,7 @@
 
 ---
 
-## 2026-11-23 16:39〜17:00　（誰が進めたかは、ユーザーに確認して書く）（kanakana1118 の PC・Claude Code）
+## 2026-11-23 16:39〜17:00　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code）
 
 - やったこと: 008 準備「黒」。仕様書 `docs/specs/008-prep.md` と計画 `docs/plan/20261123-1639_008-prep.md` を書き、入力と確かめる（札）を1つの準備画面（`components/Prep.tsx`）にまとめた。`Screen` の `input`・`confirm` を `prep` 1つにし、`StartInput.tsx`・`StartConfirm.tsx` を消した。状態は `useIdea.ts` の `candidates`・`addCandidate`・`rerollCandidates`
 - 決まったこと: 入力欄（1〜5個）は残し、下にランダムの候補5語を出す（開くと出ている。押すと一番上の空の入力欄に入る。欄が無ければ足し、5つ埋まっていたら通知）。「続きから／初めから」は、今までどおり準備の前に聞く
