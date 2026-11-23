@@ -39,7 +39,7 @@
     "wobble": 8,
     "lineSpeed": 1,
     "lineTint": 0.5,
-    "flameAlpha": 0.25,
+    "flameAlpha": 0.45,
     "particleCount": 12,
     "particleWords": 2,
     "particleSpeed": 1,

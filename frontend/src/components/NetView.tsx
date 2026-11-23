@@ -26,7 +26,7 @@ const WHEEL_SPEED = 0.0015
 const WHEEL_SPEED_PINCH = 0.01 // トラックパッドのピンチ（ctrl つきのホイール）
 const CLICK_MOVE = 5 // これより動かさずに離したら、押したことにする（画面の px）
 const MAX_RIPPLES = 8
-const LIVE_TAIL = 12 // 動き続ける辿った線のうち、毎回描き直す本数（新しい方から。古い線は止めた形で描く）
+const LIVE_TAIL = 3 // 動き続ける辿った線の本数（直近の3本。伸びている線も数える。それ以前の線は止めた形で描く）
 const FROZEN_T = GROW_MS / 1000 // 止めた形の時刻（秒）。「伸びるときだけ」では、伸び終わった形がこれ
 
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
@@ -86,8 +86,8 @@ export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; col
       })),
     [attrsByWord, attrTuning.chroma, fx.lineTint],
   )
-  // 動き続けるときは、新しい方の LIVE_TAIL 本を毎回描き直す。それより古い線と、動かないときの線は、止めた形
-  const liveFrom = explore && fx.motion === 'always' && !calm ? Math.max(0, trail.length - LIVE_TAIL) : trail.length
+  // 動き続けるときは、直近の LIVE_TAIL 本（伸びている線も1本に数える）だけ毎回描き直す。それより古い線と、動かないときの線は、止めた形
+  const liveFrom = explore && fx.motion === 'always' && !calm ? Math.max(0, trail.length - (LIVE_TAIL - (growing ? 1 : 0))) : trail.length
   const staticTrail = useMemo(() => trail.slice(0, liveFrom), [trail, liveFrom])
   const liveTrail = useMemo(() => trail.slice(liveFrom), [trail, liveFrom])
   const staticBatches = useMemo(() => toBatches(shape(staticTrail, FROZEN_T)), [toBatches, shape, staticTrail])
