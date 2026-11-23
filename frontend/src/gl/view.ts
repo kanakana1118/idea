@@ -188,8 +188,14 @@ export class GlView {
     const colors = new Map<WordColor, Rgba>()
     const n = labels.length
     labels.forEach((l, i) => {
-      const image = this.texts.get(l.text, l.font, l.bold, this.dpr)
-      const key = `${l.bold ? 'b' : 'n'}|${l.font}|${l.text}`
+      let c = colors.get(l.color)
+      if (!c) {
+        c = readColor(...WORD_VARS[l.color])
+        colors.set(l.color, c)
+      }
+      const dark = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b < 0.5
+      const image = this.texts.get(l.text, l.font, l.bold, this.dpr, dark)
+      const key = `${dark ? 'd' : 'l'}|${l.bold ? 'b' : 'n'}|${l.font}|${l.text}`
       let t = this.textMeshes.get(key)
       if (!t) {
         const mesh = new Mesh(
@@ -201,11 +207,6 @@ export class GlView {
         this.screen.add(mesh)
         t = { mesh }
         this.textMeshes.set(key, t)
-      }
-      let c = colors.get(l.color)
-      if (!c) {
-        c = readColor(...WORD_VARS[l.color])
-        colors.set(l.color, c)
       }
       const { mesh } = t
       mesh.visible = true
