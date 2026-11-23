@@ -1,0 +1,186 @@
+// 調整できる数と色（デバッグ画面。010）。初期値は tuning.json の1か所。デバッグ画面の「コードに書き込む」が、その json を書き換える。
+// 計算（cleanTuning・stageCss など）は純粋な関数。015 から先の段は、自分の数を tuning.json と TUNING_FIELDS に足す。
+import tuningJson from './tuning.json'
+import type { LabelMode, WidthMethod } from './layout'
+import type { Stage } from './stage'
+
+export type { Stage }
+export const STAGES: Stage[] = ['prep', 'explore', 'refine', 'done']
+export const STAGE_LABELS: Record<Stage, string> = { prep: '準備（黒）', explore: '探索（白）', refine: '純化（黄）', done: '完成（赤）' }
+
+export const COLOR_KEYS = ['bg', 'panel', 'text', 'word', 'accent', 'accentBase', 'current', 'trail', 'line', 'lineFaint', 'ok', 'bad'] as const
+export type ColorKey = (typeof COLOR_KEYS)[number]
+/** 画面モードごとの色。純化の accent は「黄と灰の混ぜ方」なので、accent の代わりに、混ぜる灰（accentBase）を持つ */
+export type StageColors = Partial<Record<ColorKey, string>>
+
+export type Tuning = {
+  net: { branches: number; randomRates: number[]; nearScore: number }
+  line: { length: number; widthMethod: WidthMethod; widthMin: number; widthMax: number }
+  text: { labelMode: LabelMode; startFont: number; wordFont: number }
+  camera: { minScale: number; maxScale: number }
+  colors: { yellow: string; red: string; stages: Record<Stage, StageColors> }
+}
+
+export const RANDOM_LEVELS = 5 // 意外さのつまみの段の数（バックエンドの RANDOM_RATES と同じ）
+
+/** 色の名前（パネルに出す）と、濃さを変えられるか */
+export const COLOR_LABELS: Record<ColorKey, string> = {
+  bg: '背景',
+  panel: 'パネル',
+  text: '文字',
+  word: '言葉',
+  accent: '辿った言葉・線',
+  accentBase: '辿った言葉・線（黄に混ぜる灰）',
+  current: '現在地',
+  trail: '補助の色（点など）',
+  line: '網の線',
+  lineFaint: '薄い線',
+  ok: 'OK',
+  bad: 'エラー',
+}
+export const ALPHA_KEYS: ColorKey[] = ['line', 'lineFaint']
+/** 画面モードごとに持つ色の名前（並び順どおりにパネルへ） */
+export const STAGE_COLOR_KEYS: Record<Stage, ColorKey[]> = {
+  prep: ['bg', 'panel', 'text', 'word', 'accent', 'current', 'trail', 'line', 'lineFaint', 'ok', 'bad'],
+  explore: ['bg', 'panel', 'text', 'word', 'accent', 'current', 'trail', 'line', 'lineFaint', 'ok', 'bad'],
+  refine: ['bg', 'panel', 'text', 'word', 'accentBase', 'current', 'trail', 'line', 'lineFaint', 'ok', 'bad'],
+  done: ['bg', 'panel', 'text', 'word', 'accent', 'current', 'trail', 'line', 'lineFaint', 'ok', 'bad'],
+}
+
+// ---- 数の一覧（範囲・刻み・名前）。スライダーは、これから作る ----
+export type Path = (string | number)[]
+export type NumberField = { kind: 'number'; group: Group; path: Path; label: string; min: number; max: number; step: number; now: boolean }
+export type ChoiceField = { kind: 'choice'; group: Group; path: Path; label: string; options: [string, string][]; now: boolean }
+export type Field = NumberField | ChoiceField
+/** now は「その場で効く」（false は、次の生成・作り直しで効く） */
+export type Group = '網' | '線' | '文字とカメラ'
+
+const num = (group: Group, path: Path, label: string, min: number, max: number, step: number, now = true): NumberField => ({
+  kind: 'number', group, path, label, min, max, step, now,
+})
+
+export const TUNING_FIELDS: Field[] = [
+  num('網', ['net', 'branches'], '枝の本数', 1, 8, 1, false),
+  ...Array.from({ length: RANDOM_LEVELS }, (_, i) =>
+    num('網', ['net', 'randomRates', i], `意外な枝の確率（つまみ ${i}）`, 0, 1, 0.01, false),
+  ),
+  num('網', ['net', 'nearScore'], '始まりの言葉への補助線の閾値', 0.5, 1, 0.01, false),
+  num('線', ['line', 'length'], '線の長さ', 40, 400, 5),
+  { kind: 'choice', group: '線', path: ['line', 'widthMethod'], label: '太さの方式', options: [['minmax', 'minmax'], ['rank', 'rank']], now: true },
+  num('線', ['line', 'widthMin'], '太さの最小（px）', 0.5, 10, 0.5),
+  num('線', ['line', 'widthMax'], '太さの最大（px）', 1, 20, 0.5),
+  { kind: 'choice', group: '文字とカメラ', path: ['text', 'labelMode'], label: '文字の間引き方式', options: [['step', 'N個に1個'], ['free', '重ならないものだけ']], now: true },
+  num('文字とカメラ', ['text', 'startFont'], '始まりの言葉のフォント（px）', 8, 48, 1),
+  num('文字とカメラ', ['text', 'wordFont'], '言葉のフォント（px）', 8, 40, 1),
+  num('文字とカメラ', ['camera', 'minScale'], 'ズームの最小', 0.01, 0.9, 0.01),
+  num('文字とカメラ', ['camera', 'maxScale'], 'ズームの最大', 1, 8, 0.1),
+]
+
+export function getPath(obj: unknown, path: Path): unknown {
+  return path.reduce<unknown>((cur, k) => (cur as Record<string | number, unknown> | undefined)?.[k], obj)
+}
+
+/** path の値だけを置き換えた、新しいオブジェクト（元は変えない） */
+export function setPath<T>(obj: T, path: Path, value: unknown): T {
+  if (path.length === 0) return value as T
+  const [head, ...rest] = path
+  const copy = (Array.isArray(obj) ? [...obj] : { ...(obj as object) }) as Record<string | number, unknown>
+  copy[head] = setPath(copy[head], rest, value)
+  return copy as T
+}
+
+// ---- 掃除（足りない・範囲の外・形が違う値は、初期値か範囲に収める） ----
+
+const HEX = /^#[0-9a-f]{6}([0-9a-f]{2})?$/i
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+
+/** 初期値（tuning.json）をそのまま使うための型つきの読み込み。形は tuningJson と同じ */
+const FILE = tuningJson as unknown as Tuning
+
+/**
+ * 読み込んだ値を、Tuning の形にそろえる。足りない数は fallback（省くと tuning.json の値）、範囲の外は範囲に収める。
+ * widthMin ≤ widthMax、minScale < maxScale も守る
+ */
+export function cleanTuning(raw: unknown, fallback: Tuning = FILE): Tuning {
+  const r = isRecord(raw) ? raw : {}
+  const value = (path: Path): unknown => getPath(r, path)
+  let out = fallback
+  for (const f of TUNING_FIELDS) {
+    const v = value(f.path)
+    if (f.kind === 'number') {
+      const base = getPath(fallback, f.path) as number
+      out = setPath(out, f.path, typeof v === 'number' && Number.isFinite(v) ? clamp(v, f.min, f.max) : base)
+    } else {
+      const ok = f.options.some(([key]) => key === v)
+      out = setPath(out, f.path, ok ? v : getPath(fallback, f.path))
+    }
+  }
+  if (out.line.widthMin > out.line.widthMax) out = setPath(out, ['line', 'widthMin'], out.line.widthMax)
+  if (out.camera.minScale >= out.camera.maxScale) out = setPath(out, ['camera', 'minScale'], out.camera.maxScale - 0.01)
+  const colors = isRecord(r.colors) ? r.colors : {}
+  const pick = (v: unknown, base: string) => (typeof v === 'string' && HEX.test(v) ? v.toLowerCase() : base)
+  const stages = isRecord(colors.stages) ? colors.stages : {}
+  const cleanStages = {} as Record<Stage, StageColors>
+  for (const stage of STAGES) {
+    const given = isRecord(stages[stage]) ? stages[stage] : {}
+    const base = fallback.colors.stages[stage]
+    const row: StageColors = {}
+    for (const key of STAGE_COLOR_KEYS[stage]) row[key] = pick(given[key], base[key] ?? '#000000')
+    cleanStages[stage] = row
+  }
+  return {
+    ...out,
+    colors: {
+      yellow: pick(colors.yellow, fallback.colors.yellow),
+      red: pick(colors.red, fallback.colors.red),
+      stages: cleanStages,
+    },
+  }
+}
+
+/** ファイル（tuning.json）の値。ブラウザで読み直すと、いつもここから始まる */
+export const FILE_TUNING: Tuning = cleanTuning(tuningJson)
+
+// ---- 色 → CSS ----
+
+/** 色の <style> の id（main.tsx が入れて、App.tsx が書き換える） */
+export const COLOR_STYLE_ID = 'tuning-colors'
+
+const cssName = (key: ColorKey) => `--${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`
+
+/**
+ * 色を、<style> に入れる CSS の文字にする。角の丸み・accent-text・color-scheme は index.css に残す。
+ * 純化の accent は、黄（yellow）と灰（accentBase）を、--refine-mix（0〜1）で混ぜる
+ */
+export function stageCss(colors: Tuning['colors']): string {
+  const block = (selector: string, stage: Stage) => {
+    const c = colors.stages[stage]
+    const lines = STAGE_COLOR_KEYS[stage]
+      .filter((key) => key !== 'accentBase')
+      .map((key) => `  ${cssName(key)}: ${c[key]};`)
+    if (stage === 'refine') {
+      lines.push(`  --accent: color-mix(in srgb, var(--yellow) calc(var(--refine-mix, 0) * 100%), ${c.accentBase});`)
+    }
+    return `${selector} {\n${lines.join('\n')}\n}`
+  }
+  return [
+    `:root {\n  --yellow: ${colors.yellow};\n  --red: ${colors.red};\n}`,
+    block(":root,\n:root[data-stage='prep']", 'prep'),
+    block(":root[data-stage='explore']", 'explore'),
+    block(":root[data-stage='refine']", 'refine'),
+    block(":root[data-stage='done']", 'done'),
+  ].join('\n')
+}
+
+// ---- 16進の色 ----
+
+/** '#rrggbb' または '#rrggbbaa' → 色見本用の '#rrggbb' */
+export const hexRgb = (hex: string): string => hex.slice(0, 7)
+/** 濃さ（0〜1） */
+export const hexAlpha = (hex: string): number => (hex.length === 9 ? parseInt(hex.slice(7, 9), 16) / 255 : 1)
+/** rgb と濃さから、'#rrggbbaa'（濃さ 1 のときは '#rrggbb'） */
+export function joinHex(rgb: string, alpha: number): string {
+  const a = Math.round(clamp(alpha, 0, 1) * 255)
+  return a === 255 ? rgb : rgb + a.toString(16).padStart(2, '0')
+}

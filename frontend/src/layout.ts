@@ -1,6 +1,7 @@
 // 網の配置・線の太さ・カメラの計算。画面の部品から分けた、純粋な関数だけを置く（状態も DOM も触らない）。
 // 座標は「世界の座標」（ピクセル単位の x, y）。カメラの cx, cy は、画面の真ん中に来る世界の点。
 import type { PickItem, Work, WorkEdge } from './api'
+import tuning from './tuning.json'
 
 export type Point = { x: number; y: number }
 export type Size = { w: number; h: number }
@@ -27,21 +28,25 @@ export type Segment = { x1: number; y1: number; x2: number; y2: number; width: n
 export type LabelMode = 'step' | 'free'
 
 // ---- 数の定数 ----
-export const START_FONT = 20 // 始まりの言葉の文字の大きさ（px）
-export const WORD_FONT = 14 // ほかの言葉
+// 数の初期値は tuning.json の1か所（デバッグ画面で変えて、書き込む）
+export const START_FONT = tuning.text.startFont // 始まりの言葉の文字の大きさ（px）
+export const WORD_FONT = tuning.text.wordFont // ほかの言葉
 export const DOT_RADIUS = 2.5 // 間引いた言葉の点（px）
-export const MIN_SCALE = 0.05
-export const MAX_SCALE = 2
+export const MIN_SCALE = tuning.camera.minScale
+export const MAX_SCALE = tuning.camera.maxScale
+/** ズームの範囲（拡大率） */
+export type ScaleRange = { min: number; max: number }
+export const SCALE_RANGE: ScaleRange = { min: MIN_SCALE, max: MAX_SCALE }
 export const SHOW_ALL_SCALE = 1 // この拡大率以上なら、「N個に1個」の間引きをしない
 export const PANEL_W = 236 // 左の欄（メモ・完成品の欄）の幅と余白（px）。星座は、これだけ右にずらして収める
 export const LEVELS = 10 // 線の太さの段の数
-export const WIDTH_MIN = 1 // 段 0 の太さ（px）
-export const WIDTH_MAX = 8 // 段 9 の太さ（px）
+export const WIDTH_MIN = tuning.line.widthMin // 段 0 の太さ（px）
+export const WIDTH_MAX = tuning.line.widthMax // 段 9 の太さ（px）
 const TOP_RATIO = 0.1 // 'rank' で、太くする線の割合
 
 /** 線の太さの決め方。'rank' は点数の順位（上位1割を9段、残りは一番細い）、'minmax' は最小〜最大を10段に広げる */
 export type WidthMethod = 'rank' | 'minmax'
-export const WIDTH_METHOD: WidthMethod = 'minmax'
+export const WIDTH_METHOD = tuning.line.widthMethod as WidthMethod
 
 // ---- 言葉の四角 ----
 
@@ -54,9 +59,10 @@ export type PlacedNode = Point & { text: string; start: boolean; index: number }
 
 // ---- 辿りながら広げる配置（現在地） ----
 
-export const FIRST_LENGTH = 130 // 1段目の線の長さ。辿っていっても、この長さを保つ（画面の外では世界の座標）
+export const FIRST_LENGTH = tuning.line.length // 1段目の線の長さ。辿っていっても、この長さを保つ（画面の外では世界の座標）
+const MAX_EDGE_RATIO = 2.2
 /** 網の線の最大の長さ。これより長い線（別々に置いた言葉どうしの線）は描かない */
-export const MAX_EDGE = FIRST_LENGTH * 2.2
+export const maxEdge = (length: number = FIRST_LENGTH): number => length * MAX_EDGE_RATIO
 const DISPLAY_START_RING = 300 // 始まりの言葉が2語以上のときの、円の半径
 const FAN_HALF = Math.PI * 0.75 // 子を広げる扇の、片側の最大の角度
 const FAN_PER_CHILD = 0.35 // 子が少ないとき、1語あたりに使う扇の角度（片側は、語数 × この角度）
@@ -82,6 +88,7 @@ export function revealLayout(
   nodes: Work['nodes'],
   starts: (Point & { text: string })[],
   picks: PickItem[],
+  length: number = FIRST_LENGTH,
 ): Map<string, Point> {
   const adj = new Map<string, string[]>()
   const link = (a: string, b: string) => {
@@ -116,7 +123,7 @@ export function revealLayout(
     }
     const n = fresh.length
     const half = out === null ? Math.PI : Math.min(FAN_HALF, n * FAN_PER_CHILD)
-    const rings = Math.max(1, Math.ceil((n * WORD_W) / ((out === null ? 2 * Math.PI : 2 * half) * FIRST_LENGTH)))
+    const rings = Math.max(1, Math.ceil((n * WORD_W) / ((out === null ? 2 * Math.PI : 2 * half) * length)))
     // 真ん中の枠から先に使う（近い言葉が、扇の真ん中に来る）
     const slots = Array.from({ length: n }, (_, i) => i).sort(
       (a, b) => Math.abs(a - (n - 1) / 2) - Math.abs(b - (n - 1) / 2) || a - b,
@@ -125,7 +132,7 @@ export function revealLayout(
       const i = slots[c]
       const angle =
         out === null ? -Math.PI / 2 + (2 * Math.PI * i) / n : out - half + (2 * half * (i + 0.5)) / n
-      const r = FIRST_LENGTH + (i % rings) * LOCAL_RING_GAP
+      const r = length + (i % rings) * LOCAL_RING_GAP
       pos.set(t, { x: p.x + Math.cos(angle) * r, y: p.y + Math.sin(angle) * r })
     })
   }
@@ -166,8 +173,8 @@ export function edgeLevels(
 }
 
 /** 段 → 線の太さ（画面の px）。段 0 が 1px、段 9 が 8px */
-export function edgeWidth(level: number): number {
-  return WIDTH_MIN + (level * (WIDTH_MAX - WIDTH_MIN)) / (LEVELS - 1)
+export function edgeWidth(level: number, min: number = WIDTH_MIN, max: number = WIDTH_MAX): number {
+  return min + (level * (max - min)) / (LEVELS - 1)
 }
 
 // ---- 間引き ----
@@ -184,7 +191,7 @@ export function showsLabel(node: Pick<PlacedNode, 'start' | 'index'>, step: numb
 
 // ---- カメラ ----
 
-const clampScale = (s: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, s))
+const clampScale = (s: number, range: ScaleRange) => Math.min(range.max, Math.max(range.min, s))
 
 /** 最初のカメラ: 始まりの言葉たちの真ん中を中心に、拡大率 1 */
 export function homeCamera(points: Point[]): Camera {
@@ -195,7 +202,7 @@ export function homeCamera(points: Point[]): Camera {
 }
 
 /** 点が全部、画面に入るように引く（縮める）。大きくはしない（scale は 1 まで） */
-export function fitCamera(points: Point[], size: Size, margin = 60): Camera {
+export function fitCamera(points: Point[], size: Size, margin = 60, range: ScaleRange = SCALE_RANGE): Camera {
   if (points.length === 0) return { cx: 0, cy: 0, scale: 1 }
   let minX = Infinity
   let maxX = -Infinity
@@ -213,6 +220,7 @@ export function fitCamera(points: Point[], size: Size, margin = 60): Camera {
   maxY += margin
   const scale = clampScale(
     Math.min(1, Math.max(1, size.w) / (maxX - minX), Math.max(1, size.h) / (maxY - minY)),
+    range,
   )
   return { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, scale }
 }
@@ -228,8 +236,8 @@ export function panBy(cam: Camera, dx: number, dy: number): Camera {
 }
 
 /** factor 倍に拡大縮小する。画面の点 at の下にある世界の点は、動かさない */
-export function zoomAt(cam: Camera, factor: number, at: Point, size: Size): Camera {
-  const scale = clampScale(cam.scale * factor)
+export function zoomAt(cam: Camera, factor: number, at: Point, size: Size, range: ScaleRange = SCALE_RANGE): Camera {
+  const scale = clampScale(cam.scale * factor, range)
   const ax = at.x - size.w / 2
   const ay = at.y - size.h / 2
   return {

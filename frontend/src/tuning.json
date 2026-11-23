@@ -1,0 +1,80 @@
+{
+  "net": {
+    "branches": 6,
+    "randomRates": [0, 0.05, 0.1, 0.2, 0.3],
+    "nearScore": 0.9
+  },
+  "line": {
+    "length": 130,
+    "widthMethod": "minmax",
+    "widthMin": 1,
+    "widthMax": 8
+  },
+  "text": {
+    "labelMode": "free",
+    "startFont": 20,
+    "wordFont": 14
+  },
+  "camera": {
+    "minScale": 0.05,
+    "maxScale": 2
+  },
+  "colors": {
+    "yellow": "#d9a400",
+    "red": "#d8443a",
+    "stages": {
+      "prep": {
+        "bg": "#07070a",
+        "panel": "#101016",
+        "text": "#d8d8de",
+        "word": "#d8d8de",
+        "accent": "#b9b9c6",
+        "current": "#ffffff",
+        "trail": "#6b6b7a",
+        "line": "#d8d8de59",
+        "lineFaint": "#d8d8de33",
+        "ok": "#6ee7a8",
+        "bad": "#ff8a8a"
+      },
+      "explore": {
+        "bg": "#0b0d14",
+        "panel": "#12151f",
+        "text": "#e6e8f0",
+        "word": "#7e8196",
+        "accent": "#aab0c8",
+        "current": "#ffffff",
+        "trail": "#5d6073",
+        "line": "#e6e8f04d",
+        "lineFaint": "#e6e8f033",
+        "ok": "#6ee7a8",
+        "bad": "#ff8a8a"
+      },
+      "refine": {
+        "bg": "#fbfaf5",
+        "panel": "#f0eee4",
+        "text": "#1d1c19",
+        "word": "#1d1c19",
+        "accentBase": "#8d8a80",
+        "current": "#1d1c19",
+        "trail": "#9b978a",
+        "line": "#1d1c194d",
+        "lineFaint": "#1d1c1933",
+        "ok": "#1f8f5a",
+        "bad": "#c0392b"
+      },
+      "done": {
+        "bg": "#0e0b0d",
+        "panel": "#1a1517",
+        "text": "#ece6e6",
+        "word": "#d6cfcf",
+        "accent": "#d6cfcf",
+        "current": "#ffffff",
+        "trail": "#6e6567",
+        "line": "#ece6e659",
+        "lineFaint": "#ece6e638",
+        "ok": "#6ee7a8",
+        "bad": "#ff8a8a"
+      }
+    }
+  }
+}
