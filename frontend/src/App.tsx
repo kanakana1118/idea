@@ -99,7 +99,9 @@ function App() {
 
   return (
     <main className="app">
-      {(idea.screen === 'net' || idea.screen === 'result') && <NetView idea={idea} size={size} colorsKey={colorsKey} />}
+      {(idea.screen === 'net' || (idea.screen === 'result' && idea.resultMode === 'net')) && (
+        <NetView idea={idea} size={size} colorsKey={colorsKey} />
+      )}
       <header className="top">
         {idea.screen === 'net' && idea.work ? (
           <>
@@ -123,6 +125,14 @@ function App() {
             <button type="button" onClick={idea.backToResults}>
               一覧へ
             </button>
+            <div className="mode-switch" role="group" aria-label="見せ方">
+              <button type="button" aria-pressed={idea.resultMode === 'stars'} onClick={() => idea.setResultMode('stars')}>
+                星座
+              </button>
+              <button type="button" aria-pressed={idea.resultMode === 'net'} onClick={() => idea.setResultMode('net')}>
+                当時の網
+              </button>
+            </div>
           </>
         ) : null}
         {idea.screen !== 'results' && idea.screen !== 'result' && (
@@ -177,17 +187,42 @@ function App() {
         </>
       )}
       {idea.screen === 'results' && (
-        <ResultList results={idea.results} onOpen={(id) => void idea.openResult(id)} onBack={idea.closeResults} />
+        <ResultList
+          results={idea.results}
+          dotAlpha={tuning.cut.dotAlpha}
+          colorsKey={colorsKey}
+          onOpen={(id) => void idea.openResult(id)}
+          onBack={idea.closeResults}
+        />
       )}
-      {idea.screen === 'result' && (
+      {idea.screen === 'result' && idea.resultWork && (
         <>
-          {idea.resultWork?.result && <ResultPanel result={idea.resultWork.result} />}
-          <ZoomButtons
-            onIn={() => idea.zoom(1.5, undefined, true)}
-            onOut={() => idea.zoom(1 / 1.5, undefined, true)}
-            onAll={idea.showAll}
-            onText={idea.showText}
-          />
+          {idea.resultWork.result && <ResultPanel result={idea.resultWork.result} />}
+          {idea.resultMode === 'net' ? (
+            <ZoomButtons
+              onIn={() => idea.zoom(1.5, undefined, true)}
+              onOut={() => idea.zoom(1 / 1.5, undefined, true)}
+              onAll={idea.showAll}
+              onText={idea.showText}
+            />
+          ) : (
+            idea.resultStars && (
+              <CutView
+                picks={idea.resultWork.picks}
+                targets={idea.resultStars.targets}
+                cut={idea.resultStars.cut}
+                starts={idea.resultWork.start_words}
+                size={size}
+                left={PANEL_W}
+                right={0}
+                startFont={tuning.text.startFont}
+                wordFont={tuning.text.wordFont}
+                cutTuning={tuning.cut}
+                minScale={tuning.camera.minScale}
+                colorsKey={colorsKey}
+              />
+            )
+          )}
         </>
       )}
       {idea.screen === 'cut' && idea.work && (

@@ -67,10 +67,10 @@ export class GlView {
   private size: Size = { w: 0, h: 0 }
   private dpr = 0
 
-  /** WebGL が使えないときは、例外を投げる */
-  constructor(canvas: HTMLCanvasElement) {
+  /** WebGL が使えないときは、例外を投げる。preserveDrawingBuffer は、描いた絵を toDataURL で読むとき（gl/thumbs.ts）に true */
+  constructor(canvas: HTMLCanvasElement, preserveDrawingBuffer = false) {
     this.canvas = canvas
-    this.renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true })
+    this.renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer })
     this.renderer.setClearColor(0x000000, 0)
     this.renderer.autoClear = false
     this.worldCam.position.z = 10

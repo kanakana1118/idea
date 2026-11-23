@@ -33,7 +33,7 @@ type Props = {
   cutTuning: Tuning['cut']
   minScale: number // 星座を縮められる下限（camera.minScale）
   colorsKey: string // 色を変えたら変わる値（変わったら描き直す）
-  onToggle: (word: string) => void
+  onToggle?: (word: string) => void // 省くと、読むだけ（完成品のページ。押しても変わらず、残した語にカーソルの変化も無い）
 }
 
 const TOP = 70 // 上の欄の高さ（px）。星座は、その下に収める
@@ -42,7 +42,7 @@ const BOTTOM = 16
 /**
  * 削る: 星座だけを Three.js で描く。星は、重ならないように押し広げて大きく置く（cutLayout）。
  * 残す語は文字、外した語は淡い点（カーソルを当てたときだけ薄い文字）。外した語につながる線は骨組みの線。
- * 言葉を押すと 外す ⇄ 戻す。星の位置は、外す・戻すでは動かさない
+ * 言葉を押すと 外す ⇄ 戻す（onToggle があるとき）。星の位置は、外す・戻すでは動かさない
  */
 export function CutView({
   picks,
@@ -156,11 +156,11 @@ export function CutView({
 
   const onClick = (e: MouseEvent<HTMLDivElement>) => {
     const word = hitTest(hitsRef.current, { x: e.clientX, y: e.clientY })
-    if (word !== null) onToggle(word)
+    if (word !== null) onToggle?.(word)
   }
   const onMove = (e: MouseEvent<HTMLDivElement>) => {
     const word = hitTest(hitsRef.current, { x: e.clientX, y: e.clientY })
-    e.currentTarget.style.cursor = word !== null ? 'pointer' : ''
+    e.currentTarget.style.cursor = word !== null && onToggle ? 'pointer' : ''
     setHover(word)
   }
 

@@ -4,25 +4,20 @@ import * as api from './api'
 import { MOVE_MS, reducedMotion } from './motion'
 import type { Tuning } from './tuning'
 import {
-  NEAR_LINE_ALPHA,
-  NEAR_LINE_WIDTH,
   PANEL_W,
-  TRAIL_ALPHA,
-  TRAIL_WIDTH,
   edgeLevels,
-  edgeWidth,
   fitCamera,
   grownSegment,
-  maxEdge,
+  netScene,
   textCamera,
   homeCamera,
   panBy,
   revealLayout,
   startPositions,
+  visibleWords,
   zoomAt,
   type Camera,
-  type LineGroup,
-  type Marker,
+  type NetScene,
   type Point,
   type Segment,
   type Size,
@@ -31,6 +26,8 @@ import {
 export type { Size } from './layout'
 
 export type Screen = 'resume' | 'prep' | 'net' | 'cut' | 'results' | 'result'
+/** 完成品のページの見せ方: 星座（削る直前の形）／当時の網 */
+export type ResultMode = 'stars' | 'net'
 export type { LabelMode, LineGroup, Marker, Segment } from './layout'
 export const MAX_START = 5 // 始まりの言葉の数（バックエンドの MAX_START_WORDS と同じ）
 export const LEVEL_COUNT = 5 // 意外さのつまみの段の数（バックエンドの RANDOM_RATES と同じ）
@@ -45,6 +42,8 @@ export type Confirm = { message: string; okLabel: string }
 type Undo = { picks: api.PickItem[]; cut: string[] }
 /** ピックで伸びている途中の線（辿った線の最後の1本）と、伸び始めた時刻（performance.now） */
 export type Grow = { seg: Segment; start: number }
+
+const NO_SCENE: NetScene = { markers: [], lines: [], trailLines: [], nearLines: [] }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -74,6 +73,7 @@ export function useIdea(size: Size, tuning: Tuning) {
   const [memo, setMemoState] = useState('') // 作りかけのメモ
   const [results, setResults] = useState<api.ResultSummary[] | null>(null) // 完成品の一覧（null は読み込み中）
   const [resultWork, setResultWork] = useState<api.Work | null>(null) // いま開いている完成品
+  const [resultMode, setResultModeState] = useState<ResultMode>('stars') // 完成品のページの見せ方
   const [draft, setDraft] = useState<api.Work | null>(null) // 続きから: 一時ストック（作りかけの作業）
   const [undo, setUndo] = useState<Undo | null>(null) // 「全部外す」の「元に戻す」
   const [grow, setGrow] = useState<Grow | null>(null) // ピックで伸びている途中の線
@@ -279,15 +279,22 @@ export function useIdea(size: Size, tuning: Tuning) {
     [size, lineLength, range],
   )
 
-  /** 完成品のページを開くときのカメラ: ピックした言葉が全部入る形（左の欄を除いた所の真ん中に） */
-  const fitResult = useCallback(
-    (work: api.Work): Camera => {
-      const seen = new Set<string>()
-      const points = work.picks.filter((p) => (seen.has(p.word) ? false : (seen.add(p.word), true)))
+  /** 完成品のページのカメラ: 点が全部入る形（左の欄を除いた所の真ん中に） */
+  const fitPanel = useCallback(
+    (points: Point[]): Camera => {
       const cam = fitCamera(points, { w: Math.max(1, size.w - PANEL_W), h: size.h }, undefined, range)
       return { ...cam, cx: cam.cx - PANEL_W / 2 / cam.scale }
     },
     [size, range],
+  )
+
+  /** 完成品のページを開くときのカメラ: ピックした言葉が全部入る形 */
+  const fitResult = useCallback(
+    (work: api.Work): Camera => {
+      const seen = new Set<string>()
+      return fitPanel(work.picks.filter((p) => (seen.has(p.word) ? false : (seen.add(p.word), true))))
+    },
+    [fitPanel],
   )
 
   // ---- 入力 ----
@@ -478,125 +485,66 @@ export function useIdea(size: Size, tuning: Tuning) {
   // 太さの段を「全部の線で比べる」ときの段（網が変わるときだけ数える）
   const allLevels = useMemo(() => (net ? edgeLevels(net.work.edges, widthMethod) : []), [net, widthMethod])
 
-  /** 出ている言葉の座標（始まりの言葉・その隣・組の間の言葉・辿った言葉の隣） */
-  const reveal = useMemo(() => {
-    if (!net) return new Map<string, Point>()
-    const nodes = net.work.nodes
-    const all = revealLayout(nodes, startPositions(net.work), picks, lineLength)
-    // 残すのは、始まりの言葉・ピックした言葉・現在地の隣（いまの選択肢）。選ばれなかった選択肢は消す。
-    // ピックが空か、始まりの言葉だけの間は、始まりの言葉それぞれの隣も、選択肢として出す
-    const adj = new Map<string, string[]>()
-    for (const n of nodes) {
-      if (n.parent === null) continue
-      adj.set(n.parent, [...(adj.get(n.parent) ?? []), n.text])
-      adj.set(n.text, [...(adj.get(n.text) ?? []), n.parent])
-    }
-    const starts = nodes.filter((n) => n.depth === 0).map((n) => n.text)
-    const keep = new Set<string>([...starts, ...picks.map((p) => p.word)])
-    const now = picks.length > 0 ? picks[picks.length - 1].word : null
-    for (const t of now ? (adj.get(now) ?? []) : []) keep.add(t)
-    if (picks.every((p) => starts.includes(p.word))) {
-      for (const s of starts) for (const t of adj.get(s) ?? []) keep.add(t)
-    }
-    return new Map([...all].filter(([text]) => keep.has(text)))
-  }, [net, picks, lineLength])
+  /** 出ている言葉の座標（始まりの言葉・ピックした言葉・現在地の隣） */
+  const reveal = useMemo(
+    () => (net ? visibleWords(net.work.nodes, startPositions(net.work), picks, lineLength) : new Map<string, Point>()),
+    [net, picks, lineLength],
+  )
   const current = picks.length > 0 ? picks[picks.length - 1].word : null
 
-  const view = useMemo(() => {
-    const none = {
-      markers: [] as Marker[],
-      lines: [] as LineGroup[],
-      trailLines: [] as Segment[],
-      nearLines: [] as Segment[],
-    }
-    if (!net) return none
-    const nodes = net.work.nodes
-    const edges = net.work.edges
-    const startSet = new Set(nodes.filter((n) => n.depth === 0).map((n) => n.text))
-    const walked = new Set(picks.map((p) => p.word))
-
-    // 描く言葉。文字の場所を取る順: 現在地 → 始まりの言葉 → ピック → ほかの出ている言葉
-    const ranked: { m: Marker; rank: number }[] = []
-    nodes.forEach((n, index) => {
-      const p = reveal.get(n.text)
-      if (!p) return
-      const isStart = startSet.has(n.text)
-      const isCurrent = n.text === current
-      const base = { text: n.text, x: p.x, y: p.y, index, start: isStart, current: isCurrent }
-      if (isCurrent) {
-        ranked.push({ rank: 0, m: { ...base, font: startFont, bold: true, color: 'current', alpha: 1 } })
-      } else if (isStart) {
-        ranked.push({
-          rank: 1,
-          m: { ...base, font: startFont, bold: true, color: walked.has(n.text) ? 'accent' : 'text', alpha: 1 },
-        })
-      } else if (walked.has(n.text)) {
-        ranked.push({ rank: 2, m: { ...base, font: wordFont, bold: false, color: 'accent', alpha: 1 } })
-      } else {
-        ranked.push({ rank: 3, m: { ...base, font: wordFont, bold: false, color: 'word', alpha: 1 } })
-      }
+  const view = useMemo((): NetScene => {
+    if (!net) return NO_SCENE
+    return netScene({
+      nodes: net.work.nodes,
+      edges: net.work.edges,
+      picks,
+      reveal,
+      current,
+      levels: allLevels,
+      startFont,
+      wordFont,
+      lineLength,
+      widthMin,
+      widthMax,
     })
-    ranked.sort((a, b) => a.rank - b.rank || a.m.index - b.m.index)
-    const markers = ranked.map((r) => r.m)
-
-    // 網の線: 両端が出ている木の線だけ。太さの段は、全部の線で数える
-    const edgeCap = maxEdge(lineLength)
-    const depthOf = new Map(nodes.map((n) => [n.text, n.depth]))
-    const firstParent = new Map(nodes.map((n) => [n.text, n.parent]))
-    const isShown = (e: api.WorkEdge) => {
-      if (!reveal.has(e.parent) || !reveal.has(e.child)) return false
-      const dp = depthOf.get(e.parent) ?? 0
-      const dc = depthOf.get(e.child) ?? 0
-      if (dp === 0 && dc === 0) return true // 始まりの言葉どうしの線は、いつも出す
-      const a = reveal.get(e.parent)
-      const b = reveal.get(e.child)
-      if (!a || !b || Math.hypot(a.x - b.x, a.y - b.y) > edgeCap) return false // 長い線は描かない（辿っても、1段目の長さを保つ）
-      return firstParent.get(e.child) === e.parent // 木の線だけ
-    }
-    const shown = edges.map((_, i) => i).filter((i) => isShown(edges[i]))
-    const groups = new Map<number, number[]>()
-    shown.forEach((i) => {
-      const e = edges[i]
-      const a = reveal.get(e.parent)
-      const b = reveal.get(e.child)
-      if (!a || !b) return
-      const level = allLevels[i]
-      const list = groups.get(level)
-      if (list) list.push(a.x, a.y, b.x, b.y)
-      else groups.set(level, [a.x, a.y, b.x, b.y])
-    })
-    const lines = [...groups.entries()]
-      .sort((a, b) => a[0] - b[0]) // 太い線を上に
-      .map(([level, coords]) => ({ width: edgeWidth(level, widthMin, widthMax), alpha: 1, coords: Float32Array.from(coords) }))
-
-    // 星座の線: ピックの順に、となりどうしをつなぐ（保存した座標で。同じ言葉どうしは引かない）
-    const trailLines: Segment[] = []
-    for (let i = 1; i < picks.length; i++) {
-      const a = picks[i - 1]
-      const b = picks[i]
-      if (a.word === b.word) continue
-      trailLines.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, width: TRAIL_WIDTH, alpha: TRAIL_ALPHA })
-    }
-    // 始まりの言葉への線: 出ている言葉が、始まりの言葉と一定以上に近いとき、その始まりの言葉へ（戻りやすくする）
-    const nearLines: Segment[] = []
-    for (const n of nodes) {
-      const p = reveal.get(n.text)
-      if (!p) continue
-      for (const near of n.near_starts) {
-        const q = reveal.get(near.start)
-        if (q) nearLines.push({ x1: p.x, y1: p.y, x2: q.x, y2: q.y, width: NEAR_LINE_WIDTH, alpha: NEAR_LINE_ALPHA })
-      }
-    }
-    return { markers, lines, trailLines, nearLines }
   }, [net, reveal, picks, current, allLevels, startFont, wordFont, lineLength, widthMin, widthMax])
+
+  /** 完成品の「星座」: 削る対象（ピックの言葉・同じ言葉は1つ）と、そのうち削った後の語に無いもの（外した語） */
+  const resultStars = useMemo(() => {
+    if (!resultWork) return null
+    const seen = new Set<string>()
+    const targets = resultWork.picks.filter((p) => (seen.has(p.word) ? false : (seen.add(p.word), true)))
+    const kept = new Set(resultWork.result?.words ?? [])
+    return { targets, cut: resultWork.result ? targets.map((p) => p.word).filter((w) => !kept.has(w)) : [] }
+  }, [resultWork])
+
+  /** 完成品の「当時の網」: ピックした言葉それぞれの隣（選ばなかった選択肢）も全部出した網 */
+  const resultScene = useMemo(() => {
+    if (!resultWork) return null
+    const reveal = visibleWords(resultWork.nodes, startPositions(resultWork), resultWork.picks, lineLength, true)
+    const scene = netScene({
+      nodes: resultWork.nodes,
+      edges: resultWork.edges,
+      picks: resultWork.picks,
+      reveal,
+      current: null,
+      levels: edgeLevels(resultWork.edges, widthMethod),
+      startFont,
+      wordFont,
+      lineLength,
+      widthMin,
+      widthMax,
+    })
+    return { reveal, scene }
+  }, [resultWork, widthMethod, startFont, wordFont, lineLength, widthMin, widthMax])
 
   const showAll = useCallback(() => {
     if (screen === 'result') {
-      if (resultWork) moveCameraTo(fitResult(resultWork))
+      if (resultScene) moveCameraTo(fitPanel([...resultScene.reveal.values()]))
     } else if (net) {
       moveCameraTo(fitCamera([...reveal.values()], size, undefined, range))
     }
-  }, [screen, resultWork, fitResult, net, reveal, size, range, moveCameraTo])
+  }, [screen, resultScene, fitPanel, net, reveal, size, range, moveCameraTo])
 
   /** 言葉を押して、ピックにする（ピックの最後に足す。ピック済みの言葉も、始まりの言葉も足す）。カメラがそこへ寄る */
   const pickWord = useCallback(
@@ -680,31 +628,14 @@ export function useIdea(size: Size, tuning: Tuning) {
   )
 
   // ---- 完成 ----
-  /** 完成品のページの星座: ピックした言葉を全部（同じ言葉は最初のピックの座標）・ピックの順の線。外した語もそのまま描く */
-  const resultView = useMemo(() => {
-    if (!resultWork) return null
-    const starts = new Set(resultWork.start_words)
-    const seen = new Set<string>()
-    const list: Marker[] = []
-    for (const p of resultWork.picks) {
-      if (seen.has(p.word)) continue
-      seen.add(p.word)
-      const isStart = starts.has(p.word)
-      list.push({
-        text: p.word, x: p.x, y: p.y, index: list.length, start: isStart, current: false,
-        font: isStart ? startFont : wordFont, bold: isStart, color: 'accent', alpha: 1,
-      })
-    }
-    const markers = [...list.filter((m) => m.start), ...list.filter((m) => !m.start)] // 始まりの言葉を先に（文字の場所を取る順）
-    const trailLines: Segment[] = []
-    for (let i = 1; i < resultWork.picks.length; i++) {
-      const a = resultWork.picks[i - 1]
-      const b = resultWork.picks[i]
-      if (a.word === b.word) continue
-      trailLines.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, width: 3, alpha: 0.9 })
-    }
-    return { markers, trailLines }
-  }, [resultWork, startFont, wordFont])
+  /** 完成品のページの見せ方を切り替える（当時の網に切り替えるときは、ピックが全部入るカメラにする） */
+  const setResultMode = useCallback(
+    (mode: ResultMode) => {
+      setResultModeState(mode)
+      if (mode === 'net' && resultWork) setCameraNow(fitResult(resultWork))
+    },
+    [resultWork, fitResult, setCameraNow],
+  )
 
   /** 完成品の一覧を読み直して、一覧の画面にする */
   const showResults = useCallback(() => {
@@ -737,6 +668,7 @@ export function useIdea(size: Size, tuning: Tuning) {
     (work: api.Work) => {
       savedCamera.current = cameraRef.current
       setResultWork(work)
+      setResultModeState('stars')
       setCameraNow(fitResult(work))
       setScreen('result')
     },
@@ -799,7 +731,7 @@ export function useIdea(size: Size, tuning: Tuning) {
     }
   }, [net, busy, remaining, showResult, showNotice, ask, resetCandidates])
 
-  const onResult = screen === 'result' && resultView !== null
+  const onNetResult = screen === 'result' && resultMode === 'net' && resultScene !== null
 
   return {
     screen,
@@ -821,10 +753,10 @@ export function useIdea(size: Size, tuning: Tuning) {
     restart,
     busy,
     work: net?.work ?? null,
-    markers: onResult ? resultView.markers : view.markers,
-    lines: onResult ? [] : view.lines,
-    trailLines: onResult ? resultView.trailLines : view.trailLines,
-    nearLines: onResult ? [] : view.nearLines,
+    markers: onNetResult ? resultScene.scene.markers : view.markers,
+    lines: onNetResult ? resultScene.scene.lines : view.lines,
+    trailLines: onNetResult ? resultScene.scene.trailLines : view.trailLines,
+    nearLines: onNetResult ? resultScene.scene.nearLines : view.nearLines,
     current,
     picks,
     pickWord,
@@ -849,6 +781,9 @@ export function useIdea(size: Size, tuning: Tuning) {
     closeResults,
     openResult,
     resultWork,
+    resultMode,
+    setResultMode,
+    resultStars,
     backToResults,
     camera,
     labelMode,

@@ -599,12 +599,15 @@ button.on {
   color: var(--trail);
 }
 
-/* ---- 完成品の一覧 ---- */
+/* ---- 完成品の棚（012。錬金術師の棚。カードは棚板の上に立つ） ---- */
 .results-screen {
+  --card-w: 232px;
+  --pitch: 252px; /* 棚の1段の高さ。棚板は、各段のいちばん下の 2px */
+  --board: 2px;
   position: fixed;
   inset: 0;
   z-index: 10;
-  padding: 56px 16px 24px;
+  padding: 56px 0 24px;
   overflow-y: auto;
 }
 
@@ -612,7 +615,7 @@ button.on {
   display: flex;
   align-items: center;
   gap: 12px;
-  max-width: 640px;
+  width: min(960px, calc(100% - 32px));
   margin: 0 auto 16px;
 }
 
@@ -622,44 +625,83 @@ button.on {
 }
 
 .results-screen > .hint {
-  max-width: 640px;
-  margin: 0 auto;
+  width: min(960px, calc(100% - 32px));
+  margin: 0 auto 8px;
 }
 
-.results-items {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-width: 640px;
-  margin: 0 auto;
-  padding: 0;
-  list-style: none;
-}
-
-button.result-item {
+.shelf {
   display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 4px 12px;
-  width: 100%;
-  padding: 10px 12px;
+  grid-template-columns: repeat(auto-fill, var(--card-w));
+  grid-auto-rows: var(--pitch);
+  column-gap: 16px;
+  min-height: var(--pitch);
+  margin: 0;
+  padding: 0 max(16px, calc((100% - 960px) / 2));
+  list-style: none;
+  /* 棚板: 段ごとに、横いっぱいの明るい線 */
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(var(--pitch) - var(--board)),
+    var(--accent) calc(var(--pitch) - var(--board)),
+    var(--accent) var(--pitch)
+  );
+}
+
+.shelf > li {
+  display: flex;
+  align-items: flex-end;
+  margin-bottom: var(--board);
+}
+
+button.shelf-card {
+  display: grid;
+  grid-template-columns: 1fr;
+  align-content: start;
+  gap: 4px;
+  width: var(--card-w);
+  height: 200px;
+  padding: 8px;
   text-align: left;
   border-radius: var(--radius-panel);
 }
 
-.result-starts {
+.shelf-thumb {
+  display: block;
+  width: 216px;
+  height: 132px;
+  border-bottom: 1px solid var(--line-faint);
+}
+
+.shelf-thumb img {
+  display: block;
+}
+
+.shelf-starts {
+  overflow: hidden;
   font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-.result-words {
-  grid-column: 1 / -1;
-  color: var(--accent-text);
-}
-
-.result-memo {
-  grid-column: 1 / -1;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+.shelf-date {
+  font-size: 12px;
   color: var(--trail);
+}
+
+/* 完成品のページの、見せ方の切り替え（星座／当時の網） */
+.mode-switch {
+  display: flex;
+}
+
+.mode-switch button + button {
+  margin-left: -1px;
+}
+
+.mode-switch button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
 }
 
 /* ---- 確認（<dialog>。ConfirmDialog.tsx） ---- */
