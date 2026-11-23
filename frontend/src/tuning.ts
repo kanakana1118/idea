@@ -62,7 +62,7 @@ const num = (group: Group, path: Path, label: string, min: number, max: number, 
 export const TUNING_FIELDS: Field[] = [
   num('網', ['net', 'branches'], '枝の本数', 1, 8, 1, false),
   ...Array.from({ length: RANDOM_LEVELS }, (_, i) =>
-    num('網', ['net', 'randomRates', i], `意外な枝の確率（つまみ ${i}）`, 0, 1, 0.01, false),
+    num('網', ['net', 'randomRates', i], `意外な枝の確率（段 ${i}）`, 0, 1, 0.01, false),
   ),
   num('網', ['net', 'nearScore'], '始まりの言葉への補助線の閾値', 0.5, 1, 0.01, false),
   num('線', ['line', 'length'], '線の長さ', 40, 400, 5),
