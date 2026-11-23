@@ -7,6 +7,13 @@
 
 ---
 
+## 2026-11-23 15:15〜15:50　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code）
+
+- やったこと: 006 見た目の土台。仕様書 `docs/specs/006-look-base.md` と計画 `docs/plan/20261123-1531_006-look-base.md` を書き、実装した。4つの画面モード（準備・探索・純化・完成）の色と角の丸みを `index.css` の `data-stage` ごとの変数にし（`stage.ts`）、切り替わりの 0.6 秒の動きと動きを減らす設定（`motion.ts`）、共通のパネル、`window.confirm` に替わるアプリの確認（`ConfirmDialog.tsx`）を作った。`docs/ui-plan.md`・`docs/decisions.md`・README・AGENTS.md・`docs/tasks.md` を直した
+- 決まったこと: 準備＝黒。探索＝黒の背景に現在地だけ白。純化＝白い背景で、入ったときの語数から10語に近づくほどアクセントが黄へ。完成＝暗い背景に明るい線の棚で、瓶の飾り（タグ・リボン）が赤。色の値は仮（sii-nph が直す）。**詰める瓶を複数の形から選べる**ことを 016 に足した。棚のイメージ図は `local/`（`.gitignore`）にだけ置き、中身は 012 に言葉で書いた
+- 確かめたこと: `npm run lint`・`npm run build` が通る。本物の DB のコピーで、ヘッドレス Chrome（Playwright）から、4つの画面モードの色と丸み・純化の白→黄（22語から外すごとに変わり、10語で黄）・動きを減らす設定で切り替えがすぐになること・確認の Esc と「やめる」で何も起きないことを見た（画面の自動テストは無し）
+- 次: 007 Three.js への描き替え（担当は2人で決める）
+
 ## 2026-11-23 14:35〜15:09　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code）
 
 - やったこと: sii-nph のデザイン案（`docs/ideas/20261123-ui-design.md`）を元に、UI/UX の実装計画書 `docs/ui-plan.md` を書いた（範囲・共通の決まり・DB と API の追加・006〜019 の段の切り分けと順番・各段の仕様書で決めること）。合意したデザインの要点を `docs/decisions.md` の「11.」に写した。`docs/tasks.md`・README・AGENTS.md に案内を足した。計画は `docs/plan/20261123-1435_ui-plan.md`。あわせて Antigravity のルールファイルの今の上限を調べ、AGENTS.md の目安の書き方と字数の数え方を直した（計画は `docs/plan/20261123-1509_rule-size-check.md`）

@@ -31,6 +31,7 @@
 - [x] 003 MVP の網: 始まりの画面・網を作って保存・線の太さ・意外な枝・移動と拡大縮小・現在地（[docs/specs/003-net.md](docs/specs/003-net.md)。後半の Canvas・辿りながら広げる網・現在地は [docs/specs/003-canvas.md](docs/specs/003-canvas.md)）
 - [x] 004 MVP のピックと削る: ピック・星座・1つずつ／全部外す・削る・続きから／初めから（[docs/specs/004-picks.md](docs/specs/004-picks.md)）
 - [x] 005 MVP の完成品: メモ・完成・完成品の一覧と1つのページ（[docs/specs/005-results.md](docs/specs/005-results.md)）
+- [x] 006 UI/UX の見た目の土台: 4つの画面モード（準備＝黒・探索＝白・純化＝黄・完成＝赤）の色と角の丸みの変数・切り替わるときの動き・動きを減らす設定・アプリの確認（[docs/specs/006-look-base.md](docs/specs/006-look-base.md)）
 
 ## 準備
 
@@ -124,7 +125,8 @@ CLAUDE.md        Claude Code 用（AGENTS.md を読み込む）
 GEMINI.md        Antigravity 用（計画の写し方と、Windows のセットアップへの案内）
 embedder/        言葉をベクトルにするサーバー（main.py。OpenAI 互換の /v1/embeddings）
 backend/         FastAPI（app/ ルート・DB（版と自動の移し方）・embedder 呼び出し・cos類似度・網を作る tree.py・ピックと削る picks.py・seed、data/ 語彙表と出典（NOTICE.md・licenses/ ライセンスの写し）、scripts/ 語彙表を作るスクリプトと属性の推定を比べる attr_eval.py、tests/（data/ はテスト用の語彙表））
-frontend/        React + TypeScript + Vite（src/api.ts 通信、layout.ts 網の配置・線の太さ・カメラの計算、useIdea.ts 状態と操作、components/ 部品）
+frontend/        React + TypeScript + Vite（src/api.ts 通信、layout.ts 網の配置・線の太さ・カメラの計算、stage.ts 画面モード、motion.ts 動きの数、useIdea.ts 状態と操作、index.css 画面モードごとの色と角の丸み、components/ 部品）
+local/           このPCだけに置くもの（デザインのイメージ図など。`.gitignore` で共有しない。無くても動く）
 prototypes/      過去の試作の丸ごとの写し（000-hello/・001-ui-proposal/。直さない。動かし方は中の README）
 docs/
   concept.md     アプリの構想
@@ -252,4 +254,10 @@ PR を出したとき・PR に push したときに、GitHub がテストとビ�
   - Intel Core Ultra 5・メモリ16GB・NPU あり。GPU・NPU は WSL から使えないので、CPU のまま動かして目安を満たした（1語 約0.15秒・約200語 約10.5秒）。Mac の cpu より、200語の読み込みは約8倍かかる
   - Antigravity の標準のサンドボックスでは、ネットワーク・`.git/config` への書き込み・`uv`・`127.0.0.1` への接続が使えず、そのたびに外で実行する承認が要る
   - `powershell.exe` が WSL から呼べないことがある。そのときは、Windows 側の型番を持ち主に聞く
+- 006 UI/UX の見た目の土台（2026-11-23）
+  - 色と角の丸みは、`index.css` の `:root[data-stage="prep" | "explore" | "refine" | "done"]` ごとの変数で決める。画面モードは `App.tsx` が `<html data-stage>` に付ける（`stage.ts` の `stageOf`）。値は仮で、sii-nph が直す。純化のアクセントの黄は `--refine-mix`（`stage.ts` の `refineMix`）で混ぜる
+  - 切り替わりの 0.6 秒の移り変わりは、`<html data-switching>` が付いているあいだだけ効かせる（ふだんから `transition` を付けると、ボタンにマウスを乗せたときの色まで遅くなるため）。動きを減らす設定では `--dur-stage` が 0。網の Canvas は、描くたびに変数を読むので、途中の色にはならない
+  - 確認は `window.confirm` をやめて、`<dialog>` の部品（`ConfirmDialog.tsx`）にした。`useIdea.ts` の `ask()` が答えを待つ
+  - 目視は、本物の DB のコピーで、ヘッドレス Chrome を Playwright で操作して行った（4つの画面モードのスクリーンショット・確認の Esc・動きを減らす設定）。embedder なしで動いた。リポジトリには入れていない
+  - 棚のイメージ図は、`local/` に置いた（コミットしない）。中身は [docs/ui-plan.md](docs/ui-plan.md) の 012 に言葉で書いた
 - GitHub の「ブランチの保護」（承認の無いマージを禁止する、など）は、Private の無料プランでは使えない。AI もユーザーの GitHub アカウントで動くので、GitHub からは人と区別できない。そのため、AI 側（AGENTS.md と `.claude/settings.json`）で守っている。GitHub 側でも守りたくなったら、GitHub Pro にして「承認が1人以上要る」設定にする案がある
