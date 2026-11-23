@@ -1,6 +1,7 @@
 // 網の配置・線の太さ・カメラの計算。画面の部品から分けた、純粋な関数だけを置く（状態も DOM も触らない）。
 // 座標は「世界の座標」（ピクセル単位の x, y）。カメラの cx, cy は、画面の真ん中に来る世界の点。
 import type { PickItem, Work, WorkEdge } from './api'
+import { attrRgb, type Rgb } from './attrColor'
 import tuning from './tuning.json'
 
 export type Point = { x: number; y: number }
@@ -21,6 +22,10 @@ export type Marker = {
   bold: boolean
   color: 'accent' | 'text' | 'word' | 'current'
   alpha: number
+  /** 属性の色。ピックしていない語の文字の色（省くか null なら、color の色） */
+  tint?: Rgb | null
+  /** 属性の色。ピックした語のまわりの光の色（文字は color の読みやすい色のまま） */
+  glow?: Rgb | null
 }
 /** 線分（星座の線・始まりの言葉への線） */
 export type Segment = { x1: number; y1: number; x2: number; y2: number; width: number; alpha: number }
@@ -302,12 +307,13 @@ export type NetSceneInput = {
   lineLength: number
   widthMin: number
   widthMax: number
+  chroma: number // 属性の色の鮮やかさ（tuning.attr.chroma）
 }
 export type NetScene = { markers: Marker[]; lines: LineGroup[]; trailLines: Segment[]; nearLines: Segment[] }
 
 /** 網に描くもの（言葉・網の線・辿った線・始まりの言葉への補助線）を決める */
 export function netScene(i: NetSceneInput): NetScene {
-  const { nodes, edges, picks, reveal, current, levels, startFont, wordFont, lineLength, widthMin, widthMax } = i
+  const { nodes, edges, picks, reveal, current, levels, startFont, wordFont, lineLength, widthMin, widthMax, chroma } = i
   const startSet = new Set(nodes.filter((n) => n.depth === 0).map((n) => n.text))
   const walked = new Set(picks.map((p) => p.word))
 
@@ -318,18 +324,21 @@ export function netScene(i: NetSceneInput): NetScene {
     if (!p) return
     const isStart = startSet.has(n.text)
     const isCurrent = n.text === current
+    const rgb = attrRgb(n.attrs, chroma) // 属性の無い語は null（今の色のまま）
     const base = { text: n.text, x: p.x, y: p.y, index, start: isStart, current: isCurrent }
+    // ピックした語（と現在地）は、文字が読みやすい色で、属性の色はまわりの光に。ピックしていない語は、文字が属性の色
     if (isCurrent) {
-      ranked.push({ rank: 0, m: { ...base, font: startFont, bold: true, color: 'current', alpha: 1 } })
+      ranked.push({ rank: 0, m: { ...base, font: startFont, bold: true, color: 'current', alpha: 1, glow: rgb } })
     } else if (isStart) {
+      const picked = walked.has(n.text)
       ranked.push({
         rank: 1,
-        m: { ...base, font: startFont, bold: true, color: walked.has(n.text) ? 'accent' : 'text', alpha: 1 },
+        m: { ...base, font: startFont, bold: true, color: picked ? 'accent' : 'text', alpha: 1, tint: picked ? null : rgb, glow: picked ? rgb : null },
       })
     } else if (walked.has(n.text)) {
-      ranked.push({ rank: 2, m: { ...base, font: wordFont, bold: false, color: 'accent', alpha: 1 } })
+      ranked.push({ rank: 2, m: { ...base, font: wordFont, bold: false, color: 'accent', alpha: 1, glow: rgb } })
     } else {
-      ranked.push({ rank: 3, m: { ...base, font: wordFont, bold: false, color: 'word', alpha: 1 } })
+      ranked.push({ rank: 3, m: { ...base, font: wordFont, bold: false, color: 'word', alpha: 1, tint: rgb } })
     }
   })
   ranked.sort((a, b) => a.rank - b.rank || a.m.index - b.m.index)
@@ -409,9 +418,9 @@ export function segmentGroups(segments: Segment[]): LineGroup[] {
 }
 
 /** 画面に描く文字（sx, sy は画面の px。中心） */
-export type LabelDraw = Pick<Marker, 'text' | 'font' | 'bold' | 'color' | 'alpha'> & { sx: number; sy: number }
+export type LabelDraw = Pick<Marker, 'text' | 'font' | 'bold' | 'color' | 'alpha' | 'tint' | 'glow'> & { sx: number; sy: number }
 /** 画面に描く点（間引いた言葉） */
-export type DotDraw = { sx: number; sy: number; alpha: number }
+export type DotDraw = { sx: number; sy: number; alpha: number; tint?: Rgb | null; glow?: Rgb | null }
 /** お気に入りの荷札（sx, sy は、紐の付け根。画面の px。形は gl/view.ts） */
 export type TagDraw = { sx: number; sy: number; alpha: number }
 export const TAG_W = 9 // 荷札の幅（px）
@@ -486,12 +495,12 @@ export function planLabels(
         ? claim(taken, { x: sx, y: sy, w: box.w, h: box.h }) || m.current
         : always || showsLabel(m, step)
     if (show) {
-      const label = { text: m.text, font: m.font, bold: m.bold, color: m.color, alpha: m.alpha, sx, sy }
+      const label = { text: m.text, font: m.font, bold: m.bold, color: m.color, alpha: m.alpha, sx, sy, tint: m.tint, glow: m.glow }
       labels.push(label)
       hits.push({ text: m.text, x: sx, y: sy, w: box.w, h: box.h })
       if (favorites?.has(m.text)) tags.push(labelTag(label))
     } else {
-      const dot = { sx, sy, alpha: m.alpha }
+      const dot = { sx, sy, alpha: m.alpha, tint: m.tint, glow: m.glow }
       dots.push(dot)
       hits.push({ text: m.text, x: sx, y: sy, w: DOT_HIT * 2, h: DOT_HIT * 2 })
       if (favorites?.has(m.text)) tags.push(dotTag(dot))

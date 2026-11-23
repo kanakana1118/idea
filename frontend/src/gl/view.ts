@@ -3,7 +3,9 @@
 // どちらも真上から見る OrthographicCamera。座標は、世界も画面も y が下向き。three の y は上向きなので、符号を逆にして置く。
 import {
   BufferGeometry,
+  CanvasTexture,
   CircleGeometry,
+  Color,
   InstancedMesh,
   Matrix4,
   Mesh,
@@ -18,7 +20,8 @@ import {
   WebGLRenderer,
 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { DOT_RADIUS, TAG_H, TAG_STRING, TAG_W, type Camera, type DotDraw, type LabelDraw, type Size, type TagDraw } from '../layout'
+import { needsHalo, type AttrTuning, type Rgb } from '../attrColor'
+import { DOT_RADIUS, TAG_H, TAG_STRING, TAG_W, wordSize, type Camera, type DotDraw, type LabelDraw, type Size, type TagDraw } from '../layout'
 import { readColor, type Rgba } from './color'
 import { disposeLineObject, makeLineObject, styleLineObject, type LineBatch, type LineColor, type LineObject } from './lines'
 import { TextImages } from './text'
@@ -41,6 +44,8 @@ const TAG_VAR: [string, string] = ['--fav', '#d9b97a']
 // 描く順（大きいほど上）
 const ORDER_LINES = 1
 const ORDER_GROW = 50000 // 伸びている線は、ほかの線より上
+const ORDER_GLOW = 90000 // ピックした語のまわりの光は、点の下
+const ORDER_DOT_HALO = 99999 // 背景に沈む点の淡い輪
 const ORDER_DOTS = 100000
 const ORDER_TAGS = 150000 // お気に入りの荷札は、点の上・文字の下
 const ORDER_TEXT = 200000
@@ -51,7 +56,11 @@ export type Frame = {
   labels: LabelDraw[] // 強い言葉が先。弱い言葉を先に描いて、強い言葉を上にする
   dots: DotDraw[]
   tags?: TagDraw[] // お気に入りの荷札（省くと無し）
+  attr?: AttrTuning // 属性の色の数（省くと、輪郭光もまわりの光も無し）
 }
+
+const DOT_HALO_RADIUS = DOT_RADIUS * 2.4 // 背景に沈む点の淡い輪の半径（px）
+const DOT_HALO_ALPHA = 0.6 // 輪の濃さ（輪郭光の濃さに掛ける）
 
 /** お気に入りの荷札の形: 紐の付け根（0, 0）から細い紐が右下へ垂れ、その先に、上の角を落とした札（穴つき）がぶら下がる。画面の px（y は three の向きに合わせて上向き） */
 function makeTagGeometry(): BufferGeometry {
@@ -86,6 +95,7 @@ class InstanceLayer {
   private meshes = new Map<number, InstancedMesh<BufferGeometry, MeshBasicMaterial>>()
   private capacity = new Map<number, number>()
   private matrix = new Matrix4()
+  private color = new Color()
 
   private scene: Scene
   private geometry: BufferGeometry
@@ -97,7 +107,8 @@ class InstanceLayer {
     this.order = order
   }
 
-  draw(items: { sx: number; sy: number; alpha: number }[], paint: (m: MeshBasicMaterial, alpha: number) => void) {
+  /** items は、位置・濃さ・（あれば）その1つだけの色。base は、色の無い item の色と、全体の濃さ（base.a） */
+  draw(items: { sx: number; sy: number; alpha: number; color?: Rgb | null }[], base: Rgba) {
     const byAlpha = new Map<number, typeof items>()
     for (const d of items) {
       const list = byAlpha.get(d.alpha)
@@ -125,10 +136,15 @@ class InstanceLayer {
         this.meshes.set(alpha, mesh)
         this.capacity.set(alpha, capacity)
       }
-      list.forEach((d, i) => mesh.setMatrixAt(i, this.matrix.makeTranslation(d.sx, -d.sy, 0)))
+      list.forEach((d, i) => {
+        const c = d.color ?? base
+        mesh.setMatrixAt(i, this.matrix.makeTranslation(d.sx, -d.sy, 0))
+        mesh.setColorAt(i, this.color.setRGB(c.r, c.g, c.b, SRGBColorSpace)) // 色は1つずつ（素材の色は白のまま）
+      })
       mesh.count = list.length
       mesh.instanceMatrix.needsUpdate = true
-      paint(mesh.material, alpha)
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+      mesh.material.opacity = base.a * alpha
     }
   }
 
@@ -138,6 +154,84 @@ class InstanceLayer {
       m.dispose()
     }
     this.meshes.clear()
+  }
+}
+
+/** 属性の色の、やわらかいまわりの光（中心が濃く、外へ薄くなる丸い絵を、1つずつ色と大きさを変えて重ねる）。画面の層 */
+class GlowLayer {
+  private mesh: InstancedMesh<PlaneGeometry, MeshBasicMaterial> | null = null
+  private capacity = 0
+  private texture: CanvasTexture | null = null
+  private plane = new PlaneGeometry(1, 1)
+  private matrix = new Matrix4()
+  private color = new Color()
+
+  private scene: Scene
+
+  constructor(scene: Scene) {
+    this.scene = scene
+  }
+
+  private makeTexture(): CanvasTexture {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 64
+    const ctx = canvas.getContext('2d')
+    if (ctx) {
+      const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
+      g.addColorStop(0, 'rgba(255, 255, 255, 1)')
+      g.addColorStop(0.4, 'rgba(255, 255, 255, 0.45)')
+      g.addColorStop(1, 'rgba(255, 255, 255, 0)')
+      ctx.fillStyle = g
+      ctx.fillRect(0, 0, 64, 64)
+    }
+    const texture = new CanvasTexture(canvas)
+    texture.colorSpace = SRGBColorSpace
+    return texture
+  }
+
+  /** items は、中心（画面の px）・大きさ・色。alpha は全体の濃さ */
+  draw(items: { sx: number; sy: number; w: number; h: number; color: Rgb }[], alpha: number) {
+    if (items.length === 0) {
+      if (this.mesh) this.mesh.count = 0
+      return
+    }
+    if (!this.mesh || this.capacity < items.length) {
+      if (this.mesh) {
+        this.scene.remove(this.mesh)
+        this.mesh.material.dispose()
+        this.mesh.dispose()
+      }
+      this.texture ??= this.makeTexture()
+      this.capacity = Math.max(64, items.length * 2)
+      this.mesh = new InstancedMesh(
+        this.plane,
+        new MeshBasicMaterial({ map: this.texture, transparent: true, depthTest: false, depthWrite: false }),
+        this.capacity,
+      )
+      this.mesh.frustumCulled = false
+      this.mesh.renderOrder = ORDER_GLOW
+      this.scene.add(this.mesh)
+    }
+    const mesh = this.mesh
+    items.forEach((d, i) => {
+      mesh.setMatrixAt(i, this.matrix.makeScale(d.w, d.h, 1).setPosition(d.sx, -d.sy, 0))
+      mesh.setColorAt(i, this.color.setRGB(d.color.r, d.color.g, d.color.b, SRGBColorSpace))
+    })
+    mesh.count = items.length
+    mesh.instanceMatrix.needsUpdate = true
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+    mesh.material.opacity = alpha
+  }
+
+  dispose() {
+    if (this.mesh) {
+      this.mesh.material.dispose()
+      this.mesh.dispose()
+      this.mesh = null
+    }
+    this.texture?.dispose()
+    this.texture = null
+    this.plane.dispose()
   }
 }
 
@@ -158,6 +252,9 @@ export class GlView {
   private plane = new PlaneGeometry(1, 1)
   private dotGeometry = new CircleGeometry(DOT_RADIUS, 16)
   private tagGeometry = makeTagGeometry()
+  private dotHaloGeometry = new CircleGeometry(DOT_HALO_RADIUS, 20)
+  private dotHaloLayer = new InstanceLayer(this.screen, this.dotHaloGeometry, ORDER_DOT_HALO)
+  private glowLayer = new GlowLayer(this.screen)
   private dotLayer = new InstanceLayer(this.screen, this.dotGeometry, ORDER_DOTS)
   private tagLayer = new InstanceLayer(this.screen, this.tagGeometry, ORDER_TAGS)
   private size: Size = { w: 0, h: 0 }
@@ -251,49 +348,87 @@ export class GlView {
     for (const o of this.grow ? [...this.lines, this.grow] : this.lines) {
       styleLineObject(o, readColor(...LINE_VARS[o.batch.color]), size)
     }
+    const attr = frame.attr
+    const bg = readColor('--bg', '#0b0d14')
+    const sinks = (c: Rgb | null | undefined): c is Rgb => !!c && !!attr && attr.haloAlpha > 0 && needsHalo(c, bg, attr.haloContrast)
     const dotColor = readColor(...DOT_VAR)
-    this.dotLayer.draw(dots, (m, alpha) => this.setColor(m, dotColor, alpha))
+    this.dotLayer.draw(
+      dots.map((d) => ({ sx: d.sx, sy: d.sy, alpha: d.alpha, color: d.tint })),
+      dotColor,
+    )
+    // 背景に沈む色の点には、淡い輪を下に敷く
+    const haloBase = readColor(...WORD_VARS.text)
+    this.dotHaloLayer.draw(
+      dots.filter((d) => sinks(d.tint)),
+      { ...haloBase, a: haloBase.a * (attr?.haloAlpha ?? 0) * DOT_HALO_ALPHA },
+    )
     const tagColor = readColor(...TAG_VAR)
-    this.tagLayer.draw(frame.tags ?? [], (m, alpha) => this.setColor(m, tagColor, alpha))
-    this.drawLabels(labels)
+    this.tagLayer.draw(frame.tags ?? [], tagColor)
+    this.drawLabels(labels, attr, sinks)
+    // ピックした語（文字・点）のまわりの光
+    const glows: { sx: number; sy: number; w: number; h: number; color: Rgb }[] = []
+    if (attr && attr.glowRadius > 0) {
+      const r = attr.glowRadius
+      for (const l of labels) {
+        if (!l.glow) continue
+        const box = wordSize(l.text, l.font)
+        glows.push({ sx: l.sx, sy: l.sy, w: box.w + r * 2, h: box.h + r * 2, color: l.glow })
+      }
+      for (const d of dots) if (d.glow) glows.push({ sx: d.sx, sy: d.sy, w: r * 2, h: r * 2, color: d.glow })
+    }
+    this.glowLayer.draw(glows, attr?.glowAlpha ?? 0)
 
     this.renderer.clear()
     this.renderer.render(this.world, this.worldCam)
     this.renderer.render(this.screen, this.screenCam)
   }
 
-  private drawLabels(labels: LabelDraw[]) {
+  private drawLabels(labels: LabelDraw[], attr: AttrTuning | undefined, sinks: (c: Rgb | null | undefined) => c is Rgb) {
     for (const t of this.textMeshes.values()) t.mesh.visible = false
     const colors = new Map<WordColor, Rgba>()
     const n = labels.length
+    const haloColor = readColor(...WORD_VARS.text)
     labels.forEach((l, i) => {
-      let c = colors.get(l.color)
+      let c: Rgba | undefined = l.tint ? { ...l.tint, a: 1 } : colors.get(l.color) // 属性の色の文字は、その色
       if (!c) {
         c = readColor(...WORD_VARS[l.color])
         colors.set(l.color, c)
       }
       const dark = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b < 0.5
-      const image = this.texts.get(l.text, l.font, l.bold, this.dpr, dark)
-      const key = `${dark ? 'd' : 'l'}|${l.bold ? 'b' : 'n'}|${l.font}|${l.text}`
-      let t = this.textMeshes.get(key)
-      if (!t) {
-        const mesh = new Mesh(
-          this.plane,
-          new MeshBasicMaterial({ map: image.texture, transparent: true, depthTest: false, depthWrite: false }),
-        )
-        mesh.frustumCulled = false
-        mesh.scale.set(image.w, image.h, 1)
-        this.screen.add(mesh)
-        t = { mesh }
-        this.textMeshes.set(key, t)
+      const x = Math.round(l.sx * this.dpr) / this.dpr // 画面の画素に合わせる（文字がにじまないように）
+      const y = -Math.round(l.sy * this.dpr) / this.dpr
+      // 背景に沈む色の文字には、細い輪郭光を後ろに付ける
+      if (attr && sinks(l.tint)) {
+        const mesh = this.textMesh(`h|${l.bold ? 'b' : 'n'}|${l.font}|${l.text}`, this.texts.get(l.text, l.font, l.bold, this.dpr, false, true))
+        mesh.visible = true
+        mesh.renderOrder = ORDER_TEXT + (n - i) * 2 - 1
+        mesh.position.set(x, y, 0)
+        this.setColor(mesh.material, haloColor, l.alpha * attr.haloAlpha)
       }
-      const { mesh } = t
+      const image = this.texts.get(l.text, l.font, l.bold, this.dpr, dark)
+      const mesh = this.textMesh(`${dark ? 'd' : 'l'}|${l.bold ? 'b' : 'n'}|${l.font}|${l.text}`, image)
       mesh.visible = true
-      mesh.renderOrder = ORDER_TEXT + (n - i) // 強い言葉（先頭）を上に
-      // 画面の画素に合わせる（文字がにじまないように）
-      mesh.position.set(Math.round(l.sx * this.dpr) / this.dpr, -Math.round(l.sy * this.dpr) / this.dpr, 0)
+      mesh.renderOrder = ORDER_TEXT + (n - i) * 2 // 強い言葉（先頭）を上に
+      mesh.position.set(x, y, 0)
       this.setColor(mesh.material, c, l.alpha)
     })
+  }
+
+  /** 文字の絵の板（キーごとに作って使い回す） */
+  private textMesh(key: string, image: { texture: CanvasTexture; w: number; h: number }): Mesh<PlaneGeometry, MeshBasicMaterial> {
+    let t = this.textMeshes.get(key)
+    if (!t) {
+      const mesh = new Mesh(
+        this.plane,
+        new MeshBasicMaterial({ map: image.texture, transparent: true, depthTest: false, depthWrite: false }),
+      )
+      mesh.frustumCulled = false
+      mesh.scale.set(image.w, image.h, 1)
+      this.screen.add(mesh)
+      t = { mesh }
+      this.textMeshes.set(key, t)
+    }
+    return t.mesh
   }
 
   dispose() {
@@ -301,9 +436,12 @@ export class GlView {
     this.setGrowLine(null)
     this.clearTexts()
     this.dotLayer.dispose()
+    this.dotHaloLayer.dispose()
+    this.glowLayer.dispose()
     this.tagLayer.dispose()
     this.plane.dispose()
     this.dotGeometry.dispose()
+    this.dotHaloGeometry.dispose()
     this.tagGeometry.dispose()
     this.renderer.dispose()
     this.renderer.forceContextLoss()

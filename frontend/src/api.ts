@@ -8,10 +8,25 @@ export type Health = {
   vectors: number
 }
 
+/** 言葉の属性（語彙表・推定・編集。無い値は null・空の配列）。色相は赤・黄赤・黄・黄緑・緑・青緑・青・青紫・紫・赤紫・無彩色 */
+export type WordAttrs = {
+  hue: string | null
+  saturation: number | null // 0〜10
+  lightness: number | null // 0〜10
+  season: string | null
+  hot_cold: number | null // -1〜1
+  wet_dry: number | null // -1〜1
+  category: string | null
+  senses: string[]
+  emotions: string[]
+}
+
 export type WorkNode = {
   text: string
   depth: number
   parent: string | null
+  /** 属性（無い語は全部 null） */
+  attrs: WordAttrs
   /** 近さが一定以上の始まりの言葉（と点数）。始まりの言葉に戻りやすくする線に使う */
   near_starts: { start: string; score: number }[]
 }
@@ -35,6 +50,8 @@ export type ResultSummary = {
   created_at: string
   /** ピック（押した順。棚のカードの星座の絵に使う） */
   picks: PickItem[]
+  /** 削った後の語の属性（語ごと） */
+  attrs: Record<string, WordAttrs>
 }
 
 /** 作業（網）。nodes は、始まりの言葉 → 線の順に初めて出てきた言葉 */

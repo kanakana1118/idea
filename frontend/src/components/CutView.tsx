@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import type { PickItem } from '../api'
+import type { Rgb } from '../attrColor'
 import {
   BONE_WIDTH,
   DOT_HIT,
@@ -36,6 +37,8 @@ type Props = {
   cutTuning: Tuning['cut']
   minScale: number // 星座を縮められる下限（camera.minScale）
   colorsKey: string // 色を変えたら変わる値（変わったら描き直す）
+  glows: ReadonlyMap<string, Rgb> // 言葉ごとの属性の色（残す語のまわりの光。無い語は光らない）
+  attrTuning: Tuning['attr'] // 属性の色の数（光の広がり・濃さ）
   favorites: ReadonlySet<string> // お気に入りの言葉（荷札を付ける。外した語の点にも）
   onToggle?: (word: string) => void // 省くと、読むだけ（完成品のページ。押しても変わらず、残した語にカーソルの変化も無い）
 }
@@ -61,6 +64,8 @@ export function CutView({
   cutTuning,
   minScale,
   colorsKey,
+  glows,
+  attrTuning,
   favorites,
   onToggle,
 }: Props) {
@@ -126,6 +131,7 @@ export function CutView({
         alpha,
         sx: pl.x,
         sy: pl.y,
+        glow: alpha === 1 ? (glows.get(p.word) ?? null) : null, // 残す語だけ（外した語のカーソルを当てた文字には付けない）
       })
       if (!cutSet.has(p.word)) {
         labels.push(label(1))
@@ -144,7 +150,7 @@ export function CutView({
       }
     }
     return { labels, dots, hits, tags }
-  }, [targets, places, cutSet, hoverWord, dotAlpha, hoverAlpha, favorites])
+  }, [targets, places, cutSet, hoverWord, dotAlpha, hoverAlpha, favorites, glows])
 
   const { containerRef, redraw, failed } = useGlView((view) => {
     view.setLines(batches)
@@ -155,9 +161,10 @@ export function CutView({
       labels: words.labels,
       dots: words.dots,
       tags: words.tags,
+      attr: attrTuning,
     })
   })
-  useEffect(() => redraw(), [redraw, batches, words, size, colorsKey])
+  useEffect(() => redraw(), [redraw, batches, words, size, colorsKey, attrTuning])
 
   const hitsRef = useRef(words.hits)
   useEffect(() => {

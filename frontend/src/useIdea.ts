@@ -57,12 +57,13 @@ function useTuned(tuning: Tuning) {
   const { startFont, wordFont, labelMode } = tuning.text
   const { length: lineLength, widthMethod, widthMin, widthMax } = tuning.line
   const { minScale, maxScale } = tuning.camera
+  const { chroma } = tuning.attr
   const range = useMemo(() => ({ min: minScale, max: maxScale }), [minScale, maxScale])
-  return { startFont, wordFont, labelMode, lineLength, widthMethod, widthMin, widthMax, range }
+  return { startFont, wordFont, labelMode, lineLength, widthMethod, widthMin, widthMax, range, chroma }
 }
 
 export function useIdea(size: Size, tuning: Tuning) {
-  const { startFont, wordFont, labelMode, lineLength, widthMethod, widthMin, widthMax, range } = useTuned(tuning)
+  const { startFont, wordFont, labelMode, lineLength, widthMethod, widthMin, widthMax, range, chroma } = useTuned(tuning)
   const [screen, setScreen] = useState<Screen>('prep')
   const [inputs, setInputs] = useState<string[]>([''])
   const [candidates, setCandidates] = useState<string[] | null>(null) // 始まりの言葉の候補（ランダム5語）。null は取ってくる途中
@@ -541,8 +542,9 @@ export function useIdea(size: Size, tuning: Tuning) {
       lineLength,
       widthMin,
       widthMax,
+      chroma,
     })
-  }, [net, reveal, picks, current, allLevels, startFont, wordFont, lineLength, widthMin, widthMax])
+  }, [net, reveal, picks, current, allLevels, startFont, wordFont, lineLength, widthMin, widthMax, chroma])
 
   /** 完成品の「星座」: 削る対象（ピックの言葉・同じ言葉は1つ）と、そのうち削った後の語に無いもの（外した語） */
   const resultStars = useMemo(() => {
@@ -569,9 +571,10 @@ export function useIdea(size: Size, tuning: Tuning) {
       lineLength,
       widthMin,
       widthMax,
+      chroma,
     })
     return { reveal, scene }
-  }, [resultWork, widthMethod, startFont, wordFont, lineLength, widthMin, widthMax])
+  }, [resultWork, widthMethod, startFont, wordFont, lineLength, widthMin, widthMax, chroma])
 
   const showAll = useCallback(() => {
     if (screen === 'result') {
@@ -825,6 +828,7 @@ export function useIdea(size: Size, tuning: Tuning) {
     backToResults,
     camera,
     labelMode,
+    attrTuning: tuning.attr,
     pan,
     zoom,
     showAll,

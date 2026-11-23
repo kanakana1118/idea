@@ -37,6 +37,7 @@
 - [x] 009 UI/UX の探索「白」: 端の UI を左の列に集める・言葉のそばの虫眼鏡（Google 検索）・補助線を控えめに・押したときの波紋・ピックで辿った線が伸びる（[docs/specs/009-explore.md](docs/specs/009-explore.md)）
 - [x] 011 UI/UX の削る「黄」: 星座を左右の欄の間に大きく置き、重なる星を押し広げる。外した語は淡い点と骨組みの線（カーソルを当てると薄い文字）。左に語数「N / 10語」と一覧、右にメモと完成（[docs/specs/011-cut.md](docs/specs/011-cut.md)）
 - [x] 012 UI/UX の完成「赤」の棚と詳細: 完成品を、星座の絵・始まりの言葉・日付の角ばったカードで棚板に並べる。詳細ページは星座（011 と同じ形・読むだけ）と、辿った言葉の選択肢まで出す「当時の網」の切り替え（[docs/specs/012-shelf.md](docs/specs/012-shelf.md)）
+- [x] 014 UI/UX の属性の色: ピックしていない言葉の文字を属性（色相・彩度・明度）の色にし、背景に沈む語には細い輪郭光。ピックした語は、文字は読みやすい色のまま、まわりの光に属性の色を引き継ぐ（線は無彩色のまま）。星座の残す語にも光。属性は `word_attrs` の表（DB の版 6）に移し、網の言葉と完成品に付けて返す（[docs/specs/014-attr-color.md](docs/specs/014-attr-color.md)）
 - [x] 013 UI/UX のお気に入り: 言葉を荷札の形のボタンで足す・外す（網・削る・詳細ページと当時の網）。お気に入りの言葉に荷札の目印が付き、準備画面の一覧から始まりの言葉に入れられる（`favorites` の表（DB の版 5）と API。[docs/specs/013-favorites.md](docs/specs/013-favorites.md)）
 - [x] 010 UI/UX のデバッグ画面: 網と線・文字とカメラの数と、4つの画面モードの色を、触りながら変えて、`tuning.json` に書き込む（Ctrl+Alt+Shift+D。[docs/specs/010-debug.md](docs/specs/010-debug.md)）
 
@@ -110,7 +111,7 @@ embedder は無くても画面は動く（辞書にある言葉は、ベクト�
 
 DB の形の版（`backend/app/db.py` の `SCHEMA_VERSION`）は、DB の中の `PRAGMA user_version` に持つ。
 
-- **表の足し引きだけの変更は、自動で移る**: 起動（とseed）のときに、古い版を `MIGRATIONS` の手順で新しい版に書き換える（言葉とベクトルはそのまま。seed はやり直さない）。003 では、版 1 → 2 で `works`・`tree_edges` を足し、`links`・`stock` を消した（001 のストックは消える）。004 では、版 2 → 3 で `picks` を足し、`works.cut_words` の列を足す。005 では、版 3 → 4 で `results`・`result_words` を足し、`works.memo` の列を足す。013 では、版 4 → 5 で `favorites` を足す
+- **表の足し引きだけの変更は、自動で移る**: 起動（とseed）のときに、古い版を `MIGRATIONS` の手順で新しい版に書き換える（言葉とベクトルはそのまま。seed はやり直さない）。003 では、版 1 → 2 で `works`・`tree_edges` を足し、`links`・`stock` を消した（001 のストックは消える）。004 では、版 2 → 3 で `picks` を足し、`works.cut_words` の列を足す。005 では、版 3 → 4 で `results`・`result_words` を足し、`works.memo` の列を足す。013 では、版 4 → 5 で `favorites` を足す。014 では、版 5 → 6 で `word_attrs` を足し、`words.attrs` の属性の値をそこへ移す
 - **作り直しが要る**のは、次のとき:
   - 語彙表（`backend/data/vocab_common.csv`・`vocab.csv`）を入れ替えたとき（読み込みは足すだけなので、古い言葉が残るため）
   - 版 0（000・001 のころの DB）や、アプリより新しい版の DB。バックエンドの起動と seed が止まり、同じコマンドが案内として出る
@@ -119,6 +120,7 @@ DB の形の版（`backend/app/db.py` の `SCHEMA_VERSION`）は、DB の中の 
 rm backend/data/idea.db && cd backend && uv run python -m app.seed
 ```
 
+- **014 をマージしたら**、013 までの DB（版 5）は、バックエンドを起動すれば自動で版 6 になる（`words.attrs` の属性が `word_attrs` に移る。作り直さなくてよい）
 - **013 をマージしたら**、012 までの DB（版 4）は、バックエンドを起動すれば自動で版 5 になる（作り直さなくてよい。完成品・作りかけの網はそのまま残る）
 - **005 をマージしたら**、004 までの DB（版 3）は、バックエンドを起動すれば自動で版 4 になる（作り直さなくてよい。版 2 でも、版 3 を通って自動で版 4 になる）。作りかけの網もそのまま残る
 - 002 のマージ後は、古い DB ではバックエンドが起動しない（Mac・Windows とも 003 までに作り直し済み。以後の表の足し引きだけの変更は自動で移り、語彙表やモデルを替えるときだけ作り直す）
@@ -268,6 +270,13 @@ PR を出したとき・PR に push したときに、GitHub がテストとビ�
   - 確認は `window.confirm` をやめて、`<dialog>` の部品（`ConfirmDialog.tsx`）にした。`useIdea.ts` の `ask()` が答えを待つ
   - 目視は、本物の DB のコピーで、ヘッドレス Chrome を Playwright で操作して行った（4つの画面モードのスクリーンショット・確認の Esc・動きを減らす設定）。embedder なしで動いた。リポジトリには入れていない
   - 棚のイメージ図は、`local/` に置いた（コミットしない）。中身は [docs/ui-plan.md](docs/ui-plan.md) の 012 に言葉で書いた
+- 014 属性の色（2026-11-23）
+  - 属性は `word_attrs` の表（1つの値を1行。`attr`・`value_text`・`value_num`・`origin`）。値の一覧と読み方は `backend/app/attrs.py`（`decisions.md` の「5.」の値だけ通す。読めない値は行を作らず、seed のときに個数を出す）。`words.attrs`（JSON）には、属性ではない列（読み・品詞・語釈など）だけが残る。語彙表を読み直すと、`origin = 'vocab'` の行だけ入れ直す（推定・編集の行は残る）
+  - 版 5 → 6 は、表を足したあと、`words.attrs` の属性の値を `word_attrs` へ移す（`attrs.backfill_from_words`。語彙表は読み直さない）。API は、作業の `nodes` の1件ずつに `attrs`、`GET /api/results` の1件に `attrs`（語ごと）を足した。形は `{hue, saturation, lightness, season, hot_cold, wet_dry, category, senses[], emotions[]}`（無い値は null）
+  - 色は `frontend/src/attrColor.ts`（CIELAB の LCh。色相の角度の表 `HUE_ANGLE` と、数は `tuning.json` の `attr`＝デバッグ画面の「属性の色」。値は仮）。色相と明度が無い語は、色を付けず今のままで、今は `vocab.csv` の約200語だけに付く。`backend/data/attr_estimates.csv`（属性の推定。コミットしない）を `word_attrs` に `origin = 'estimate'` で入れると、ほぼ全部の語に色が付く（目視ではそうした。取り込みはモデルの作業で決める）
+  - 描き方: 文字の色は `tint`、ピックした語・現在地のまわりの光は `glow`（`layout.ts` の `netScene` が決め、`planLabels` が運ぶ）。`gl/view.ts` の `GlowLayer` が光、`gl/text.ts` の `get(..., halo)` が輪郭光の絵。点は `InstanceLayer` が1つずつ色を持つ。背景に沈むかは、`--bg` との明るさの比（`attrColor.ts` の `needsHalo`）で、描くときに決める
+  - 目視は、本物の DB のコピーに推定の属性を足したもので、ヘッドレス Chrome（Playwright）から行った（網の文字の色・暗い語「最深」「背広」の輪郭光・ピックした語のまわりの光・削る画面の星座）。リポジトリには入れていない。起動中の開発用サーバーが自動で読み直し、本物の DB は版 6 に移った（`word_attrs` は1913行・200語）
+  - 削る画面は背景が白なので、まわりの光は薄く見える。濃さと広がりはデバッグ画面で変えられる
 - 013 お気に入り（2026-11-23）
   - お気に入りの言葉は、`favorites` の表（`word_id` は `words.id`・足した順の `id`・日時）に持つ。API は `GET /api/favorites`・`POST /api/favorites`（`{"word"}`）・`DELETE /api/favorites?word=…` で、どれも新しい順の一覧 `{"favorites": [{word, created_at}]}` を返す。`words` に無い言葉は 404、もう入っていれば何もしない。作業や完成品を消しても残る
   - 荷札の目印は、`gl/view.ts` の `makeTagGeometry`（札と紐を1つの形に）を `InstanceLayer`（点の描き方を、点と荷札で使い回せるようにした層）で描く。付け根の位置は `layout.ts` の `labelTag`・`dotTag`（文字は四角の右下、点は点の右下）。`planLabels` に `favorites` を渡すと `tags` も返す（`Marker` や `netScene` は変えていない）。色は `--fav`（`tuning.json` の各画面モードの `fav`。デバッグ画面で変えられる）

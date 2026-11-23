@@ -26,6 +26,13 @@
     "hoverAlpha": 0.5,
     "boneAlpha": 1
   },
+  "attr": {
+    "chroma": 6,
+    "haloContrast": 2.5,
+    "haloAlpha": 0.5,
+    "glowRadius": 18,
+    "glowAlpha": 0.35
+  },
   "colors": {
     "yellow": "#d9a400",
     "red": "#d8443a",

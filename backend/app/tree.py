@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 
 import numpy as np
 
-from . import config, db, embed, vectors
+from . import attrs, config, db, embed, vectors
 
 # ---- 数の定数（API で省いたときの値。画面から渡す初期値は frontend/src/tuning.json。デバッグ画面で変えて書き込む） ----
 MAX_START_WORDS = 5  # 始まりの言葉の数
@@ -422,6 +422,9 @@ def get_work(conn: sqlite3.Connection, work_id: int, notice: str | None = None) 
     for r in rows:
         if r["parent"] in start_set and r["child"] not in start_set and first_parent.get(r["child"]) != r["parent"]:
             forced.setdefault(r["child"], {})[r["parent"]] = round(r["score"], 3)
+    found = attrs.get_attrs(conn, [word_id[n["text"]] for n in nodes if n["text"] in word_id])
+    for n in nodes:
+        n["attrs"] = found[word_id[n["text"]]] if n["text"] in word_id else attrs.empty_attrs()
     settings = json.loads(work["settings"])
     _add_near_starts(conn, nodes, word_id, start_words, forced, settings.get("near_score", NEAR_START_SCORE))
     return {
