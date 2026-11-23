@@ -28,7 +28,7 @@ export type Marker = {
   glow?: Rgb | null
 }
 /** 線分（星座の線・始まりの言葉への線） */
-export type Segment = { x1: number; y1: number; x2: number; y2: number; width: number; alpha: number }
+export type Segment = { x1: number; y1: number; x2: number; y2: number; width: number; alpha: number; to?: string }
 /** 文字の間引き方: N 個に1個（拡大率で決まる）／重ならないものだけ出す（画面の上で重なる文字を点にする） */
 export type LabelMode = 'step' | 'free'
 
@@ -379,7 +379,7 @@ export function netScene(i: NetSceneInput): NetScene {
     const a = picks[k - 1]
     const b = picks[k]
     if (a.word === b.word) continue
-    trailLines.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, width: TRAIL_WIDTH, alpha: TRAIL_ALPHA })
+    trailLines.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, width: TRAIL_WIDTH, alpha: TRAIL_ALPHA, to: b.word })
   }
   // 始まりの言葉への線: 出ている言葉が、始まりの言葉と一定以上に近いとき、その始まりの言葉へ（戻りやすくする）
   const nearLines: Segment[] = []
@@ -544,7 +544,7 @@ export function toolAnchor(hits: Hit[], word: string | null): Point | null {
 /** 辿った線が1本増えたときの、その1本（前のピック → 新しいピック）。前が無いとき・同じ言葉のときは null（線は引かない） */
 export function grownSegment(prev: PickItem | undefined, next: PickItem): Segment | null {
   if (!prev || prev.word === next.word) return null
-  return { x1: prev.x, y1: prev.y, x2: next.x, y2: next.y, width: TRAIL_WIDTH, alpha: TRAIL_ALPHA }
+  return { x1: prev.x, y1: prev.y, x2: next.x, y2: next.y, width: TRAIL_WIDTH, alpha: TRAIL_ALPHA, to: next.word }
 }
 
 /** 線を、始点から t（0〜1）の分だけ伸ばしたもの */

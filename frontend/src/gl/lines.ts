@@ -3,12 +3,14 @@ import { SRGBColorSpace } from 'three'
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js'
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js'
+import type { Rgb } from '../attrColor'
 import type { LineGroup } from '../layout'
 import type { Rgba } from './color'
 
 /** 線の色の名前（CSS の変数に対応する） */
 export type LineColor = 'line' | 'accent'
-export type LineBatch = LineGroup & { color: LineColor }
+/** tint は、混ぜる属性の色。tintMix（0〜1）は、その混ぜる強さ（省くと、色は変えない） */
+export type LineBatch = LineGroup & { color: LineColor; tint?: Rgb; tintMix?: number }
 
 export type LineObject = { mesh: LineSegments2; batch: LineBatch }
 
@@ -40,7 +42,14 @@ export function makeLineObject(batch: LineBatch, order: number): LineObject {
 /** 色・濃さ・画面の大きさ（線の太さの px を、画面の px にそろえる）を直す */
 export function styleLineObject(obj: LineObject, rgba: Rgba, resolution: { w: number; h: number }) {
   const m = obj.mesh.material
-  m.color.setRGB(rgba.r, rgba.g, rgba.b, SRGBColorSpace)
+  const { tint, tintMix } = obj.batch
+  const k = tint && tintMix ? Math.min(1, Math.max(0, tintMix)) : 0
+  m.color.setRGB(
+    rgba.r + ((tint?.r ?? 0) - rgba.r) * k,
+    rgba.g + ((tint?.g ?? 0) - rgba.g) * k,
+    rgba.b + ((tint?.b ?? 0) - rgba.b) * k,
+    SRGBColorSpace,
+  )
   m.opacity = rgba.a * obj.batch.alpha
   m.resolution.set(resolution.w, resolution.h)
 }

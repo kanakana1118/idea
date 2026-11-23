@@ -2,6 +2,7 @@
 // 2つの層を重ねて描く: 世界の層（線。カメラの拡大縮小・移動に従う）と、画面の層（文字と点。拡大率によらず同じ大きさ）。
 // どちらも真上から見る OrthographicCamera。座標は、世界も画面も y が下向き。three の y は上向きなので、符号を逆にして置く。
 import {
+  AdditiveBlending,
   BufferGeometry,
   CanvasTexture,
   CircleGeometry,
@@ -10,6 +11,7 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
+  NormalBlending,
   OrthographicCamera,
   Path,
   PlaneGeometry,
@@ -21,8 +23,10 @@ import {
 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { needsHalo, type AttrTuning, type Rgb } from '../attrColor'
+import type { ParticleDraw } from '../effects'
 import { DOT_RADIUS, TAG_H, TAG_STRING, TAG_W, wordSize, type Camera, type DotDraw, type LabelDraw, type Size, type TagDraw } from '../layout'
 import { readColor, type Rgba } from './color'
+import { disposeFillObject, makeFillObject, styleFillObject, type FillBatch, type FillObject } from './fills'
 import { disposeLineObject, makeLineObject, styleLineObject, type LineBatch, type LineColor, type LineObject } from './lines'
 import { TextImages } from './text'
 
@@ -43,10 +47,12 @@ const TAG_VAR: [string, string] = ['--fav', '#d9b97a']
 
 // 描く順（大きいほど上）
 const ORDER_LINES = 1
-const ORDER_GROW = 50000 // 伸びている線は、ほかの線より上
+const ORDER_FILLS = 40000 // 辿った線の炎（塗りつぶし）は、止めた線の上
+const ORDER_GROW = 50000 // 動いている線（伸びている線・動いている辿った線）は、ほかの線より上
 const ORDER_GLOW = 90000 // ピックした語のまわりの光は、点の下
 const ORDER_DOT_HALO = 99999 // 背景に沈む点の淡い輪
 const ORDER_DOTS = 100000
+const ORDER_PARTICLES = 120000 // 粒子は、点の上・荷札の下
 const ORDER_TAGS = 150000 // お気に入りの荷札は、点の上・文字の下
 const ORDER_TEXT = 200000
 
@@ -57,6 +63,7 @@ export type Frame = {
   dots: DotDraw[]
   tags?: TagDraw[] // お気に入りの荷札（省くと無し）
   attr?: AttrTuning // 属性の色の数（省くと、輪郭光もまわりの光も無し）
+  particles?: ParticleDraw[] // 粒子（省くと無し）
 }
 
 const DOT_HALO_RADIUS = DOT_RADIUS * 2.4 // 背景に沈む点の淡い輪の半径（px）
@@ -167,9 +174,14 @@ class GlowLayer {
   private color = new Color()
 
   private scene: Scene
+  private order: number
+  private additive: boolean
 
-  constructor(scene: Scene) {
+  /** additive が true なら、背景に足し合わせて描く（粒子。色に濃さを掛けておく）。false は、普通に重ねる（まわりの光） */
+  constructor(scene: Scene, order = ORDER_GLOW, additive = false) {
     this.scene = scene
+    this.order = order
+    this.additive = additive
   }
 
   private makeTexture(): CanvasTexture {
@@ -205,11 +217,17 @@ class GlowLayer {
       this.capacity = Math.max(64, items.length * 2)
       this.mesh = new InstancedMesh(
         this.plane,
-        new MeshBasicMaterial({ map: this.texture, transparent: true, depthTest: false, depthWrite: false }),
+        new MeshBasicMaterial({
+          map: this.texture,
+          transparent: true,
+          depthTest: false,
+          depthWrite: false,
+          blending: this.additive ? AdditiveBlending : NormalBlending,
+        }),
         this.capacity,
       )
       this.mesh.frustumCulled = false
-      this.mesh.renderOrder = ORDER_GLOW
+      this.mesh.renderOrder = this.order
       this.scene.add(this.mesh)
     }
     const mesh = this.mesh
@@ -246,7 +264,10 @@ export class GlView {
   private screenCam = new OrthographicCamera(0, 1, 0, -1, 0.1, 100)
   private lines: LineObject[] = []
   private batches: LineBatch[] | null = null
-  private grow: LineObject | null = null // 伸びている途中の線（1本）
+  private fills: FillObject[] = [] // 止めた炎（塗りつぶし）
+  private fillBatches: FillBatch[] | null = null
+  private liveFills: FillObject[] = [] // 動いている炎。毎回作り直す
+  private live: LineObject[] = [] // 動いている線（伸びている途中の線・動いている辿った線）。毎回作り直す
   private texts = new TextImages()
   private textMeshes = new Map<string, TextMesh>()
   private plane = new PlaneGeometry(1, 1)
@@ -255,6 +276,7 @@ export class GlView {
   private dotHaloGeometry = new CircleGeometry(DOT_HALO_RADIUS, 20)
   private dotHaloLayer = new InstanceLayer(this.screen, this.dotHaloGeometry, ORDER_DOT_HALO)
   private glowLayer = new GlowLayer(this.screen)
+  private particleLayer = new GlowLayer(this.screen, ORDER_PARTICLES, true)
   private dotLayer = new InstanceLayer(this.screen, this.dotGeometry, ORDER_DOTS)
   private tagLayer = new InstanceLayer(this.screen, this.tagGeometry, ORDER_TAGS)
   private size: Size = { w: 0, h: 0 }
@@ -287,17 +309,51 @@ export class GlView {
       })
   }
 
-  /** 伸びている途中の線を置き換える（前のは捨てる）。null なら、無しにする */
-  setGrowLine(batch: LineBatch | null) {
-    if (this.grow) {
-      this.world.remove(this.grow.mesh)
-      disposeLineObject(this.grow)
-      this.grow = null
+  /** 炎（塗りつぶし）を置き換える（前のは捨てる）。同じ配列（同じ入れ物）なら、何もしない */
+  setFills(batches: FillBatch[]) {
+    if (batches === this.fillBatches) return
+    this.fillBatches = batches
+    for (const o of this.fills) {
+      this.world.remove(o.mesh)
+      disposeFillObject(o)
     }
-    if (batch && batch.coords.length > 0) {
-      this.grow = makeLineObject(batch, ORDER_GROW)
-      this.world.add(this.grow.mesh)
+    this.fills = batches
+      .filter((b) => b.tris.length > 0)
+      .map((b, i) => {
+        const o = makeFillObject(b, ORDER_FILLS + i)
+        this.world.add(o.mesh)
+        return o
+      })
+  }
+
+  /** 動いている炎を置き換える（前のは捨てる）。空なら、無しにする */
+  setLiveFills(batches: FillBatch[]) {
+    for (const o of this.liveFills) {
+      this.world.remove(o.mesh)
+      disposeFillObject(o)
     }
+    this.liveFills = batches
+      .filter((b) => b.tris.length > 0)
+      .map((b, i) => {
+        const o = makeFillObject(b, ORDER_GROW - 1 - i)
+        this.world.add(o.mesh)
+        return o
+      })
+  }
+
+  /** 動いている線を置き換える（前のは捨てる）。空なら、無しにする */
+  setLiveLines(batches: LineBatch[]) {
+    for (const o of this.live) {
+      this.world.remove(o.mesh)
+      disposeLineObject(o)
+    }
+    this.live = batches
+      .filter((b) => b.coords.length > 0)
+      .map((b, i) => {
+        const o = makeLineObject(b, ORDER_GROW + i)
+        this.world.add(o.mesh)
+        return o
+      })
   }
 
   private fit(size: Size) {
@@ -345,9 +401,11 @@ export class GlView {
     this.worldCam.position.y = -camera.cy
     this.worldCam.updateProjectionMatrix()
 
-    for (const o of this.grow ? [...this.lines, this.grow] : this.lines) {
+    for (const o of [...this.lines, ...this.live]) {
       styleLineObject(o, readColor(...LINE_VARS[o.batch.color]), size)
     }
+    const fillColor = readColor(...LINE_VARS.accent)
+    for (const o of [...this.fills, ...this.liveFills]) styleFillObject(o, fillColor)
     const attr = frame.attr
     const bg = readColor('--bg', '#0b0d14')
     const sinks = (c: Rgb | null | undefined): c is Rgb => !!c && !!attr && attr.haloAlpha > 0 && needsHalo(c, bg, attr.haloContrast)
@@ -377,6 +435,17 @@ export class GlView {
       for (const d of dots) if (d.glow) glows.push({ sx: d.sx, sy: d.sy, w: r * 2, h: r * 2, color: d.glow })
     }
     this.glowLayer.draw(glows, attr?.glowAlpha ?? 0)
+    // 粒子: 色に濃さを掛けて、足し合わせて描く
+    this.particleLayer.draw(
+      (frame.particles ?? []).map((p) => ({
+        sx: p.sx,
+        sy: p.sy,
+        w: p.size * 2,
+        h: p.size * 2,
+        color: { r: p.color.r * p.alpha, g: p.color.g * p.alpha, b: p.color.b * p.alpha },
+      })),
+      1,
+    )
 
     this.renderer.clear()
     this.renderer.render(this.world, this.worldCam)
@@ -433,11 +502,14 @@ export class GlView {
 
   dispose() {
     this.setLines([])
-    this.setGrowLine(null)
+    this.setLiveLines([])
+    this.setFills([])
+    this.setLiveFills([])
     this.clearTexts()
     this.dotLayer.dispose()
     this.dotHaloLayer.dispose()
     this.glowLayer.dispose()
+    this.particleLayer.dispose()
     this.tagLayer.dispose()
     this.plane.dispose()
     this.dotGeometry.dispose()

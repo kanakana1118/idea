@@ -3,6 +3,7 @@
 import tuningJson from './tuning.json'
 import type { LabelMode, WidthMethod } from './layout'
 import type { AttrTuning } from './attrColor'
+import type { EffectTuning } from './effects'
 import type { Stage } from './stage'
 
 export type { Stage }
@@ -21,6 +22,7 @@ export type Tuning = {
   camera: { minScale: number; maxScale: number }
   cut: { gap: number; maxScale: number; dotAlpha: number; hoverAlpha: number; boneAlpha: number }
   attr: AttrTuning
+  effect: EffectTuning
   colors: { yellow: string; red: string; stages: Record<Stage, StageColors> }
 }
 
@@ -57,7 +59,7 @@ export type NumberField = { kind: 'number'; group: Group; path: Path; label: str
 export type ChoiceField = { kind: 'choice'; group: Group; path: Path; label: string; options: [string, string][]; now: boolean }
 export type Field = NumberField | ChoiceField
 /** now は「その場で効く」（false は、次の生成・作り直しで効く） */
-export type Group = '網' | '線' | '文字とカメラ' | '削る' | '属性の色'
+export type Group = '網' | '線' | '文字とカメラ' | '削る' | '属性の色' | 'エフェクト'
 
 const num = (group: Group, path: Path, label: string, min: number, max: number, step: number, now = true): NumberField => ({
   kind: 'number', group, path, label, min, max, step, now,
@@ -88,6 +90,17 @@ export const TUNING_FIELDS: Field[] = [
   num('属性の色', ['attr', 'haloAlpha'], '輪郭光の濃さ', 0, 1, 0.05),
   num('属性の色', ['attr', 'glowRadius'], 'まわりの光の広がり（px）', 0, 60, 1),
   num('属性の色', ['attr', 'glowAlpha'], 'まわりの光の濃さ', 0, 1, 0.05),
+  { kind: 'choice', group: 'エフェクト', path: ['effect', 'motion'], label: '線の動き', options: [['always', '動き続ける'], ['grow', '伸びるときだけ']], now: true },
+  num('エフェクト', ['effect', 'threshold'], '元素とみなす熱冷・湿乾の大きさ（これ未満は無し）', 0, 1, 0.01),
+  num('エフェクト', ['effect', 'wobble'], '線の揺らぎ・変形の大きさ', 0, 40, 1),
+  num('エフェクト', ['effect', 'lineSpeed'], '線の動きの速さ', 0, 4, 0.1),
+  num('エフェクト', ['effect', 'lineTint'], '線に混ぜる属性の色の強さ', 0, 1, 0.05),
+  num('エフェクト', ['effect', 'flameAlpha'], '火の炎の塗りの濃さ（小さいほど透明）', 0, 1, 0.05),
+  num('エフェクト', ['effect', 'particleCount'], '粒子の数（現在地）', 0, 40, 1),
+  num('エフェクト', ['effect', 'particleWords'], '粒子を出す、現在地の前のピックの数', 0, 5, 1),
+  num('エフェクト', ['effect', 'particleSpeed'], '粒子の速さ', 0, 4, 0.1),
+  num('エフェクト', ['effect', 'particleSize'], '粒子の大きさ（px）', 1, 12, 0.5),
+  num('エフェクト', ['effect', 'particleRange'], '粒子が舞う範囲（px）', 10, 120, 5),
 ]
 
 export function getPath(obj: unknown, path: Path): unknown {
