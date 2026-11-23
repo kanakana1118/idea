@@ -7,6 +7,14 @@
 
 ---
 
+## 2026-11-23 16:07〜16:35　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code）
+
+- やったこと: 007 Three.js への描き替え。仕様書 `docs/specs/007-threejs.md` と計画 `docs/plan/20261123-1607_007-threejs.md` を書き、網（`NetView`）と削る画面の星座（`CutView`）を Three.js で描き替えた（完成品のページは `NetView` のまま）。`gl/`（view・text・lines・color・useGlView）を新設し、文字の間引き・当たり判定は `layout.ts` の純粋な関数（`planLabels`・`hitTest`・`toScreen`）に移した。入れたのは `three@0.187.0`・`@types/three@0.187.0` だけ
+- 決まったこと: React との組み方は素の three。文字は言葉ごとの Canvas の文字の絵を板に貼る。フォントは今のまま OS の標準（`gl/text.ts` の1か所。替えるのは sii-nph と決めてから）
+- 確かめたこと: `npm run lint`・`npm run build`・`uv run pytest` が通る。本物の DB のコピーで、ヘッドレス Chrome（CPU 描画）から、描き替え前の main と見比べた（網・削る画面）。ピック・カメラ・ホイール・外す ⇄ 戻す・14語から外して線が黄へ移る・完成・完成品のページも動いた。220語・線 600本の1回の描画は 10〜20ms（CPU 描画）。動きを減らす設定での目視と、実機（GPU）での手触りは、まだ
+- つまずいた点: 白で作った文字の絵を暗く塗ると、白い背景（削る画面）で文字が太く見えた。暗い色の文字は黒で描いてから色を白にそろえて直した。JS が約 816kB になり、500kB 超の警告が出る（警告だけ）
+- 次: 008 準備「黒」（担当は2人で決める）。2人の PC で網と削る画面を触って、見た目が前と同じか確かめる
+
 ## 2026-11-23 15:15〜15:50　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code）
 
 - やったこと: 006 見た目の土台。仕様書 `docs/specs/006-look-base.md` と計画 `docs/plan/20261123-1531_006-look-base.md` を書き、実装した。4つの画面モード（準備・探索・純化・完成）の色と角の丸みを `index.css` の `data-stage` ごとの変数にし（`stage.ts`）、切り替わりの 0.6 秒の動きと動きを減らす設定（`motion.ts`）、共通のパネル、`window.confirm` に替わるアプリの確認（`ConfirmDialog.tsx`）を作った。`docs/ui-plan.md`・`docs/decisions.md`・README・AGENTS.md・`docs/tasks.md` を直した
