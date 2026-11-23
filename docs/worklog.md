@@ -7,6 +7,13 @@
 
 ---
 
+## 2026-11-23 17:00〜17:10　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code）
+
+- やったこと: 009 探索「白」。仕様書 `docs/specs/009-explore.md` と計画 `docs/plan/20261123-1700_009-explore.md` を書き、網の画面を作り替えた。端の UI は左の列（ピックの履歴・全部外す・削るへ進む）に集め、上の帯は始まりの言葉・始まりに戻る・完成品・状態だけにした。言葉のそばの虫眼鏡（`components/WordTools.tsx`）・押したときの波紋（`Ripples.tsx`）・ピックで辿った線が伸びる動き（`useIdea.ts` の `grow`、`gl/view.ts` の `setGrowLine`）・始まりの言葉への補助線を控えめに（網の線の色・太さ1・濃さ0.6）
+- 決まったこと: 虫眼鏡は、マウスを乗せた言葉のそば（乗せていなければ現在地。離れて 0.3 秒後に戻る）。伸ばすのは辿った線だけ。波紋は言葉を押したときだけ。「現在地: ○○」の文字は消し、文字の間引きの切り替えは右下へ移した（010 でデバッグ画面へ）。数（時間・大きさ）は `motion.ts`・`layout.ts` の定数で、値は案
+- 確かめたこと: `npm run lint`・`npm run build`・`uv run pytest`（67件）が通る。本物の DB のコピーで、ヘッドレス Chrome（Playwright）から、波紋・線が伸びる途中・虫眼鏡の位置と検索の URL・乗せた言葉への切り替えと戻り・全部外す → 元に戻す・1つ外す・削るへ進む・動きを減らす設定（波紋も伸びも出ない）を見た。CPU 描画なので、動きの手触り（長さ・速さ）は実機で触って決める
+- 次: 010 デバッグ画面（担当は2人で決める）。2人の PC で、波紋・伸び・虫眼鏡の手触りを触って、数を直す
+
 ## 2026-11-23 16:39〜17:00　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code）
 
 - やったこと: 008 準備「黒」。仕様書 `docs/specs/008-prep.md` と計画 `docs/plan/20261123-1639_008-prep.md` を書き、入力と確かめる（札）を1つの準備画面（`components/Prep.tsx`）にまとめた。`Screen` の `input`・`confirm` を `prep` 1つにし、`StartInput.tsx`・`StartConfirm.tsx` を消した。状態は `useIdea.ts` の `candidates`・`addCandidate`・`rerollCandidates`

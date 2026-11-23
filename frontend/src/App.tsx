@@ -18,14 +18,8 @@ import {
   MAX_MEMO,
   MAX_RESULT_WORDS,
   useIdea,
-  type LabelMode,
   type Size,
 } from './useIdea'
-
-const LABEL_MODES: [LabelMode, string][] = [
-  ['step', 'N個に1個'],
-  ['free', '重ならないものだけ'],
-]
 
 const viewport = (): Size => ({ w: window.innerWidth, h: window.innerHeight })
 
@@ -61,26 +55,9 @@ function App() {
         {idea.screen === 'net' && idea.work ? (
           <>
             <p className="title">{idea.work.start_words.join('・')}</p>
-            <p className="current">現在地: {idea.current ?? 'なし'}</p>
             <button type="button" onClick={idea.restart}>
               始まりに戻る
             </button>
-            <button type="button" disabled={idea.picks.length === 0} onClick={idea.goCut}>
-              削る
-            </button>
-            <div className="layout-switch">
-              <span>文字</span>
-              {LABEL_MODES.map(([mode, label]) => (
-                <button
-                  key={mode}
-                  type="button"
-                  className={idea.labelMode === mode ? 'on' : undefined}
-                  onClick={() => idea.setLabelMode(mode)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
           </>
         ) : null}
         {idea.screen === 'cut' && idea.work ? (
@@ -139,12 +116,14 @@ function App() {
       )}
       {idea.screen === 'net' && (
         <>
-          <PickList picks={idea.picks} onRemove={idea.removePick} onClear={() => void idea.clearPicks()} />
+          <PickList picks={idea.picks} onRemove={idea.removePick} onClear={() => void idea.clearPicks()} onCut={idea.goCut} />
           <ZoomButtons
             onIn={() => idea.zoom(1.5, undefined, true)}
             onOut={() => idea.zoom(1 / 1.5, undefined, true)}
             onAll={idea.showAll}
             onText={idea.showText}
+            labelMode={idea.labelMode}
+            onLabelMode={idea.setLabelMode}
           />
           {idea.undo && (
             <p className="undo panel" role="status">

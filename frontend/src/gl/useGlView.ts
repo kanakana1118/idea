@@ -14,9 +14,10 @@ function webglAvailable(): boolean {
  * 部品の中に Three.js の描画（GlView）を作って、描くときだけ draw を呼ぶ。
  * - 返す redraw を呼ぶと、次の描画の時に1回だけ draw する（値が変わったときに呼ぶ）
  * - 画面モードの色が変わる間（<html> の data-switching がある間）は、色の移り変わりを描くため、毎回描く
+ * - draw が true を返したら（動きの途中）、次の描画の時にも続けて描く
  * - WebGL が使えないときは failed が true になる（画面は止めない）
  */
-export function useGlView(draw: (view: GlView) => void) {
+export function useGlView(draw: (view: GlView) => boolean | void) {
   const containerRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<GlView | null>(null)
   const drawRef = useRef(draw)
@@ -33,8 +34,8 @@ export function useGlView(draw: (view: GlView) => void) {
       frameRef.current = undefined
       const view = viewRef.current
       if (!view) return
-      drawRef.current(view)
-      if (document.documentElement.dataset.switching !== undefined) {
+      const more = drawRef.current(view)
+      if (more === true || document.documentElement.dataset.switching !== undefined) {
         frameRef.current = requestAnimationFrame(tick)
       }
     }
