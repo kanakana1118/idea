@@ -4,12 +4,17 @@ import * as api from './api'
 import { MOVE_MS, reducedMotion } from './motion'
 import {
   MAX_EDGE,
+  NEAR_LINE_ALPHA,
+  NEAR_LINE_WIDTH,
   PANEL_W,
   START_FONT,
+  TRAIL_ALPHA,
+  TRAIL_WIDTH,
   WORD_FONT,
   edgeLevels,
   edgeWidth,
   fitCamera,
+  grownSegment,
   textCamera,
   homeCamera,
   panBy,
@@ -40,6 +45,8 @@ type Net = { work: api.Work }
 export type Confirm = { message: string; okLabel: string }
 /** 「全部外す」の前の状態（「元に戻す」で戻す） */
 type Undo = { picks: api.PickItem[]; cut: string[] }
+/** ピックで伸びている途中の線（辿った線の最後の1本）と、伸び始めた時刻（performance.now） */
+export type Grow = { seg: Segment; start: number }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -62,6 +69,7 @@ export function useIdea(size: Size) {
   const [resultWork, setResultWork] = useState<api.Work | null>(null) // いま開いている完成品
   const [draft, setDraft] = useState<api.Work | null>(null) // 続きから: 一時ストック（作りかけの作業）
   const [undo, setUndo] = useState<Undo | null>(null) // 「全部外す」の「元に戻す」
+  const [grow, setGrow] = useState<Grow | null>(null) // ピックで伸びている途中の線
   const [net, setNet] = useState<Net | null>(null)
   const [busy, setBusy] = useState(false)
   const [camera, setCamera] = useState<Camera>(() => homeCamera([]))
@@ -180,6 +188,7 @@ export function useIdea(size: Size) {
     (next: api.PickItem[]) => {
       picksRef.current = next
       setPicksState(next)
+      setGrow(null) // 伸ばすのは、pickWord が、このあとで決める
       const picked = new Set(next.map((p) => p.word))
       const nextCut = cutRef.current.filter((w) => picked.has(w))
       cutRef.current = nextCut
@@ -341,6 +350,7 @@ export function useIdea(size: Size) {
       setCutState([])
       setMemoState('')
       setUndo(null)
+      setGrow(null)
       setCameraNow(fitToReveal(work, []))
       setScreen('net')
       if (work.notice) showNotice(work.notice)
@@ -359,6 +369,7 @@ export function useIdea(size: Size) {
     if (net) setDraft({ ...net.work, picks: picksRef.current, cut: cutRef.current, memo: memoRef.current })
     setNet(null)
     setUndo(null)
+    setGrow(null)
     resetCandidates()
     setInputs([''])
     setLevel(0)
@@ -377,6 +388,7 @@ export function useIdea(size: Size) {
     setCutState(draft.cut)
     setMemoState(draft.memo)
     setUndo(null)
+    setGrow(null)
     const last = draft.picks[draft.picks.length - 1]
     const pos = revealLayout(draft.nodes, startPositions(draft), draft.picks)
     const at = last ? pos.get(last.word) : undefined
@@ -520,7 +532,7 @@ export function useIdea(size: Size) {
       const a = picks[i - 1]
       const b = picks[i]
       if (a.word === b.word) continue
-      trailLines.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, width: 3, alpha: 0.9 })
+      trailLines.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, width: TRAIL_WIDTH, alpha: TRAIL_ALPHA })
     }
     // 始まりの言葉への線: 出ている言葉が、始まりの言葉と一定以上に近いとき、その始まりの言葉へ（戻りやすくする）
     const nearLines: Segment[] = []
@@ -529,7 +541,7 @@ export function useIdea(size: Size) {
       if (!p) continue
       for (const near of n.near_starts) {
         const q = reveal.get(near.start)
-        if (q) nearLines.push({ x1: p.x, y1: p.y, x2: q.x, y2: q.y, width: 1.5, alpha: 0.4 })
+        if (q) nearLines.push({ x1: p.x, y1: p.y, x2: q.x, y2: q.y, width: NEAR_LINE_WIDTH, alpha: NEAR_LINE_ALPHA })
       }
     }
     return { markers, lines, trailLines, nearLines }
@@ -550,7 +562,10 @@ export function useIdea(size: Size) {
       const p = reveal.get(text)
       if (!p) return
       if (picksRef.current[picksRef.current.length - 1]?.word === text) return // 現在地は、何もしない
-      applyPicks([...picksRef.current, { word: text, x: p.x, y: p.y }])
+      const pick = { word: text, x: p.x, y: p.y }
+      const seg = reducedMotion() ? null : grownSegment(picksRef.current[picksRef.current.length - 1], pick)
+      applyPicks([...picksRef.current, pick])
+      setGrow(seg ? { seg, start: performance.now() } : null) // 辿った線が、前のピックから伸びる
       setUndo(null)
       moveCameraTo({ cx: p.x, cy: p.y, scale: cameraRef.current.scale })
       // まだ広げていない言葉は、次の段の言葉を作って、網に足す（作れたら、まわりに出る）
@@ -564,6 +579,9 @@ export function useIdea(size: Size) {
     },
     [net, reveal, applyPicks, moveCameraTo, showNotice],
   )
+
+  /** 線が伸び終わった（または、伸ばさなくなった） */
+  const endGrow = useCallback(() => setGrow(null), [])
 
   /** ピックの一覧の ×: その1回分のピックだけ外す（前後がつながる。カメラは動かさない） */
   const removePick = useCallback(
@@ -604,6 +622,7 @@ export function useIdea(size: Size) {
   const goCut = useCallback(() => {
     if (picksRef.current.length === 0) return
     setUndo(null)
+    setGrow(null)
     setCutTotal(new Set(picksRef.current.map((p) => p.word).filter((w) => !cutRef.current.includes(w))).size)
     setScreen('cut')
   }, [])
@@ -724,6 +743,7 @@ export function useIdea(size: Size) {
       setCutState([])
       setMemoState('')
       setUndo(null)
+      setGrow(null)
       setInputs([''])
       resetCandidates()
       setLevel(0)
@@ -768,6 +788,8 @@ export function useIdea(size: Size) {
     clearPicks,
     undo,
     undoClear,
+    grow,
+    endGrow,
     cut,
     cutTargets,
     remaining,

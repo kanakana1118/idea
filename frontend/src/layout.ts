@@ -346,3 +346,38 @@ export function hitTest(hits: Hit[], at: Point): string | null {
   }
   return best ? best.text : null
 }
+
+// ---- 009 探索「白」: 補助線・虫眼鏡・波紋・線が伸びる ----
+
+export const NEAR_LINE_WIDTH = 1 // 始まりの言葉への補助線（控えめに。網の線の色で、淡く）
+export const NEAR_LINE_ALPHA = 0.6
+export const TRAIL_WIDTH = 3 // 辿った線（星座の線）
+export const TRAIL_ALPHA = 0.9
+export const RIPPLE_R = 28 // 波紋の最後の半径（画面の px）
+export const TOOL_GAP = 6 // 言葉の四角の右端と、虫眼鏡の間（画面の px）
+
+/** Google 検索のページの URL（言葉の虫眼鏡） */
+export function searchUrl(word: string): string {
+  return `https://www.google.com/search?q=${encodeURIComponent(word)}`
+}
+
+/** 言葉のそばに出す操作（虫眼鏡）の置き場所（画面の px。左端・縦の真ん中）。その言葉が画面に無ければ null */
+export function toolAnchor(hits: Hit[], word: string | null): Point | null {
+  if (word === null) return null
+  const h = hits.find((x) => x.text === word)
+  return h ? { x: h.x + h.w / 2 + TOOL_GAP, y: h.y } : null
+}
+
+/** 辿った線が1本増えたときの、その1本（前のピック → 新しいピック）。前が無いとき・同じ言葉のときは null（線は引かない） */
+export function grownSegment(prev: PickItem | undefined, next: PickItem): Segment | null {
+  if (!prev || prev.word === next.word) return null
+  return { x1: prev.x, y1: prev.y, x2: next.x, y2: next.y, width: TRAIL_WIDTH, alpha: TRAIL_ALPHA }
+}
+
+/** 線を、始点から t（0〜1）の分だけ伸ばしたもの */
+export function partSegment(seg: Segment, t: number): Segment {
+  return { ...seg, x2: seg.x1 + (seg.x2 - seg.x1) * t, y2: seg.y1 + (seg.y2 - seg.y1) * t }
+}
+
+/** 出だしが速く、終わりがゆっくりな動き（0〜1 → 0〜1） */
+export const easeOut = (t: number): number => 1 - Math.pow(1 - t, 3)

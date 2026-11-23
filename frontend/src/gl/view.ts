@@ -34,6 +34,7 @@ const DOT_VAR: [string, string] = ['--trail', '#5d6073']
 
 // 描く順（大きいほど上）
 const ORDER_LINES = 1
+const ORDER_GROW = 50000 // 伸びている線は、ほかの線より上
 const ORDER_DOTS = 100000
 const ORDER_TEXT = 200000
 
@@ -55,6 +56,7 @@ export class GlView {
   private screenCam = new OrthographicCamera(0, 1, 0, -1, 0.1, 100)
   private lines: LineObject[] = []
   private batches: LineBatch[] | null = null
+  private grow: LineObject | null = null // 伸びている途中の線（1本）
   private texts = new TextImages()
   private textMeshes = new Map<string, TextMesh>()
   private plane = new PlaneGeometry(1, 1)
@@ -90,6 +92,19 @@ export class GlView {
         this.world.add(o.mesh)
         return o
       })
+  }
+
+  /** 伸びている途中の線を置き換える（前のは捨てる）。null なら、無しにする */
+  setGrowLine(batch: LineBatch | null) {
+    if (this.grow) {
+      this.world.remove(this.grow.mesh)
+      disposeLineObject(this.grow)
+      this.grow = null
+    }
+    if (batch && batch.coords.length > 0) {
+      this.grow = makeLineObject(batch, ORDER_GROW)
+      this.world.add(this.grow.mesh)
+    }
   }
 
   private fit(size: Size) {
@@ -137,7 +152,7 @@ export class GlView {
     this.worldCam.position.y = -camera.cy
     this.worldCam.updateProjectionMatrix()
 
-    for (const o of this.lines) {
+    for (const o of this.grow ? [...this.lines, this.grow] : this.lines) {
       styleLineObject(o, readColor(...LINE_VARS[o.batch.color]), size)
     }
     this.drawDots(dots, readColor(...DOT_VAR))
@@ -219,6 +234,7 @@ export class GlView {
 
   dispose() {
     this.setLines([])
+    this.setGrowLine(null)
     this.clearTexts()
     for (const m of this.dotMeshes.values()) {
       m.material.dispose()
