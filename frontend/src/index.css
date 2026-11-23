@@ -279,6 +279,37 @@ button.add {
   color: var(--trail);
 }
 
+.favorites {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+/* お気に入りの一覧: 新しい順の札。多いときは、一覧の中をスクロール */
+.fav-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  max-height: 132px;
+  margin: 0;
+  padding: 2px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.fav-chip {
+  border-color: var(--fav);
+  background: transparent;
+  color: var(--text);
+}
+
+.fav-chip:hover:not(:disabled) {
+  border-color: var(--fav);
+  background: var(--panel);
+}
+
 .slider {
   display: flex;
   align-items: center;
@@ -348,15 +379,21 @@ button.add {
 }
 
 /* ---- 言葉のそばの虫眼鏡（WordTools.tsx） ---- */
-.word-tool {
+.word-tools {
   position: fixed;
   z-index: 15;
+  display: flex;
+  gap: 4px;
+  transform: translateY(-50%);
+}
+
+.word-tool {
   display: flex;
   align-items: center;
   justify-content: center;
   width: 26px;
   height: 26px;
-  transform: translateY(-50%);
+  padding: 0;
   border: 1px solid var(--line-faint);
   border-radius: var(--radius);
   color: var(--accent-text);
@@ -364,6 +401,35 @@ button.add {
 
 .word-tool:hover {
   border-color: var(--accent);
+}
+
+/* ---- お気に入りの荷札のボタン（TagIcon.tsx）。入っているときは --fav で塗りつぶす ---- */
+.fav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 4px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--trail);
+  cursor: pointer;
+}
+
+.fav-btn:hover {
+  color: var(--fav);
+}
+
+.fav-btn.fav-on {
+  color: var(--fav);
+}
+
+.fav-btn.word-tool {
+  border-color: var(--line-faint);
+  background: var(--panel);
+}
+
+.fav-btn.word-tool:hover {
+  border-color: var(--fav);
 }
 
 /* ---- 波紋（Ripples.tsx）。動きを減らす設定では出さない ---- */
@@ -534,7 +600,14 @@ button.on {
   gap: 2px;
 }
 
-.cut-list li button {
+.cut-list li {
+  display: flex;
+  align-items: center;
+}
+
+.cut-list li > button:first-child {
+  flex: 1;
+  min-width: 0;
   width: 100%;
   padding: 4px 8px;
   border-color: transparent;
@@ -543,12 +616,12 @@ button.on {
   font-size: 13px;
 }
 
-.cut-list li button:hover {
+.cut-list li > button:first-child:hover {
   background: var(--line-faint);
 }
 
 /* 外した語: 淡く・取り消し線 */
-.cut-list li.off button {
+.cut-list li.off > button:first-child {
   opacity: 0.45;
   text-decoration: line-through;
 }
@@ -558,6 +631,14 @@ button.on {
   font-size: 13px;
   font-weight: 700;
   color: var(--accent-text);
+}
+
+.result-panel li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 0;
 }
 
 .side-panel ol {

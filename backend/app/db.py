@@ -12,7 +12,7 @@ import numpy as np
 from . import config
 
 # DB の形（表・列）を変えるたびに1つ上げ、MIGRATIONS に前の版からの移し方を足す。000・001 の DB は版の番号を持たない（0）
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 # 版 2 で足した表（版 1 からの移し方で使う。版 3 で works に列を足すので、この文は変えない）
 V2_WORKS_TABLES = [
@@ -63,6 +63,13 @@ RESULT_WORDS_TABLE = """CREATE TABLE IF NOT EXISTS result_words (
     PRIMARY KEY (result_id, ord)
 )"""
 
+# 版 5 で足した表（お気に入り。言葉の id は words.id）
+FAVORITES_TABLE = """CREATE TABLE IF NOT EXISTS favorites (
+    id INTEGER PRIMARY KEY,
+    word_id INTEGER NOT NULL UNIQUE,
+    created_at TEXT NOT NULL
+)"""
+
 # 今の works・tree_edges・picks・results・result_words（新しい DB で使う）。
 # works は、版 2 の形の最後に cut_words・memo を足した形
 WORKS_TABLES = [
@@ -81,6 +88,7 @@ WORKS_TABLES = [
     PICKS_TABLE,
     RESULTS_TABLE,
     RESULT_WORDS_TABLE,
+    FAVORITES_TABLE,
 ]
 
 SCHEMA = (
@@ -107,6 +115,7 @@ MIGRATIONS: dict[int, list[str]] = {
     1: [*V2_WORKS_TABLES, "DROP TABLE IF EXISTS links", "DROP TABLE IF EXISTS stock"],
     2: [PICKS_TABLE, f"ALTER TABLE works ADD COLUMN {CUT_WORDS_COLUMN}"],
     3: [f"ALTER TABLE works ADD COLUMN {MEMO_COLUMN}", RESULTS_TABLE, RESULT_WORDS_TABLE],
+    4: [FAVORITES_TABLE],
 }
 
 

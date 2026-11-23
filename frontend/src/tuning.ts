@@ -8,7 +8,7 @@ export type { Stage }
 export const STAGES: Stage[] = ['prep', 'explore', 'refine', 'done']
 export const STAGE_LABELS: Record<Stage, string> = { prep: '準備（黒）', explore: '探索（白）', refine: '純化（黄）', done: '完成（赤）' }
 
-export const COLOR_KEYS = ['bg', 'panel', 'text', 'word', 'accent', 'accentBase', 'current', 'trail', 'line', 'lineFaint', 'ok', 'bad'] as const
+export const COLOR_KEYS = ['bg', 'panel', 'text', 'word', 'accent', 'accentBase', 'current', 'trail', 'fav', 'line', 'lineFaint', 'ok', 'bad'] as const
 export type ColorKey = (typeof COLOR_KEYS)[number]
 /** 画面モードごとの色。純化の accent は「黄と灰の混ぜ方」なので、accent の代わりに、混ぜる灰（accentBase）を持つ */
 export type StageColors = Partial<Record<ColorKey, string>>
@@ -34,6 +34,7 @@ export const COLOR_LABELS: Record<ColorKey, string> = {
   accentBase: '辿った言葉・線（黄に混ぜる灰）',
   current: '現在地',
   trail: '補助の色（点など）',
+  fav: 'お気に入りの荷札',
   line: '網の線',
   lineFaint: '薄い線',
   ok: 'OK',
@@ -42,10 +43,10 @@ export const COLOR_LABELS: Record<ColorKey, string> = {
 export const ALPHA_KEYS: ColorKey[] = ['line', 'lineFaint']
 /** 画面モードごとに持つ色の名前（並び順どおりにパネルへ） */
 export const STAGE_COLOR_KEYS: Record<Stage, ColorKey[]> = {
-  prep: ['bg', 'panel', 'text', 'word', 'accent', 'current', 'trail', 'line', 'lineFaint', 'ok', 'bad'],
-  explore: ['bg', 'panel', 'text', 'word', 'accent', 'current', 'trail', 'line', 'lineFaint', 'ok', 'bad'],
-  refine: ['bg', 'panel', 'text', 'word', 'accentBase', 'current', 'trail', 'line', 'lineFaint', 'ok', 'bad'],
-  done: ['bg', 'panel', 'text', 'word', 'accent', 'current', 'trail', 'line', 'lineFaint', 'ok', 'bad'],
+  prep: ['bg', 'panel', 'text', 'word', 'accent', 'current', 'trail', 'fav', 'line', 'lineFaint', 'ok', 'bad'],
+  explore: ['bg', 'panel', 'text', 'word', 'accent', 'current', 'trail', 'fav', 'line', 'lineFaint', 'ok', 'bad'],
+  refine: ['bg', 'panel', 'text', 'word', 'accentBase', 'current', 'trail', 'fav', 'line', 'lineFaint', 'ok', 'bad'],
+  done: ['bg', 'panel', 'text', 'word', 'accent', 'current', 'trail', 'fav', 'line', 'lineFaint', 'ok', 'bad'],
 }
 
 // ---- 数の一覧（範囲・刻み・名前）。スライダーは、これから作る ----
