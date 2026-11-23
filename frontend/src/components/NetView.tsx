@@ -30,6 +30,7 @@ const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
  */
 export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; colorsKey: string }) {
   const { camera, markers, lines, trailLines, nearLines, labelMode, current, grow, endGrow, pan, zoom, pickWord } = idea
+  const { favoriteSet, toggleFavorite } = idea
   const explore = idea.screen === 'net' // 完成品のページは、読むだけ（虫眼鏡・波紋・伸びは無し）
   const pointers = useRef(new Map<number, Point>())
   const travel = useRef(new Map<number, number>()) // ポインターごとの動いた距離（押したのか、動かしたのかを分ける）
@@ -39,7 +40,7 @@ export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; col
   const rippleId = useRef(0)
 
   // 文字にする言葉・点にする言葉・押せる範囲（描くときも、押したときも、同じものを使う）
-  const plan = useMemo(() => planLabels(markers, camera, size, labelMode), [markers, camera, size, labelMode])
+  const plan = useMemo(() => planLabels(markers, camera, size, labelMode, favoriteSet), [markers, camera, size, labelMode, favoriteSet])
 
   // 伸びている間は、辿った線の最後の1本を、本体の線から外す（伸びる線の層で描く）
   const growing = explore ? grow : null
@@ -67,7 +68,7 @@ export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; col
     } else {
       view.setGrowLine(null)
     }
-    view.render({ size, camera, labels: plan.labels, dots: plan.dots })
+    view.render({ size, camera, labels: plan.labels, dots: plan.dots, tags: plan.tags })
     return more
   })
 
@@ -112,7 +113,9 @@ export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; col
   }
 
   // 虫眼鏡を出す言葉: 乗せている言葉（画面に出ているとき）、無ければ現在地
-  const toolWord = explore ? (hover !== null && plan.hits.some((h) => h.text === hover) ? hover : current) : null
+  // 完成品のページ（当時の網）には現在地が無いので、マウスを乗せたときだけ出す
+  const hoverShown = hover !== null && plan.hits.some((h) => h.text === hover)
+  const toolWord = hoverShown ? hover : explore ? current : null
   const anchor = toolAnchor(plan.hits, toolWord)
 
   const down = (e: PointerEvent<HTMLDivElement>) => {
@@ -125,7 +128,7 @@ export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; col
   const move = (e: PointerEvent<HTMLDivElement>) => {
     const prev = pointers.current.get(e.pointerId)
     if (!prev) {
-      if (explore && e.pointerType === 'mouse') hoverAt({ x: e.clientX, y: e.clientY }) // 押していない（ただ動かしている）
+      if (e.pointerType === 'mouse') hoverAt({ x: e.clientX, y: e.clientY }) // 押していない（ただ動かしている）
       return
     }
     const now = { x: e.clientX, y: e.clientY }
@@ -174,7 +177,14 @@ export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; col
         {failed && <p className="gl-failed">この環境では網を描けません（WebGL が使えません）</p>}
       </div>
       {explore && <Ripples ripples={ripples} camera={camera} size={size} onDone={dropRipple} />}
-      <WordTools word={toolWord} anchor={anchor} onEnter={cancelLeave} onLeave={scheduleLeave} />
+      <WordTools
+        word={toolWord}
+        anchor={anchor}
+        favorite={toolWord !== null && favoriteSet.has(toolWord)}
+        onFavorite={toggleFavorite}
+        onEnter={cancelLeave}
+        onLeave={scheduleLeave}
+      />
     </>
   )
 }

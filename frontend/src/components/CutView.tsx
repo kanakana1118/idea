@@ -6,7 +6,9 @@ import {
   TRAIL_ALPHA,
   TRAIL_WIDTH,
   cutLayout,
+  dotTag,
   hitTest,
+  labelTag,
   segmentGroups,
   wordSize,
   type DotDraw,
@@ -15,6 +17,7 @@ import {
   type Point,
   type Segment,
   type Size,
+  type TagDraw,
 } from '../layout'
 import type { LineBatch } from '../gl/lines'
 import { useGlView } from '../gl/useGlView'
@@ -33,6 +36,7 @@ type Props = {
   cutTuning: Tuning['cut']
   minScale: number // 星座を縮められる下限（camera.minScale）
   colorsKey: string // 色を変えたら変わる値（変わったら描き直す）
+  favorites: ReadonlySet<string> // お気に入りの言葉（荷札を付ける。外した語の点にも）
   onToggle?: (word: string) => void // 省くと、読むだけ（完成品のページ。押しても変わらず、残した語にカーソルの変化も無い）
 }
 
@@ -57,6 +61,7 @@ export function CutView({
   cutTuning,
   minScale,
   colorsKey,
+  favorites,
   onToggle,
 }: Props) {
   const { gap, maxScale, dotAlpha, hoverAlpha, boneAlpha } = cutTuning
@@ -108,6 +113,7 @@ export function CutView({
     const labels: LabelDraw[] = []
     const dots: DotDraw[] = []
     const hits: Hit[] = []
+    const tags: TagDraw[] = []
     for (const p of targets) {
       const pl = places.get(p.word)
       if (!pl) continue
@@ -124,8 +130,11 @@ export function CutView({
       if (!cutSet.has(p.word)) {
         labels.push(label(1))
         hits.push({ text: p.word, x: pl.x, y: pl.y, w: box.w, h: box.h })
+        if (favorites.has(p.word)) tags.push(labelTag({ text: p.word, font: pl.font, sx: pl.x, sy: pl.y, alpha: 1 }))
       } else {
-        dots.push({ sx: pl.x, sy: pl.y, alpha: dotAlpha })
+        const dot = { sx: pl.x, sy: pl.y, alpha: dotAlpha }
+        dots.push(dot)
+        if (favorites.has(p.word)) tags.push(dotTag(dot))
         if (hoverWord === p.word) {
           labels.push(label(hoverAlpha))
           hits.push({ text: p.word, x: pl.x, y: pl.y, w: box.w, h: box.h })
@@ -134,8 +143,8 @@ export function CutView({
         }
       }
     }
-    return { labels, dots, hits }
-  }, [targets, places, cutSet, hoverWord, dotAlpha, hoverAlpha])
+    return { labels, dots, hits, tags }
+  }, [targets, places, cutSet, hoverWord, dotAlpha, hoverAlpha, favorites])
 
   const { containerRef, redraw, failed } = useGlView((view) => {
     view.setLines(batches)
@@ -145,6 +154,7 @@ export function CutView({
       camera: { cx: size.w / 2, cy: size.h / 2, scale: 1 },
       labels: words.labels,
       dots: words.dots,
+      tags: words.tags,
     })
   })
   useEffect(() => redraw(), [redraw, batches, words, size, colorsKey])

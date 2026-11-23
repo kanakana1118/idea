@@ -412,6 +412,22 @@ export function segmentGroups(segments: Segment[]): LineGroup[] {
 export type LabelDraw = Pick<Marker, 'text' | 'font' | 'bold' | 'color' | 'alpha'> & { sx: number; sy: number }
 /** 画面に描く点（間引いた言葉） */
 export type DotDraw = { sx: number; sy: number; alpha: number }
+/** お気に入りの荷札（sx, sy は、紐の付け根。画面の px。形は gl/view.ts） */
+export type TagDraw = { sx: number; sy: number; alpha: number }
+export const TAG_W = 9 // 荷札の幅（px）
+export const TAG_H = 12 // 荷札の高さ
+export const TAG_STRING = 6 // 紐の長さ（付け根から札の上まで）
+
+/** 文字の言葉の荷札の付け根: 文字の右下の角（文字の四角は余白を12px含むので、その分を引く） */
+export function labelTag(l: Pick<LabelDraw, 'text' | 'font' | 'sx' | 'sy' | 'alpha'>): TagDraw {
+  return { sx: l.sx + (wordSize(l.text, l.font).w - 12) / 2, sy: l.sy + l.font * 0.4, alpha: l.alpha }
+}
+
+/** 点の言葉の荷札の付け根: 点の右下 */
+export function dotTag(d: DotDraw): TagDraw {
+  return { sx: d.sx + DOT_RADIUS * 0.7, sy: d.sy + DOT_RADIUS * 0.7, alpha: d.alpha }
+}
+
 /** 画面に描いた言葉（押したときの当たり判定に使う。x, y は中心、w, h は四角の大きさ。画面の px） */
 export type Hit = { text: string; x: number; y: number; w: number; h: number }
 
@@ -452,12 +468,14 @@ export function planLabels(
   cam: Camera,
   size: Size,
   labelMode: LabelMode,
-): { labels: LabelDraw[]; dots: DotDraw[]; hits: Hit[] } {
+  favorites?: ReadonlySet<string>, // お気に入りの言葉には、荷札を付ける
+): { labels: LabelDraw[]; dots: DotDraw[]; hits: Hit[]; tags: TagDraw[] } {
   const step = labelStep(cam.scale)
   const taken = new Map<number, Rect[]>()
   const labels: LabelDraw[] = []
   const dots: DotDraw[] = []
   const hits: Hit[] = []
+  const tags: TagDraw[] = []
   for (const m of markers) {
     const { x: sx, y: sy } = toScreen(m, cam, size)
     if (sx < -100 || sx > size.w + 100 || sy < -30 || sy > size.h + 30) continue
@@ -468,14 +486,18 @@ export function planLabels(
         ? claim(taken, { x: sx, y: sy, w: box.w, h: box.h }) || m.current
         : always || showsLabel(m, step)
     if (show) {
-      labels.push({ text: m.text, font: m.font, bold: m.bold, color: m.color, alpha: m.alpha, sx, sy })
+      const label = { text: m.text, font: m.font, bold: m.bold, color: m.color, alpha: m.alpha, sx, sy }
+      labels.push(label)
       hits.push({ text: m.text, x: sx, y: sy, w: box.w, h: box.h })
+      if (favorites?.has(m.text)) tags.push(labelTag(label))
     } else {
-      dots.push({ sx, sy, alpha: m.alpha })
+      const dot = { sx, sy, alpha: m.alpha }
+      dots.push(dot)
       hits.push({ text: m.text, x: sx, y: sy, w: DOT_HIT * 2, h: DOT_HIT * 2 })
+      if (favorites?.has(m.text)) tags.push(dotTag(dot))
     }
   }
-  return { labels, dots, hits }
+  return { labels, dots, hits, tags }
 }
 
 /** 画面の点 at を押したとき、いちばん近い言葉（四角の中）。無ければ null */

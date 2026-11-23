@@ -2,18 +2,23 @@
 // 2つの層を重ねて描く: 世界の層（線。カメラの拡大縮小・移動に従う）と、画面の層（文字と点。拡大率によらず同じ大きさ）。
 // どちらも真上から見る OrthographicCamera。座標は、世界も画面も y が下向き。three の y は上向きなので、符号を逆にして置く。
 import {
+  BufferGeometry,
   CircleGeometry,
   InstancedMesh,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
   OrthographicCamera,
+  Path,
   PlaneGeometry,
   SRGBColorSpace,
   Scene,
+  Shape,
+  ShapeGeometry,
   WebGLRenderer,
 } from 'three'
-import { DOT_RADIUS, type Camera, type DotDraw, type LabelDraw, type Size } from '../layout'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { DOT_RADIUS, TAG_H, TAG_STRING, TAG_W, type Camera, type DotDraw, type LabelDraw, type Size, type TagDraw } from '../layout'
 import { readColor, type Rgba } from './color'
 import { disposeLineObject, makeLineObject, styleLineObject, type LineBatch, type LineColor, type LineObject } from './lines'
 import { TextImages } from './text'
@@ -31,11 +36,13 @@ const LINE_VARS: Record<LineColor, [string, string]> = {
   accent: ['--accent', '#aab0c8'],
 }
 const DOT_VAR: [string, string] = ['--trail', '#5d6073']
+const TAG_VAR: [string, string] = ['--fav', '#d9b97a']
 
 // 描く順（大きいほど上）
 const ORDER_LINES = 1
 const ORDER_GROW = 50000 // 伸びている線は、ほかの線より上
 const ORDER_DOTS = 100000
+const ORDER_TAGS = 150000 // お気に入りの荷札は、点の上・文字の下
 const ORDER_TEXT = 200000
 
 export type Frame = {
@@ -43,6 +50,95 @@ export type Frame = {
   camera: Camera // 世界の層のカメラ（線）
   labels: LabelDraw[] // 強い言葉が先。弱い言葉を先に描いて、強い言葉を上にする
   dots: DotDraw[]
+  tags?: TagDraw[] // お気に入りの荷札（省くと無し）
+}
+
+/** お気に入りの荷札の形: 紐の付け根（0, 0）から細い紐が右下へ垂れ、その先に、上の角を落とした札（穴つき）がぶら下がる。画面の px（y は three の向きに合わせて上向き） */
+function makeTagGeometry(): BufferGeometry {
+  const tx = 2 // 札の上の真ん中の、付け根から右へのずれ
+  const w = TAG_W / 2
+  const card = new Shape()
+  card.moveTo(tx - 2.5, -TAG_STRING)
+  card.lineTo(tx + 2.5, -TAG_STRING)
+  card.lineTo(tx + w, -TAG_STRING - 3.5)
+  card.lineTo(tx + w, -TAG_STRING - TAG_H)
+  card.lineTo(tx - w, -TAG_STRING - TAG_H)
+  card.lineTo(tx - w, -TAG_STRING - 3.5)
+  card.closePath()
+  const hole = new Path()
+  hole.absarc(tx, -TAG_STRING - 3.4, 1.1, 0, Math.PI * 2, true)
+  card.holes.push(hole)
+  // 紐: 付け根から札の上の真ん中までの、細い四角
+  const string = new Shape()
+  string.moveTo(-0.45, 0)
+  string.lineTo(0.45, 0)
+  string.lineTo(tx + 0.45, -TAG_STRING)
+  string.lineTo(tx - 0.45, -TAG_STRING)
+  string.closePath()
+  const parts = [new ShapeGeometry(card), new ShapeGeometry(string)]
+  const merged = mergeGeometries(parts)
+  for (const g of parts) g.dispose()
+  return merged
+}
+
+/** 同じ形を、位置と濃さだけ変えて、たくさん描く層（画面の層）。濃さごとに1つの InstancedMesh */
+class InstanceLayer {
+  private meshes = new Map<number, InstancedMesh<BufferGeometry, MeshBasicMaterial>>()
+  private capacity = new Map<number, number>()
+  private matrix = new Matrix4()
+
+  private scene: Scene
+  private geometry: BufferGeometry
+  private order: number
+
+  constructor(scene: Scene, geometry: BufferGeometry, order: number) {
+    this.scene = scene
+    this.geometry = geometry
+    this.order = order
+  }
+
+  draw(items: { sx: number; sy: number; alpha: number }[], paint: (m: MeshBasicMaterial, alpha: number) => void) {
+    const byAlpha = new Map<number, typeof items>()
+    for (const d of items) {
+      const list = byAlpha.get(d.alpha)
+      if (list) list.push(d)
+      else byAlpha.set(d.alpha, [d])
+    }
+    for (const [alpha, mesh] of this.meshes) if (!byAlpha.has(alpha)) mesh.count = 0
+    for (const [alpha, list] of byAlpha) {
+      let mesh = this.meshes.get(alpha)
+      if (!mesh || (this.capacity.get(alpha) ?? 0) < list.length) {
+        if (mesh) {
+          this.scene.remove(mesh)
+          mesh.material.dispose()
+          mesh.dispose()
+        }
+        const capacity = Math.max(256, list.length * 2)
+        mesh = new InstancedMesh(
+          this.geometry,
+          new MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false }),
+          capacity,
+        )
+        mesh.frustumCulled = false
+        mesh.renderOrder = this.order
+        this.scene.add(mesh)
+        this.meshes.set(alpha, mesh)
+        this.capacity.set(alpha, capacity)
+      }
+      list.forEach((d, i) => mesh.setMatrixAt(i, this.matrix.makeTranslation(d.sx, -d.sy, 0)))
+      mesh.count = list.length
+      mesh.instanceMatrix.needsUpdate = true
+      paint(mesh.material, alpha)
+    }
+  }
+
+  dispose() {
+    for (const m of this.meshes.values()) {
+      m.material.dispose()
+      m.dispose()
+    }
+    this.meshes.clear()
+  }
 }
 
 type TextMesh = { mesh: Mesh<PlaneGeometry, MeshBasicMaterial> }
@@ -61,9 +157,9 @@ export class GlView {
   private textMeshes = new Map<string, TextMesh>()
   private plane = new PlaneGeometry(1, 1)
   private dotGeometry = new CircleGeometry(DOT_RADIUS, 16)
-  private dotMeshes = new Map<number, InstancedMesh<CircleGeometry, MeshBasicMaterial>>() // 濃さごと
-  private dotCapacity = new Map<number, number>()
-  private matrix = new Matrix4()
+  private tagGeometry = makeTagGeometry()
+  private dotLayer = new InstanceLayer(this.screen, this.dotGeometry, ORDER_DOTS)
+  private tagLayer = new InstanceLayer(this.screen, this.tagGeometry, ORDER_TAGS)
   private size: Size = { w: 0, h: 0 }
   private dpr = 0
 
@@ -155,47 +251,15 @@ export class GlView {
     for (const o of this.grow ? [...this.lines, this.grow] : this.lines) {
       styleLineObject(o, readColor(...LINE_VARS[o.batch.color]), size)
     }
-    this.drawDots(dots, readColor(...DOT_VAR))
+    const dotColor = readColor(...DOT_VAR)
+    this.dotLayer.draw(dots, (m, alpha) => this.setColor(m, dotColor, alpha))
+    const tagColor = readColor(...TAG_VAR)
+    this.tagLayer.draw(frame.tags ?? [], (m, alpha) => this.setColor(m, tagColor, alpha))
     this.drawLabels(labels)
 
     this.renderer.clear()
     this.renderer.render(this.world, this.worldCam)
     this.renderer.render(this.screen, this.screenCam)
-  }
-
-  private drawDots(dots: DotDraw[], color: Rgba) {
-    const byAlpha = new Map<number, DotDraw[]>()
-    for (const d of dots) {
-      const list = byAlpha.get(d.alpha)
-      if (list) list.push(d)
-      else byAlpha.set(d.alpha, [d])
-    }
-    for (const [alpha, mesh] of this.dotMeshes) if (!byAlpha.has(alpha)) mesh.count = 0
-    for (const [alpha, list] of byAlpha) {
-      let mesh = this.dotMeshes.get(alpha)
-      if (!mesh || (this.dotCapacity.get(alpha) ?? 0) < list.length) {
-        if (mesh) {
-          this.screen.remove(mesh)
-          mesh.material.dispose()
-          mesh.dispose()
-        }
-        const capacity = Math.max(256, list.length * 2)
-        mesh = new InstancedMesh(
-          this.dotGeometry,
-          new MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false }),
-          capacity,
-        )
-        mesh.frustumCulled = false
-        mesh.renderOrder = ORDER_DOTS
-        this.screen.add(mesh)
-        this.dotMeshes.set(alpha, mesh)
-        this.dotCapacity.set(alpha, capacity)
-      }
-      list.forEach((d, i) => mesh.setMatrixAt(i, this.matrix.makeTranslation(d.sx, -d.sy, 0)))
-      mesh.count = list.length
-      mesh.instanceMatrix.needsUpdate = true
-      this.setColor(mesh.material, color, alpha)
-    }
   }
 
   private drawLabels(labels: LabelDraw[]) {
@@ -236,13 +300,11 @@ export class GlView {
     this.setLines([])
     this.setGrowLine(null)
     this.clearTexts()
-    for (const m of this.dotMeshes.values()) {
-      m.material.dispose()
-      m.dispose()
-    }
-    this.dotMeshes.clear()
+    this.dotLayer.dispose()
+    this.tagLayer.dispose()
     this.plane.dispose()
     this.dotGeometry.dispose()
+    this.tagGeometry.dispose()
     this.renderer.dispose()
     this.renderer.forceContextLoss()
   }

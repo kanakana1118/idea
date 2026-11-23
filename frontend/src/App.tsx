@@ -197,7 +197,9 @@ function App() {
       )}
       {idea.screen === 'result' && idea.resultWork && (
         <>
-          {idea.resultWork.result && <ResultPanel result={idea.resultWork.result} />}
+          {idea.resultWork.result && (
+            <ResultPanel result={idea.resultWork.result} favorites={idea.favoriteSet} onFavorite={idea.toggleFavorite} />
+          )}
           {idea.resultMode === 'net' ? (
             <ZoomButtons
               onIn={() => idea.zoom(1.5, undefined, true)}
@@ -220,6 +222,7 @@ function App() {
                 cutTuning={tuning.cut}
                 minScale={tuning.camera.minScale}
                 colorsKey={colorsKey}
+                favorites={idea.favoriteSet}
               />
             )
           )}
@@ -232,6 +235,8 @@ function App() {
           remaining={idea.remaining}
           maxWords={MAX_RESULT_WORDS}
           onToggle={idea.toggleCut}
+          favorites={idea.favoriteSet}
+          onFavorite={idea.toggleFavorite}
         />
       )}
       {idea.screen === 'cut' && idea.work && (
@@ -259,6 +264,7 @@ function App() {
           cutTuning={tuning.cut}
           minScale={tuning.camera.minScale}
           colorsKey={colorsKey}
+          favorites={idea.favoriteSet}
           onToggle={idea.toggleCut}
         />
       )}
