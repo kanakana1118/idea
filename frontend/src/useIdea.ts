@@ -649,12 +649,12 @@ export function useIdea(size: Size) {
   }, [picks])
   const remaining = cutTargets.filter((p) => !cut.includes(p.word)).length
 
-  /** 削る画面に入ったときの語数（純化の色が、白から黄へ移る幅の元。stage.ts の refineMix） */
+  /** 削る画面に入ったときの、残っている語数（外した語は数えない）。純化の色が、白から黄へ移る幅の元（stage.ts の refineMix） */
   const [cutTotal, setCutTotal] = useState(0)
   const goCut = useCallback(() => {
     if (picksRef.current.length === 0) return
     setUndo(null)
-    setCutTotal(new Set(picksRef.current.map((p) => p.word)).size)
+    setCutTotal(new Set(picksRef.current.map((p) => p.word).filter((w) => !cutRef.current.includes(w))).size)
     setScreen('cut')
   }, [])
   const backToNet = useCallback(() => setScreen('net'), [])

@@ -19,7 +19,7 @@ export function stageOf(screen: Screen): Stage {
 }
 
 /**
- * 純化の、白寄り（0）→ 黄（1）。total は削る画面に入ったときの語数、remaining は今残っている語数。
+ * 純化の、白寄り（0）→ 黄（1）。total は削る画面に入ったときの残りの語数、remaining は今残っている語数。
  * total が max 以下なら、最初から黄。それ以外は、外した割合で 0〜1 に混ぜる
  */
 export function refineMix(total: number, remaining: number, max = MAX_RESULT_WORDS): number {

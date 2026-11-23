@@ -33,7 +33,7 @@ export function refineMix(total: number, remaining: number, max = MAX_RESULT_WOR
 ```
 
 - `stageOf`: `resume`・`input`・`confirm` → `prep`、`net` → `explore`、`cut` → `refine`、`results`・`result` → `done`
-- `refineMix`（0＝白寄り・1＝黄）: `total` は削る対象の数（`cutTargets.length`＝入ったときの語数）。`total <= max` なら 1。それ以外は `clamp((total - remaining) / (total - max), 0, 1)`。例: 25語で入ると、残り 25 で 0、残り 10 で 1、残り 17 で約 0.53
+- `refineMix`（0＝白寄り・1＝黄）: `total` は削る画面に入ったときの残りの語数（`useIdea.ts` の `cutTotal`。同じ言葉は1つ、外した語は数えない。`goCut` で決める）。`total <= max` なら 1。それ以外は `clamp((total - remaining) / (total - max), 0, 1)`。例: 25語で入ると、残り 25 で 0（真っ白寄り）、残り 10 で 1（黄）、残り 17 で約 0.53。外した語を戻すと、白の側へ戻る
 - `App.tsx` が `document.documentElement` に `data-stage` を付け、純化のときだけ `--refine-mix`（0〜1。数字）も付ける（`useEffect`）。純化でなくなったら `--refine-mix` は外す
 
 ## 2. 色と丸みの変数（`index.css`）
@@ -41,7 +41,7 @@ export function refineMix(total: number, remaining: number, max = MAX_RESULT_WOR
 `:root` に共通の変数、`:root[data-stage="prep" | "explore" | "refine" | "done"]` で段階ごとに上書きする。
 
 - 今ある `--bg`・`--text`・`--word`・`--accent`・`--trail`・`--line`・`--line-faint` は名前を残し、段階ごとに値を変える
-- 足す変数: `--current`（現在地）・`--panel`（パネルの地）・`--radius`（ボタン・入力の角）・`--radius-panel`（パネル・カードの角）・`--yellow`・`--red`・`--dur-stage`（切り替えの時間）
+- 足す変数: `--current`（現在地）・`--panel`（パネルの地）・`--accent-text`（アクセント色の文字。純化では黄が読みにくいので墨）・`--radius`（ボタン・入力の角）・`--radius-panel`（パネル・カードの角）・`--yellow`・`--red`・`--dur-stage`（切り替えの時間）
 
 仮の値:
 
@@ -53,16 +53,18 @@ export function refineMix(total: number, remaining: number, max = MAX_RESULT_WOR
 | 完成 | 暗い `#0e0b0d` | 明るい `#ece6e6` | 明るい灰 `#d6cfcf`。`--red` は `#d8443a` | 0／0 |
 
 - `--yellow` は `#d9a400`、`--red` は `#d8443a`（全段階で同じ値。使うのは、純化のアクセントと、016 の瓶の飾り）
-- 純化の言葉の文字は、読みやすさのため墨（`--text`）のまま。黄に寄るのは、星座の線・ボタンの枠・「残り n 語」の表示
-- 今の決め打ちの色（`.dot.up`・`.dot.down`・`.warn`）は、段階が変わっても読めるものを変数にして置く（`--ok`・`--bad`）
+- 純化の言葉の文字は、読みやすさのため墨（`--text`）のまま。黄に寄るのは、星座の線・ボタンの枠・「残り n 語」の下線（黄は白い背景で文字にすると読みにくいので、文字そのものは墨）
+- 今の決め打ちの色（`.dot.up`・`.dot.down`・`.warn`）は、変数 `--ok`・`--bad` にする（純化の白い背景では、濃い色に替える）
+- 探索の言葉の色は、`--word`（ピックしていない言葉。暗い灰）・`--accent`（辿った言葉と線。明るい灰）・`--current`（現在地。白）。014 で属性の色にする
 - 属性の色（014）は、ここでは作らない
 
 ## 3. 切り替えの動きと、動きを減らす設定（`frontend/src/motion.ts`（新））
 
 - 動きの数を1か所に: `STAGE_MS = 600`（色と丸み）・`MOVE_MS = 400`（カメラ。今の `useIdea.ts` から移す）
 - `reducedMotion(): boolean`（`matchMedia('(prefers-reduced-motion: reduce)').matches`）。`useIdea.ts` の `moveCameraTo` の中の判定は、これに置き換える
-- CSS: `--dur-stage: 600ms`。`@media (prefers-reduced-motion: reduce)` で `0ms`。`body`・`button`・`input`・`textarea`・`.panel`・削る画面の星座の線と文字に、`background-color`・`color`・`border-color`・`border-radius`・`stroke`・`fill`・`opacity` の `transition` を `var(--dur-stage)` で付ける。`STAGE_MS` と `--dur-stage` の値は、同じにしてコメントで対応を書く
-- 純化で語を外して `--refine-mix` が変わるときも、同じ時間で滑らかに変わる（`color-mix` の中身は transition が効かないので、`--refine-mix` を `@property`（CSS の型つきの変数）で `<number>` として登録し、`transition: --refine-mix var(--dur-stage)` を `:root` に付ける）
+- CSS: `--dur-stage: 600ms`。`@media (prefers-reduced-motion: reduce)` で `0ms`。`body`・`button`・`input`・`textarea`・`.panel`・`.dot`・削る画面の星座の線と文字（`.cut-line`・`.cut-word`）に、`background-color`・`color`・`border-color`・`border-radius`・`stroke`・`fill` の `transition` を `var(--dur-stage)` で付ける。`opacity` は付けない（言葉を外す・戻すは今までどおりすぐ）。`STAGE_MS` と `--dur-stage` の値は、同じにして、両方にコメントで対応を書く
+- `transition` は、`<html>` に `data-switching` が付いているあいだだけ効かせる。`App.tsx` が、画面モードか `--refine-mix` が変わるたびに付けて、`STAGE_MS` ＋ 50ms 後に外す（ふだんから付けると、ボタンにマウスを乗せたときの色まで遅くなるため）
+- 純化で語を外して `--refine-mix` が変わるときも、同じ仕組みで滑らかに変わる（`--accent` を使う要素の `stroke`・`border-color` などが、`transition` で移る）
 - 網（Canvas）は、描くたびに変数を読むので、今のまま（`NetView.tsx` の `cssVar`）。切り替えの途中の色にはならず、段階が変わった時点の色になる。現在地の言葉だけ、`Marker.color` に `'current'` を足して `--current` で描く
 - 削る画面（`CutView.tsx`）の `stroke="var(--accent)"`・`fill="var(--accent)"` は、CSS のクラス（`.cut-line`・`.cut-word` の `stroke`・`fill`）に移す
 
