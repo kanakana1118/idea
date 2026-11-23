@@ -16,7 +16,8 @@ export type WorkNode = {
   near_starts: { start: string; score: number }[]
 }
 export type WorkEdge = { parent: string; child: string; score: number; random: boolean }
-export type WorkSettings = { depth: number; branches: number; level: number; random_rate: number }
+/** near_score は、補助線の閾値（010 より前に作った作業には無い） */
+export type WorkSettings = { depth: number; branches: number; level: number; random_rate: number; near_score?: number }
 
 /** ピック。x・y は、押したときの、網の世界の座標（星座の位置） */
 export type PickItem = { word: string; x: number; y: number }
@@ -62,6 +63,7 @@ export type CreateWorkInput = {
   depth?: number
   branches?: number
   random_rate?: number
+  near_score?: number
   seed?: number
 }
 

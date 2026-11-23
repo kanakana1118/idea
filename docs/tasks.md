@@ -63,12 +63,12 @@
 - [x] JMdict から選んだ200語（`backend/data/vocab.csv`）に属性を付ける（2026-11-15。彩度の列も足した）（[docs/labeling-200.md](labeling-200.md)。エフェクトとフラスコを試すため。MVP の実装と並行で）
 - [ ] 属性ごとのエフェクトのデザイン（占星術と錬金術も踏まえて。三人称の成長する線・一人称のフラスコ内演出・小瓶の密閉の案は [docs/ideas/20261123-ui-design.md](ideas/20261123-ui-design.md)）
 - [ ] 決まった各画面の UI/UX の主軸のブラッシュアップ
-- [ ] 文字の間引き方（「N個に1個」か「重ならないものだけ」か）を、sii-nph と決める（003 は2つとも残してある。`useIdea.ts` の `labelMode`）
+- [ ] 文字の間引き方（「N個に1個」か「重ならないものだけ」か）を、sii-nph と決める（003 は2つとも残してある。デバッグ画面の「文字の間引き方式」で切り替えられる。`tuning.json` の `text.labelMode`）
 - [x] 現在地（003 で作った。辿った言葉と線を残す・選ばれなかった選択肢は消す）と、004 のピックの関係を決める（ピックした言葉が現在地になるか。現在地は1つ、ピックは複数）→ 同じものにする。辿った言葉がピック、現在地はピックの最後（2026-11-15。`docs/decisions.md` の「2.」）
 - [ ] 始まりの言葉への線の近さの閾値（今は 0.9。線が少ない）と、始まりの言葉が複数のときの枝の割り振り（7本のうち、その言葉以外の始まりの言葉の数だけを、双方に近い言葉にする）を、触って決める
-- [ ] 線の太さの決め方（rank か minmax か）を決める（003 は `minmax`。`layout.ts` の `WIDTH_METHOD` で直せる。比べた感想は README のメモ）
+- [ ] 線の太さの決め方（rank か minmax か）を決める（003 は `minmax`。デバッグ画面の「太さの方式」で切り替えられる。`tuning.json` の `line.widthMethod`。比べた感想は README のメモ）
 - [x] デバッグ画面で調整したい項目のリストアップ（例: 線の太さの範囲・ランダムの割合・エフェクトの強さ。2026-11-23、[docs/ideas/20261123-ui-design.md](ideas/20261123-ui-design.md) の「5.」）
-- [ ] 作成したデバッグ画面を用いた UI/UX の最終調整
+- [ ] 作成したデバッグ画面（010。Ctrl+Alt+Shift+D）を用いた UI/UX の最終調整（線の太さの方式・文字の間引き方・画面モードの色を触って決め、「コードに書き込む」で `frontend/src/tuning.json` に残す）
 - [x] Windows で DB を作り直して、seed の時間を測る（[docs/rebuild-db-windows.md](rebuild-db-windows.md)。2026-11-17、4分57秒）
 
 ## その他担当（kanakana1118）
@@ -98,7 +98,7 @@
 ### フロントエンド
 
 - [ ] 画面のテストを足すか決める（今は画面の自動テストが無い）
-- [ ] 最終調整済みの UI/UX デザインの実装（[docs/ui-plan.md](ui-plan.md) の 006〜019 の順。段ごとに仕様書を書いて進める。担当は段ごとに2人で決める）。006 見た目の土台（[docs/specs/006-look-base.md](specs/006-look-base.md)）・007 Three.js への描き替え（[docs/specs/007-threejs.md](specs/007-threejs.md)）・008 準備「黒」（[docs/specs/008-prep.md](specs/008-prep.md)）・009 探索「白」（[docs/specs/009-explore.md](specs/009-explore.md)）は済み。次は 010 デバッグ画面
+- [ ] 最終調整済みの UI/UX デザインの実装（[docs/ui-plan.md](ui-plan.md) の 006〜019 の順。段ごとに仕様書を書いて進める。担当は段ごとに2人で決める）。006 見た目の土台（[docs/specs/006-look-base.md](specs/006-look-base.md)）・007 Three.js への描き替え（[docs/specs/007-threejs.md](specs/007-threejs.md)）・008 準備「黒」（[docs/specs/008-prep.md](specs/008-prep.md)）・009 探索「白」（[docs/specs/009-explore.md](specs/009-explore.md)）・010 デバッグ画面（[docs/specs/010-debug.md](specs/010-debug.md)）は済み。次は 011 削る「黄」
 
 ### モデル（ファインチューニング）
 
@@ -125,7 +125,7 @@
 
 ### デバッグ画面・バグ
 
-- [ ] UI/UX を調整するためのデバッグ画面の作成（必要な項目をデザイン担当に聞きながら）
+- [x] UI/UX を調整するためのデバッグ画面の作成（2026-11-23。010。[docs/specs/010-debug.md](specs/010-debug.md)。Ctrl+Alt+Shift+D。エフェクトの数は 015 で足す）
 - [ ] （順次）見つかったバグの修正
 
 ## バグ

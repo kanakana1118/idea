@@ -2,19 +2,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as api from './api'
 import { MOVE_MS, reducedMotion } from './motion'
+import type { Tuning } from './tuning'
 import {
-  MAX_EDGE,
   NEAR_LINE_ALPHA,
   NEAR_LINE_WIDTH,
   PANEL_W,
-  START_FONT,
   TRAIL_ALPHA,
   TRAIL_WIDTH,
-  WORD_FONT,
   edgeLevels,
   edgeWidth,
   fitCamera,
   grownSegment,
+  maxEdge,
   textCamera,
   homeCamera,
   panBy,
@@ -22,7 +21,6 @@ import {
   startPositions,
   zoomAt,
   type Camera,
-  type LabelMode,
   type LineGroup,
   type Marker,
   type Point,
@@ -55,13 +53,22 @@ export function typedWords(inputs: string[]): string[] {
   return [...new Set(inputs.map((v) => v.trim()).filter(Boolean))]
 }
 
-export function useIdea(size: Size) {
+/** 調整できる数（tuning）から、よく使う値を取り出す */
+function useTuned(tuning: Tuning) {
+  const { startFont, wordFont, labelMode } = tuning.text
+  const { length: lineLength, widthMethod, widthMin, widthMax } = tuning.line
+  const { minScale, maxScale } = tuning.camera
+  const range = useMemo(() => ({ min: minScale, max: maxScale }), [minScale, maxScale])
+  return { startFont, wordFont, labelMode, lineLength, widthMethod, widthMin, widthMax, range }
+}
+
+export function useIdea(size: Size, tuning: Tuning) {
+  const { startFont, wordFont, labelMode, lineLength, widthMethod, widthMin, widthMax, range } = useTuned(tuning)
   const [screen, setScreen] = useState<Screen>('prep')
   const [inputs, setInputs] = useState<string[]>([''])
   const [candidates, setCandidates] = useState<string[] | null>(null) // 始まりの言葉の候補（ランダム5語）。null は取ってくる途中
   const [candidatesFailed, setCandidatesFailed] = useState(false)
   const [level, setLevel] = useState(0)
-  const [labelMode, setLabelMode] = useState<LabelMode>('free')
   const [picks, setPicksState] = useState<api.PickItem[]>([]) // ピック（押した順。辿った言葉と同じ）。最後が現在地（1つだけ）
   const [cut, setCutState] = useState<string[]>([]) // 削る途中の、外した語
   const [memo, setMemoState] = useState('') // 作りかけのメモ
@@ -266,10 +273,10 @@ export function useIdea(size: Size) {
   /** 出ている言葉が全部入るカメラ（拡大率は 1 まで） */
   const fitToReveal = useCallback(
     (work: api.Work, walked: api.PickItem[]): Camera => {
-      const pos = revealLayout(work.nodes, startPositions(work), walked)
-      return fitCamera([...pos.values()], size)
+      const pos = revealLayout(work.nodes, startPositions(work), walked, lineLength)
+      return fitCamera([...pos.values()], size, undefined, range)
     },
-    [size],
+    [size, lineLength, range],
   )
 
   /** 完成品のページを開くときのカメラ: ピックした言葉が全部入る形（左の欄を除いた所の真ん中に） */
@@ -277,10 +284,10 @@ export function useIdea(size: Size) {
     (work: api.Work): Camera => {
       const seen = new Set<string>()
       const points = work.picks.filter((p) => (seen.has(p.word) ? false : (seen.add(p.word), true)))
-      const cam = fitCamera(points, { w: Math.max(1, size.w - PANEL_W), h: size.h })
+      const cam = fitCamera(points, { w: Math.max(1, size.w - PANEL_W), h: size.h }, undefined, range)
       return { ...cam, cx: cam.cx - PANEL_W / 2 / cam.scale }
     },
-    [size],
+    [size, range],
   )
 
   // ---- 入力 ----
@@ -334,13 +341,19 @@ export function useIdea(size: Size) {
     setCandidatesFailed(false)
   }, [])
 
-  /** 「生成する」: 入れた札で網を作って、網の画面へ */
-  const generate = useCallback(async () => {
-    const words = typedWords(inputs)
-    if (words.length === 0 || busy) return
-    setBusy(true)
-    try {
-      const work = await api.createWork({ words, level })
+  /** 網を作るときの数（調整できる数のうち、API に渡すもの）。意外な枝の確率は、意外さのつまみの段ごと */
+  const netInput = useCallback(
+    (lv: number) => ({
+      branches: tuning.net.branches,
+      random_rate: tuning.net.randomRates[lv],
+      near_score: tuning.net.nearScore,
+    }),
+    [tuning.net],
+  )
+
+  /** できた網を開く（ピック・外した語・メモは空）。網の画面へ */
+  const openNewWork = useCallback(
+    (work: api.Work) => {
       workIdRef.current = work.id
       picksRef.current = []
       cutRef.current = []
@@ -355,13 +368,42 @@ export function useIdea(size: Size) {
       setScreen('net')
       if (work.notice) showNotice(work.notice)
       void refreshHealth()
+    },
+    [showNotice, refreshHealth, setCameraNow, fitToReveal],
+  )
+
+  /** 「生成する」: 入れた札で網を作って、網の画面へ */
+  const generate = useCallback(async () => {
+    const words = typedWords(inputs)
+    if (words.length === 0 || busy) return
+    setBusy(true)
+    try {
+      openNewWork(await api.createWork({ words, level, ...netInput(level) }))
     } catch (e) {
       showNotice(message(e))
       void refreshHealth()
     } finally {
       setBusy(false)
     }
-  }, [inputs, level, busy, showNotice, refreshHealth, setCameraNow, fitToReveal])
+  }, [inputs, level, busy, showNotice, refreshHealth, openNewWork, netInput])
+
+  /** デバッグ画面の「この数で作り直す」: 確認してから、同じ始まりの言葉・seed・意外さの段で、今の数で網を作り直す（ピックは消える） */
+  const rebuild = useCallback(async () => {
+    if (!net || screenRef.current !== 'net' || busy) return
+    if (!(await ask('ピックは消えます。この数で網を作り直しますか', '作り直す'))) return
+    const old = net.work
+    setBusy(true)
+    try {
+      await chain.current // 前の作業の保存が終わってから（作り直すと、前の作業は消える）
+      openNewWork(
+        await api.createWork({ words: old.start_words, level: old.settings.level, seed: old.seed, ...netInput(old.settings.level) }),
+      )
+    } catch (e) {
+      showNotice(message(e))
+    } finally {
+      setBusy(false)
+    }
+  }, [net, busy, ask, openNewWork, netInput, showNotice])
 
   /** 「始まりに戻る」: 網を閉じて、「続きから／初めから」へ（作りかけはそのまま残る） */
   const restart = useCallback(() => {
@@ -390,11 +432,11 @@ export function useIdea(size: Size) {
     setUndo(null)
     setGrow(null)
     const last = draft.picks[draft.picks.length - 1]
-    const pos = revealLayout(draft.nodes, startPositions(draft), draft.picks)
+    const pos = revealLayout(draft.nodes, startPositions(draft), draft.picks, lineLength)
     const at = last ? pos.get(last.word) : undefined
     setCameraNow(at ? { cx: at.x, cy: at.y, scale: 1 } : fitToReveal(draft, []))
     setScreen('net')
-  }, [draft, setCameraNow, fitToReveal])
+  }, [draft, setCameraNow, fitToReveal, lineLength])
 
   /** 「初めから」: 確認してから、作りかけを消して、準備へ */
   const discardDraft = useCallback(async () => {
@@ -423,24 +465,24 @@ export function useIdea(size: Size) {
 
   const zoom = useCallback(
     (factor: number, at?: Point, animate = false) => {
-      const to = zoomAt(cameraRef.current, factor, at ?? { x: size.w / 2, y: size.h / 2 }, size)
+      const to = zoomAt(cameraRef.current, factor, at ?? { x: size.w / 2, y: size.h / 2 }, size, range)
       if (animate) moveCameraTo(to)
       else setCameraNow(to)
     },
-    [size, moveCameraTo, setCameraNow],
+    [size, range, moveCameraTo, setCameraNow],
   )
 
   const showText = useCallback(() => moveCameraTo(textCamera(cameraRef.current)), [moveCameraTo])
 
   // ---- 描くための値 ----
   // 太さの段を「全部の線で比べる」ときの段（網が変わるときだけ数える）
-  const allLevels = useMemo(() => (net ? edgeLevels(net.work.edges) : []), [net])
+  const allLevels = useMemo(() => (net ? edgeLevels(net.work.edges, widthMethod) : []), [net, widthMethod])
 
   /** 出ている言葉の座標（始まりの言葉・その隣・組の間の言葉・辿った言葉の隣） */
   const reveal = useMemo(() => {
     if (!net) return new Map<string, Point>()
     const nodes = net.work.nodes
-    const all = revealLayout(nodes, startPositions(net.work), picks)
+    const all = revealLayout(nodes, startPositions(net.work), picks, lineLength)
     // 残すのは、始まりの言葉・ピックした言葉・現在地の隣（いまの選択肢）。選ばれなかった選択肢は消す。
     // ピックが空か、始まりの言葉だけの間は、始まりの言葉それぞれの隣も、選択肢として出す
     const adj = new Map<string, string[]>()
@@ -457,7 +499,7 @@ export function useIdea(size: Size) {
       for (const s of starts) for (const t of adj.get(s) ?? []) keep.add(t)
     }
     return new Map([...all].filter(([text]) => keep.has(text)))
-  }, [net, picks])
+  }, [net, picks, lineLength])
   const current = picks.length > 0 ? picks[picks.length - 1].word : null
 
   const view = useMemo(() => {
@@ -482,22 +524,23 @@ export function useIdea(size: Size) {
       const isCurrent = n.text === current
       const base = { text: n.text, x: p.x, y: p.y, index, start: isStart, current: isCurrent }
       if (isCurrent) {
-        ranked.push({ rank: 0, m: { ...base, font: START_FONT, bold: true, color: 'current', alpha: 1 } })
+        ranked.push({ rank: 0, m: { ...base, font: startFont, bold: true, color: 'current', alpha: 1 } })
       } else if (isStart) {
         ranked.push({
           rank: 1,
-          m: { ...base, font: START_FONT, bold: true, color: walked.has(n.text) ? 'accent' : 'text', alpha: 1 },
+          m: { ...base, font: startFont, bold: true, color: walked.has(n.text) ? 'accent' : 'text', alpha: 1 },
         })
       } else if (walked.has(n.text)) {
-        ranked.push({ rank: 2, m: { ...base, font: WORD_FONT, bold: false, color: 'accent', alpha: 1 } })
+        ranked.push({ rank: 2, m: { ...base, font: wordFont, bold: false, color: 'accent', alpha: 1 } })
       } else {
-        ranked.push({ rank: 3, m: { ...base, font: WORD_FONT, bold: false, color: 'word', alpha: 1 } })
+        ranked.push({ rank: 3, m: { ...base, font: wordFont, bold: false, color: 'word', alpha: 1 } })
       }
     })
     ranked.sort((a, b) => a.rank - b.rank || a.m.index - b.m.index)
     const markers = ranked.map((r) => r.m)
 
     // 網の線: 両端が出ている木の線だけ。太さの段は、全部の線で数える
+    const edgeCap = maxEdge(lineLength)
     const depthOf = new Map(nodes.map((n) => [n.text, n.depth]))
     const firstParent = new Map(nodes.map((n) => [n.text, n.parent]))
     const isShown = (e: api.WorkEdge) => {
@@ -507,7 +550,7 @@ export function useIdea(size: Size) {
       if (dp === 0 && dc === 0) return true // 始まりの言葉どうしの線は、いつも出す
       const a = reveal.get(e.parent)
       const b = reveal.get(e.child)
-      if (!a || !b || Math.hypot(a.x - b.x, a.y - b.y) > MAX_EDGE) return false // 長い線は描かない（辿っても、1段目の長さを保つ）
+      if (!a || !b || Math.hypot(a.x - b.x, a.y - b.y) > edgeCap) return false // 長い線は描かない（辿っても、1段目の長さを保つ）
       return firstParent.get(e.child) === e.parent // 木の線だけ
     }
     const shown = edges.map((_, i) => i).filter((i) => isShown(edges[i]))
@@ -524,7 +567,7 @@ export function useIdea(size: Size) {
     })
     const lines = [...groups.entries()]
       .sort((a, b) => a[0] - b[0]) // 太い線を上に
-      .map(([level, coords]) => ({ width: edgeWidth(level), alpha: 1, coords: Float32Array.from(coords) }))
+      .map(([level, coords]) => ({ width: edgeWidth(level, widthMin, widthMax), alpha: 1, coords: Float32Array.from(coords) }))
 
     // 星座の線: ピックの順に、となりどうしをつなぐ（保存した座標で。同じ言葉どうしは引かない）
     const trailLines: Segment[] = []
@@ -545,15 +588,15 @@ export function useIdea(size: Size) {
       }
     }
     return { markers, lines, trailLines, nearLines }
-  }, [net, reveal, picks, current, allLevels])
+  }, [net, reveal, picks, current, allLevels, startFont, wordFont, lineLength, widthMin, widthMax])
 
   const showAll = useCallback(() => {
     if (screen === 'result') {
       if (resultWork) moveCameraTo(fitResult(resultWork))
     } else if (net) {
-      moveCameraTo(fitCamera([...reveal.values()], size))
+      moveCameraTo(fitCamera([...reveal.values()], size, undefined, range))
     }
-  }, [screen, resultWork, fitResult, net, reveal, size, moveCameraTo])
+  }, [screen, resultWork, fitResult, net, reveal, size, range, moveCameraTo])
 
   /** 言葉を押して、ピックにする（ピックの最後に足す。ピック済みの言葉も、始まりの言葉も足す）。カメラがそこへ寄る */
   const pickWord = useCallback(
@@ -649,7 +692,7 @@ export function useIdea(size: Size) {
       const isStart = starts.has(p.word)
       list.push({
         text: p.word, x: p.x, y: p.y, index: list.length, start: isStart, current: false,
-        font: isStart ? START_FONT : WORD_FONT, bold: isStart, color: 'accent', alpha: 1,
+        font: isStart ? startFont : wordFont, bold: isStart, color: 'accent', alpha: 1,
       })
     }
     const markers = [...list.filter((m) => m.start), ...list.filter((m) => !m.start)] // 始まりの言葉を先に（文字の場所を取る順）
@@ -661,7 +704,7 @@ export function useIdea(size: Size) {
       trailLines.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, width: 3, alpha: 0.9 })
     }
     return { markers, trailLines }
-  }, [resultWork])
+  }, [resultWork, startFont, wordFont])
 
   /** 完成品の一覧を読み直して、一覧の画面にする */
   const showResults = useCallback(() => {
@@ -774,6 +817,7 @@ export function useIdea(size: Size) {
     level,
     setLevel,
     generate,
+    rebuild,
     restart,
     busy,
     work: net?.work ?? null,
@@ -808,7 +852,6 @@ export function useIdea(size: Size) {
     backToResults,
     camera,
     labelMode,
-    setLabelMode,
     pan,
     zoom,
     showAll,
@@ -816,6 +859,7 @@ export function useIdea(size: Size) {
     health,
     backendDown,
     notice,
+    notify: showNotice,
     confirm: confirmState,
     answerConfirm,
   }

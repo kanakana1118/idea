@@ -28,7 +28,7 @@ const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
  * 網。Three.js で描く。ドラッグで移動、ホイールとピンチで拡大縮小。言葉を押すと、ピックになる（波紋が出る）。
  * 網の画面（screen が net）では、マウスを乗せた言葉（無ければ現在地）のそばに虫眼鏡を出し、ピックで辿った線が伸びる
  */
-export function NetView({ idea, size }: { idea: Idea; size: Size }) {
+export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; colorsKey: string }) {
   const { camera, markers, lines, trailLines, nearLines, labelMode, current, grow, endGrow, pan, zoom, pickWord } = idea
   const explore = idea.screen === 'net' // 完成品のページは、読むだけ（虫眼鏡・波紋・伸びは無し）
   const pointers = useRef(new Map<number, Point>())
@@ -71,8 +71,8 @@ export function NetView({ idea, size }: { idea: Idea; size: Size }) {
     return more
   })
 
-  // カメラ・網・画面の大きさ・伸びる線が変わったら、次の描画の時に1回だけ描く
-  useEffect(() => redraw(), [redraw, camera, plan, batches, size, growing])
+  // カメラ・網・画面の大きさ・伸びる線・色が変わったら、次の描画の時に1回だけ描く
+  useEffect(() => redraw(), [redraw, camera, plan, batches, size, growing, colorsKey])
 
   useEffect(() => {
     // ホイールは、ページのスクロールやブラウザの拡大を止めるため、passive にしない

@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useRef, type MouseEvent } from 'react'
 import type { PickItem } from '../api'
 import {
-  START_FONT,
-  WORD_FONT,
   fitCamera,
   hitTest,
   segmentGroups,
@@ -22,6 +20,9 @@ type Props = {
   starts: string[]
   size: Size
   left: number // 左の欄の幅（px）。星座は、その右に収める
+  startFont: number // 文字の大きさ（px）
+  wordFont: number
+  colorsKey: string // 色を変えたら変わる値（変わったら描き直す）
   onToggle: (word: string) => void
 }
 
@@ -31,7 +32,7 @@ const LINE_WIDTH = 3
 const LINE_ALPHA = 0.9
 
 /** 削る: 星座だけを Three.js で描く。言葉を押すと 外す ⇄ 戻す（外した語は半透明。線は消さない） */
-export function CutView({ picks, targets, cut, starts, size, left, onToggle }: Props) {
+export function CutView({ picks, targets, cut, starts, size, left, startFont, wordFont, colorsKey, onToggle }: Props) {
   // 星座を、左の欄と上の欄を除いた所に収めたときの、言葉と線の画面の位置
   const scene = useMemo(() => {
     const area = { w: Math.max(1, size.w - left), h: Math.max(1, size.h - TOP) }
@@ -60,7 +61,7 @@ export function CutView({ picks, targets, cut, starts, size, left, onToggle }: P
     for (const p of targets) {
       const pt = scene.at(p.x, p.y)
       const isStart = startSet.has(p.word)
-      const font = isStart ? START_FONT : WORD_FONT
+      const font = isStart ? startFont : wordFont
       labels.push({
         text: p.word,
         font,
@@ -74,7 +75,7 @@ export function CutView({ picks, targets, cut, starts, size, left, onToggle }: P
       hits.push({ text: p.word, x: pt.x, y: pt.y, w: box.w, h: box.h })
     }
     return { labels, hits }
-  }, [scene, targets, cut, starts])
+  }, [scene, targets, cut, starts, startFont, wordFont])
 
   const { containerRef, redraw, failed } = useGlView((view) => {
     view.setLines(scene.batches)
@@ -86,7 +87,7 @@ export function CutView({ picks, targets, cut, starts, size, left, onToggle }: P
       dots: [],
     })
   })
-  useEffect(() => redraw(), [redraw, scene, words, size])
+  useEffect(() => redraw(), [redraw, scene, words, size, colorsKey])
 
   const hitsRef = useRef(words.hits)
   useEffect(() => {

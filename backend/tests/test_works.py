@@ -88,6 +88,35 @@ def test_near_starts_for_words_close_to_a_start_word(seeded):
     assert nodes["夜"]["near_starts"] == [] and nodes["月"]["near_starts"] == []
 
 
+def test_near_score_is_saved_and_decides_which_near_lines_are_drawn(seeded):
+    def near_pairs(work):
+        return {(n["text"], x["start"]) for n in work["nodes"] for x in n["near_starts"]}
+
+    def saved_start_lines(work):
+        # 保存した線（始まりの言葉から、親ではない言葉への線）。近さによらず、いつも near_starts に入る
+        starts = set(work["start_words"])
+        first_parent = {n["text"]: n["parent"] for n in work["nodes"]}
+        return {
+            (e["child"], e["parent"])
+            for e in work["edges"]
+            if e["parent"] in starts and e["child"] not in starts and first_parent[e["child"]] != e["parent"]
+        }
+
+    default = post(seeded, words=["夜", "月"], branches=3).json()
+    assert default["settings"]["near_score"] == tree.NEAR_START_SCORE  # 省くと 0.9
+    # 閾値を 1 にすると、近さで引く線は無くなる（保存した線だけが残る）
+    strict = post(seeded, words=["夜", "月"], branches=3, near_score=1).json()
+    assert strict["settings"]["near_score"] == 1
+    assert near_pairs(strict) == saved_start_lines(strict)
+    # 保存した作業を読み直しても、その作業の閾値で線を引く
+    again = seeded.get(f"/api/works/{strict['id']}").json()
+    assert near_pairs(again) == near_pairs(strict)
+    # 閾値を下げると、近さで引く線は増える
+    loose = post(seeded, words=["夜", "月"], branches=3, near_score=0.5).json()
+    assert len(near_pairs(loose)) > len(near_pairs(strict))
+    assert near_pairs(strict) <= near_pairs(default)
+
+
 def test_multi_start_words_get_one_more_branch_with_a_word_between(seeded):
     # 夜と猫は近くない。それでも、夜の枝の1本は、夜と猫の双方に（できるだけ）近い言葉にして、猫へも線を引く
     work = post(seeded, words=["夜", "猫"], branches=3, level=0).json()
@@ -277,6 +306,8 @@ def test_bad_input_is_400(seeded):
         {"words": ["夜"], "branches": 9},
         {"words": ["夜"], "random_rate": -0.1},
         {"words": ["夜"], "random_rate": 1.1},
+        {"words": ["夜"], "near_score": -0.1},
+        {"words": ["夜"], "near_score": 1.1},
         {"words": ["夜"], "seed": -1},
         {"words": ["夜"], "seed": 2147483648},
     ]

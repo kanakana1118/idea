@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { CutView } from './components/CutView'
+import { DebugPanel } from './components/DebugPanel'
 import { MemoPanel } from './components/MemoPanel'
 import { NetView } from './components/NetView'
 import { PickList } from './components/PickList'
@@ -13,6 +14,7 @@ import { ZoomButtons } from './components/ZoomButtons'
 import { PANEL_W } from './layout'
 import { STAGE_MS } from './motion'
 import { refineMix, stageOf } from './stage'
+import { COLOR_STYLE_ID, FILE_TUNING, stageCss, type Tuning } from './tuning'
 import {
   LEVEL_COUNT,
   MAX_MEMO,
@@ -32,7 +34,53 @@ function App() {
     return () => window.removeEventListener('resize', onResize)
   }, [])
 
-  const idea = useIdea(size)
+  // 調整できる数と色（デバッグ画面。初期値は tuning.json）。saved は、最後にコードに書き込んだ（または読み込んだ）値
+  const [tuning, setTuning] = useState<Tuning>(FILE_TUNING)
+  const [saved, setSaved] = useState<Tuning>(FILE_TUNING)
+  const [debugOpen, setDebugOpen] = useState(false)
+  const dirty = useMemo(() => JSON.stringify(tuning) !== JSON.stringify(saved), [tuning, saved])
+  const colorsKey = useMemo(() => JSON.stringify(tuning.colors), [tuning.colors])
+
+  const idea = useIdea(size, tuning)
+  const { notify } = idea
+
+  // 色: tuning.json の値から作った CSS を、<style>（main.tsx が入れた）に入れ直す
+  useEffect(() => {
+    const el = document.getElementById(COLOR_STYLE_ID)
+    if (el) el.textContent = stageCss(tuning.colors)
+  }, [tuning.colors])
+
+  // Ctrl+Alt+Shift+D（Mac も Ctrl・Option）で、デバッグ画面を開く・閉じる。Chrome・Edge の標準のショートカットと重ならないよう、3つのキーを押す形にした
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.altKey && e.shiftKey && !e.metaKey && e.code === 'KeyD') {
+        e.preventDefault()
+        setDebugOpen((v) => !v)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  /** 「コードに書き込む」: 開発用のサーバー（npm run dev）に、tuning.json を書き換えてもらう */
+  const saveTuning = useCallback(async () => {
+    try {
+      const res = await fetch('/__tuning', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(tuning),
+      })
+      const body: unknown = await res.json().catch(() => null)
+      if (!res.ok || typeof body !== 'object' || body === null || !('ok' in body)) {
+        const detail = typeof body === 'object' && body !== null && 'error' in body ? String(body.error) : `${res.status}`
+        throw new Error(detail)
+      }
+      setSaved(tuning)
+      notify('tuning.json に書き込みました（git の差分で確かめて、コミットしてください）')
+    } catch (e) {
+      notify(`書き込めませんでした（npm run dev で開いたときだけ書き込めます）: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }, [tuning, notify])
 
   // 画面モード: <html> に data-stage（純化のときは --refine-mix も）を付けると、index.css の色と角の丸みが切り替わる。
   // 切り替わった直後の STAGE_MS のあいだだけ data-switching を付けて、滑らかに移す
@@ -50,7 +98,7 @@ function App() {
 
   return (
     <main className="app">
-      {(idea.screen === 'net' || idea.screen === 'result') && <NetView idea={idea} size={size} />}
+      {(idea.screen === 'net' || idea.screen === 'result') && <NetView idea={idea} size={size} colorsKey={colorsKey} />}
       <header className="top">
         {idea.screen === 'net' && idea.work ? (
           <>
@@ -122,8 +170,6 @@ function App() {
             onOut={() => idea.zoom(1 / 1.5, undefined, true)}
             onAll={idea.showAll}
             onText={idea.showText}
-            labelMode={idea.labelMode}
-            onLabelMode={idea.setLabelMode}
           />
           {idea.undo && (
             <p className="undo panel" role="status">
@@ -168,7 +214,24 @@ function App() {
           starts={idea.work.start_words}
           size={size}
           left={PANEL_W}
+          startFont={tuning.text.startFont}
+          wordFont={tuning.text.wordFont}
+          colorsKey={colorsKey}
           onToggle={idea.toggleCut}
+        />
+      )}
+      {debugOpen && (
+        <DebugPanel
+          tuning={tuning}
+          stage={stage}
+          dirty={dirty}
+          canRebuild={idea.screen === 'net' && idea.work !== null}
+          busy={idea.busy}
+          onChange={setTuning}
+          onReset={() => setTuning(saved)}
+          onSave={() => void saveTuning()}
+          onRebuild={() => void idea.rebuild()}
+          onClose={() => setDebugOpen(false)}
         />
       )}
       <ConfirmDialog confirm={idea.confirm} onAnswer={idea.answerConfirm} />
