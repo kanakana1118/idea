@@ -50,10 +50,10 @@ function App() {
     if (el) el.textContent = stageCss(tuning.colors)
   }, [tuning.colors])
 
-  // Ctrl+Shift+D（Mac も Ctrl）で、デバッグ画面を開く・閉じる
+  // Ctrl+Alt+Shift+D（Mac も Ctrl・Option）で、デバッグ画面を開く・閉じる。Chrome・Edge の標準のショートカットと重ならないよう、3つのキーを押す形にした
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey && e.shiftKey && !e.metaKey && !e.altKey && e.code === 'KeyD') {
+      if (e.ctrlKey && e.altKey && e.shiftKey && !e.metaKey && e.code === 'KeyD') {
         e.preventDefault()
         setDebugOpen((v) => !v)
       }

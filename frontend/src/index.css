@@ -647,7 +647,7 @@ dialog.confirm::backdrop {
   margin: 0 0 16px;
 }
 
-/* ---- デバッグ画面（DebugPanel.tsx。Ctrl+Shift+D） ---- */
+/* ---- デバッグ画面（DebugPanel.tsx。Ctrl+Alt+Shift+D） ---- */
 .debug-panel {
   position: fixed;
   top: 12px;

@@ -68,7 +68,7 @@
 - [ ] 始まりの言葉への線の近さの閾値（今は 0.9。線が少ない）と、始まりの言葉が複数のときの枝の割り振り（7本のうち、その言葉以外の始まりの言葉の数だけを、双方に近い言葉にする）を、触って決める
 - [ ] 線の太さの決め方（rank か minmax か）を決める（003 は `minmax`。デバッグ画面の「太さの方式」で切り替えられる。`tuning.json` の `line.widthMethod`。比べた感想は README のメモ）
 - [x] デバッグ画面で調整したい項目のリストアップ（例: 線の太さの範囲・ランダムの割合・エフェクトの強さ。2026-11-23、[docs/ideas/20261123-ui-design.md](ideas/20261123-ui-design.md) の「5.」）
-- [ ] 作成したデバッグ画面（010。Ctrl+Shift+D）を用いた UI/UX の最終調整（線の太さの方式・文字の間引き方・画面モードの色を触って決め、「コードに書き込む」で `frontend/src/tuning.json` に残す）
+- [ ] 作成したデバッグ画面（010。Ctrl+Alt+Shift+D）を用いた UI/UX の最終調整（線の太さの方式・文字の間引き方・画面モードの色を触って決め、「コードに書き込む」で `frontend/src/tuning.json` に残す）
 - [x] Windows で DB を作り直して、seed の時間を測る（[docs/rebuild-db-windows.md](rebuild-db-windows.md)。2026-11-17、4分57秒）
 
 ## その他担当（kanakana1118）
@@ -125,7 +125,7 @@
 
 ### デバッグ画面・バグ
 
-- [x] UI/UX を調整するためのデバッグ画面の作成（2026-11-23。010。[docs/specs/010-debug.md](specs/010-debug.md)。Ctrl+Shift+D。エフェクトの数は 015 で足す）
+- [x] UI/UX を調整するためのデバッグ画面の作成（2026-11-23。010。[docs/specs/010-debug.md](specs/010-debug.md)。Ctrl+Alt+Shift+D。エフェクトの数は 015 で足す）
 - [ ] （順次）見つかったバグの修正
 
 ## バグ

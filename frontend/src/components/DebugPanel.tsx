@@ -37,7 +37,7 @@ const GROUPS: { name: Group; note: string }[] = [
   { name: '文字とカメラ', note: 'その場で効く' },
 ]
 
-/** デバッグ画面（右側。Ctrl+Shift+D で開閉）。数と色を変えて、「コードに書き込む」で tuning.json に残す */
+/** デバッグ画面（右側。Ctrl+Alt+Shift+D で開閉）。数と色を変えて、「コードに書き込む」で tuning.json に残す */
 export function DebugPanel({ tuning, stage, dirty, canRebuild, busy, onChange, onReset, onSave, onRebuild, onClose }: Props) {
   const [colorStage, setColorStage] = useState<Stage>(stage)
 
