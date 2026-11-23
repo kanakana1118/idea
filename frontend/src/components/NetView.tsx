@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { attrRgb } from '../attrColor'
-import { effectSegments, elementOf, particleColor, particleDraws, tintedGroups, type ParticleCenter } from '../effects'
+import { effectFills, effectSegments, elementOf, particleColor, particleDraws, tintedFills, tintedGroups, type Fill, type ParticleCenter } from '../effects'
 import {
   easeOut,
   hitTest,
@@ -12,6 +12,7 @@ import {
   type Point,
   type Segment,
 } from '../layout'
+import type { FillBatch } from '../gl/fills'
 import type { LineBatch } from '../gl/lines'
 import { useGlView } from '../gl/useGlView'
 import { GROW_MS, HOVER_LEAVE_MS, reducedMotion } from '../motion'
@@ -63,6 +64,19 @@ export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; col
       }),
     [elementFor, fx],
   )
+  const shapeFills = useCallback(
+    (segs: Segment[], t: number): Fill[] =>
+      segs.flatMap((s) => {
+        const el = elementFor(s)
+        return el ? effectFills(s, el, t, fx) : []
+      }),
+    [elementFor, fx],
+  )
+  const toFillBatches = useCallback(
+    (fills: Fill[]): FillBatch[] =>
+      tintedFills(fills, (w) => attrRgb(attrsByWord.get(w), attrTuning.chroma)).map((f) => ({ ...f, tintMix: fx.lineTint })),
+    [attrsByWord, attrTuning.chroma, fx.lineTint],
+  )
   const toBatches = useCallback(
     (segs: Segment[]): LineBatch[] =>
       tintedGroups(segs, (w) => attrRgb(attrsByWord.get(w), attrTuning.chroma)).map((g) => ({
@@ -77,6 +91,7 @@ export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; col
   const staticTrail = useMemo(() => trail.slice(0, liveFrom), [trail, liveFrom])
   const liveTrail = useMemo(() => trail.slice(liveFrom), [trail, liveFrom])
   const staticBatches = useMemo(() => toBatches(shape(staticTrail, FROZEN_T)), [toBatches, shape, staticTrail])
+  const staticFills = useMemo(() => toFillBatches(shapeFills(staticTrail, FROZEN_T)), [toFillBatches, shapeFills, staticTrail])
 
   // 線: 網の線・始まりの言葉への補助線（--line。控えめ）・辿った線（--accent）。太い線を上にするため、この順に重ねる
   const batches = useMemo<LineBatch[]>(
@@ -110,13 +125,16 @@ export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; col
 
   const { containerRef, redraw, failed } = useGlView((view) => {
     view.setLines(batches)
+    view.setFills(staticFills)
     const now = performance.now()
     const t = now / 1000
     let more = false
     // 動いている線: 動き続ける辿った線（新しい方）と、伸びている線
     const live: Segment[] = []
+    const liveFills: Fill[] = []
     if (liveTrail.length > 0) {
       live.push(...shape(liveTrail, t))
+      liveFills.push(...shapeFills(liveTrail, t))
       if (liveTrail.some((s) => elementFor(s))) more = true
     }
     if (growing) {
@@ -125,6 +143,7 @@ export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; col
       if (el) {
         const at = fx.motion === 'always' ? t : p * FROZEN_T // 「伸びるときだけ」は、伸びる間だけ時間を進める
         live.push(...effectSegments(growing.seg, el, at, fx, easeOut(p)))
+        liveFills.push(...effectFills(growing.seg, el, at, fx, easeOut(p)))
       } else {
         live.push(partSegment(growing.seg, easeOut(p)))
       }
@@ -132,6 +151,7 @@ export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; col
       else endGrow() // 伸び終わったら、本体の線に戻す（同じ線なので、見た目は変わらない）
     }
     view.setLiveLines(toBatches(live))
+    view.setLiveFills(toFillBatches(liveFills))
     const particles = particleDraws(particleCenters(), t, fx)
     if (particles.length > 0 && fx.particleSpeed > 0) more = true
     view.render({ size, camera, labels: plan.labels, dots: plan.dots, tags: plan.tags, attr: attrTuning, particles })
@@ -139,7 +159,7 @@ export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; col
   })
 
   // カメラ・網・画面の大きさ・伸びる線・色・エフェクトの数が変わったら、次の描画の時に1回だけ描く
-  useEffect(() => redraw(), [redraw, camera, plan, batches, size, growing, colorsKey, attrTuning, fx, attrsByWord, picks, liveTrail])
+  useEffect(() => redraw(), [redraw, camera, plan, batches, staticFills, size, growing, colorsKey, attrTuning, fx, attrsByWord, picks, liveTrail])
 
   useEffect(() => {
     // ホイールは、ページのスクロールやブラウザの拡大を止めるため、passive にしない

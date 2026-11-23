@@ -26,6 +26,7 @@ import { needsHalo, type AttrTuning, type Rgb } from '../attrColor'
 import type { ParticleDraw } from '../effects'
 import { DOT_RADIUS, TAG_H, TAG_STRING, TAG_W, wordSize, type Camera, type DotDraw, type LabelDraw, type Size, type TagDraw } from '../layout'
 import { readColor, type Rgba } from './color'
+import { disposeFillObject, makeFillObject, styleFillObject, type FillBatch, type FillObject } from './fills'
 import { disposeLineObject, makeLineObject, styleLineObject, type LineBatch, type LineColor, type LineObject } from './lines'
 import { TextImages } from './text'
 
@@ -46,6 +47,7 @@ const TAG_VAR: [string, string] = ['--fav', '#d9b97a']
 
 // 描く順（大きいほど上）
 const ORDER_LINES = 1
+const ORDER_FILLS = 40000 // 辿った線の炎（塗りつぶし）は、止めた線の上
 const ORDER_GROW = 50000 // 動いている線（伸びている線・動いている辿った線）は、ほかの線より上
 const ORDER_GLOW = 90000 // ピックした語のまわりの光は、点の下
 const ORDER_DOT_HALO = 99999 // 背景に沈む点の淡い輪
@@ -262,6 +264,9 @@ export class GlView {
   private screenCam = new OrthographicCamera(0, 1, 0, -1, 0.1, 100)
   private lines: LineObject[] = []
   private batches: LineBatch[] | null = null
+  private fills: FillObject[] = [] // 止めた炎（塗りつぶし）
+  private fillBatches: FillBatch[] | null = null
+  private liveFills: FillObject[] = [] // 動いている炎。毎回作り直す
   private live: LineObject[] = [] // 動いている線（伸びている途中の線・動いている辿った線）。毎回作り直す
   private texts = new TextImages()
   private textMeshes = new Map<string, TextMesh>()
@@ -299,6 +304,38 @@ export class GlView {
       .filter((b) => b.coords.length > 0)
       .map((b, i) => {
         const o = makeLineObject(b, ORDER_LINES + i)
+        this.world.add(o.mesh)
+        return o
+      })
+  }
+
+  /** 炎（塗りつぶし）を置き換える（前のは捨てる）。同じ配列（同じ入れ物）なら、何もしない */
+  setFills(batches: FillBatch[]) {
+    if (batches === this.fillBatches) return
+    this.fillBatches = batches
+    for (const o of this.fills) {
+      this.world.remove(o.mesh)
+      disposeFillObject(o)
+    }
+    this.fills = batches
+      .filter((b) => b.tris.length > 0)
+      .map((b, i) => {
+        const o = makeFillObject(b, ORDER_FILLS + i)
+        this.world.add(o.mesh)
+        return o
+      })
+  }
+
+  /** 動いている炎を置き換える（前のは捨てる）。空なら、無しにする */
+  setLiveFills(batches: FillBatch[]) {
+    for (const o of this.liveFills) {
+      this.world.remove(o.mesh)
+      disposeFillObject(o)
+    }
+    this.liveFills = batches
+      .filter((b) => b.tris.length > 0)
+      .map((b, i) => {
+        const o = makeFillObject(b, ORDER_GROW - 1 - i)
         this.world.add(o.mesh)
         return o
       })
@@ -367,6 +404,8 @@ export class GlView {
     for (const o of [...this.lines, ...this.live]) {
       styleLineObject(o, readColor(...LINE_VARS[o.batch.color]), size)
     }
+    const fillColor = readColor(...LINE_VARS.accent)
+    for (const o of [...this.fills, ...this.liveFills]) styleFillObject(o, fillColor)
     const attr = frame.attr
     const bg = readColor('--bg', '#0b0d14')
     const sinks = (c: Rgb | null | undefined): c is Rgb => !!c && !!attr && attr.haloAlpha > 0 && needsHalo(c, bg, attr.haloContrast)
@@ -464,6 +503,8 @@ export class GlView {
   dispose() {
     this.setLines([])
     this.setLiveLines([])
+    this.setFills([])
+    this.setLiveFills([])
     this.clearTexts()
     this.dotLayer.dispose()
     this.dotHaloLayer.dispose()

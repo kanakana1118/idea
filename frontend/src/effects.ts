@@ -14,6 +14,7 @@ export type EffectTuning = {
   wobble: number // 揺らぎ・変形の大きさ（世界の座標。強さ 1 のとき）
   lineSpeed: number // 線の動きの速さ
   lineTint: number // 辿った線に混ぜる属性の色の強さ
+  flameAlpha: number // 火の炎の塗りの濃さ（小さいほど透明）
   particleCount: number // 現在地の粒子の数
   particleWords: number // 現在地の前の、粒子を出すピックの数
   particleSpeed: number // 粒子の速さ
@@ -127,37 +128,70 @@ export function effectSegments(seg: Segment, el: ElementOf, t: number, tuning: E
       }
       return out
     }
-    case 'fire': {
-      // 直線＋線から画面の上（y が小さい向き）へ立ちのぼる炎の舌。舌の高さと先の向きが、場所と時間でゆらぐ
-      const out: Segment[] = [straight()]
-      const n = Math.max(1, Math.floor(len / FLAME_PITCH))
-      for (let i = 0; i < n; i++) {
-        const u = (i + 0.5) / n
-        if (u > upTo) break
-        const base = at(u, 0)
-        const flick = 0.6 + 0.4 * Math.sin(w * 2.6 + i * 2.3)
-        const h = amp * FLAME_HEIGHT * env(u) * flick
-        if (h < 0.5) continue
-        const sway = h * 0.5 * Math.sin(w * 1.7 + i * 1.9 + u * 7)
-        const half = Math.max(1.5, Math.min(7, h * 0.3)) // 舌の根元の半分の幅
-        const edge = (side: number) => {
-          const pts: { x: number; y: number }[] = []
-          for (let s = 0; s <= FLAME_STEPS; s++) {
-            const f = s / FLAME_STEPS
-            pts.push({ x: base.x + side * half * (1 - f) + sway * f * f, y: base.y - h * f })
-          }
-          return pts
-        }
-        const left = edge(-1)
-        const right = edge(1)
-        for (let s = 0; s < FLAME_STEPS; s++) {
-          out.push(piece(left[s], left[s + 1], thin, seg.alpha * 0.85))
-          out.push(piece(right[s], right[s + 1], thin, seg.alpha * 0.85))
-        }
-      }
-      return out
-    }
+    case 'fire':
+      // 直線だけ。炎は塗りつぶしの形（effectFills）で、線の上に重ねる
+      return [straight()]
   }
+}
+
+/** 塗りつぶしの形。tris は、三角形の頂点（世界の座標）を [x, y, x, y, …] と並べたもの（3頂点で1つ） */
+export type Fill = { tris: number[]; alpha: number; to?: string }
+
+/** 火の炎: 線から画面の上（y が小さい向き）へ立ちのぼる、先の尖った塗りつぶしの舌。舌の高さと先の向きが、場所と時間でゆらぐ。火以外・伸びる前は空 */
+export function effectFills(seg: Segment, el: ElementOf, t: number, tuning: EffectTuning, reach = 1): Fill[] {
+  if (el.element !== 'fire') return []
+  const dx = seg.x2 - seg.x1
+  const dy = seg.y2 - seg.y1
+  const len = Math.hypot(dx, dy)
+  const upTo = Math.min(1, Math.max(0, reach))
+  if (len < 1e-6 || upTo <= 0) return []
+  const amp = tuning.wobble * el.strength
+  const w = t * tuning.lineSpeed
+  const n = Math.max(1, Math.floor(len / FLAME_PITCH))
+  const out: Fill[] = []
+  for (let i = 0; i < n; i++) {
+    const u = (i + 0.5) / n
+    if (u > upTo) break
+    const bx = seg.x1 + dx * u
+    const by = seg.y1 + dy * u
+    const flick = 0.6 + 0.4 * Math.sin(w * 2.6 + i * 2.3)
+    const h = amp * FLAME_HEIGHT * env(u) * flick
+    if (h < 0.5) continue
+    const sway = h * 0.5 * Math.sin(w * 1.7 + i * 1.9 + u * 7)
+    const half = Math.max(1.5, Math.min(7, h * 0.3)) // 舌の根元の半分の幅
+    // 左右の縁を、根元から先へ。となりあう縁の点で四角を作り、2つの三角形にする（先では左右が1点に合わさる）
+    const edge = (side: number, s: number) => {
+      const f = s / FLAME_STEPS
+      return [bx + side * half * (1 - f) + sway * f * f, by - h * f]
+    }
+    const tris: number[] = []
+    for (let s = 0; s < FLAME_STEPS; s++) {
+      const l0 = edge(-1, s)
+      const r0 = edge(1, s)
+      const l1 = edge(-1, s + 1)
+      const r1 = edge(1, s + 1)
+      tris.push(...l0, ...r0, ...l1, ...r0, ...r1, ...l1)
+    }
+    out.push({ tris, alpha: seg.alpha * tuning.flameAlpha, to: seg.to })
+  }
+  return out
+}
+
+/** 塗りつぶしを、行き先の語（to）と濃さごとにまとめる。tint は、行き先の語の属性の色（無ければ付けない） */
+export type TintedFill = { tris: Float32Array; alpha: number; tint?: Rgb }
+export function tintedFills(fills: Fill[], colorOf: (word: string) => Rgb | null | undefined): TintedFill[] {
+  const groups = new Map<string, { tris: number[]; alpha: number; tint?: Rgb }>()
+  for (const f of fills) {
+    const tint = f.to ? (colorOf(f.to) ?? undefined) : undefined
+    const key = `${f.to ?? ''}|${f.alpha}`
+    let g = groups.get(key)
+    if (!g) {
+      g = { tris: [], alpha: f.alpha, tint }
+      groups.set(key, g)
+    }
+    for (const v of f.tris) g.tris.push(v)
+  }
+  return [...groups.values()].map((g) => ({ tris: Float32Array.from(g.tris), alpha: g.alpha, tint: g.tint }))
 }
 
 /** 線分を、行き先の語（to）と太さ・濃さごとにまとめる。tint は、行き先の語の属性の色（無ければ付けない） */
