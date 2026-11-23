@@ -133,17 +133,6 @@ input:focus-visible {
   font-weight: 700;
 }
 
-.current {
-  margin: 0;
-  font-size: 13px;
-  color: var(--accent-text);
-}
-
-/* 純化: 黄は文字にすると読みにくいので、下線で見せる */
-:root[data-stage='refine'] .current {
-  border-bottom: 2px solid var(--accent);
-}
-
 .status {
   margin: 0 0 0 auto;
   display: flex;
