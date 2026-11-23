@@ -48,8 +48,8 @@ const TAU = Math.PI * 2
 const env = (u: number) => Math.sin(Math.PI * u) // 端で 0 になる包絡（語に着く）
 const MIN_STEPS = 8
 const MAX_STEPS = 80
-const FLAME_PITCH = 14 // 炎の舌の間隔（世界の座標）
-const FLAME_HEIGHT = 2.5 // 炎の舌の高さ（wobble × 強さ に掛ける）
+const FLAME_PITCH = 18 // 炎の舌の間隔（世界の座標）
+const FLAME_HEIGHT = 4.5 // 炎の舌の高さ（wobble × 強さ に掛ける）
 const FLAME_STEPS = 5
 const CRYSTAL_PITCH = 18 // 結晶の間隔
 const AIR_STRANDS = 3
@@ -96,12 +96,11 @@ export function effectSegments(seg: Segment, el: ElementOf, t: number, tuning: E
       return polyline((u) => amp * env(u) * Math.sin(TAU * waves * u - w * 2.2))
     }
     case 'air': {
-      const waves = Math.max(1.5, len / 80)
+      const waves = Math.max(1.5, len / 140)
       const out: Segment[] = []
       for (let k = 0; k < AIR_STRANDS; k++) {
-        const phase = (k * TAU) / AIR_STRANDS
-        const sign = k === 1 ? -1 : 1
-        out.push(...polyline((u) => sign * amp * 0.8 * env(u) * Math.sin(TAU * waves * u + phase - w * 1.6 + k), Math.max(1, seg.width * 0.6), seg.alpha))
+        const phase = (k * TAU) / AIR_STRANDS // 3本の位相を3分の1周ずつずらす（両端では包絡で1点にまとまる）
+        out.push(...polyline((u) => amp * 1.5 * env(u) * Math.sin(TAU * waves * u + phase - w * 1.6), Math.max(1, seg.width * 0.6), seg.alpha))
       }
       return out
     }
@@ -139,8 +138,8 @@ export function effectSegments(seg: Segment, el: ElementOf, t: number, tuning: E
         const flick = 0.6 + 0.4 * Math.sin(w * 2.6 + i * 2.3)
         const h = amp * FLAME_HEIGHT * env(u) * flick
         if (h < 0.5) continue
-        const sway = h * 0.4 * Math.sin(w * 1.7 + i * 1.9 + u * 7)
-        const half = Math.max(1.5, Math.min(4, h * 0.25)) // 舌の根元の半分の幅
+        const sway = h * 0.5 * Math.sin(w * 1.7 + i * 1.9 + u * 7)
+        const half = Math.max(1.5, Math.min(7, h * 0.3)) // 舌の根元の半分の幅
         const edge = (side: number) => {
           const pts: { x: number; y: number }[] = []
           for (let s = 0; s <= FLAME_STEPS; s++) {
