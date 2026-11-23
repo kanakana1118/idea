@@ -13,7 +13,7 @@ from . import attrs as attrs_mod
 from . import config
 
 # DB の形（表・列）を変えるたびに1つ上げ、MIGRATIONS に前の版からの移し方を足す。000・001 の DB は版の番号を持たない（0）
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 # 版 2 で足した表（版 1 からの移し方で使う。版 3 で works に列を足すので、この文は変えない）
 V2_WORKS_TABLES = [
@@ -51,12 +51,17 @@ CUT_WORDS_COLUMN = "cut_words TEXT NOT NULL DEFAULT '[]'"
 
 # 版 4 で works に足す列（作りかけのメモ）と、足した表（完成品）
 MEMO_COLUMN = "memo TEXT NOT NULL DEFAULT ''"
-RESULTS_TABLE = """CREATE TABLE IF NOT EXISTS results (
+RESULTS_TABLE_V4 = """CREATE TABLE IF NOT EXISTS results (
     id INTEGER PRIMARY KEY,
     work_id INTEGER NOT NULL UNIQUE,
     memo TEXT NOT NULL,
     created_at TEXT NOT NULL
 )"""
+# 版 7 で results に足す列（詰めた瓶の形。square・slim・round）
+VESSEL_COLUMN = "vessel TEXT NOT NULL DEFAULT 'square'"
+RESULTS_TABLE = RESULTS_TABLE_V4.replace(
+    "created_at TEXT NOT NULL\n)", "created_at TEXT NOT NULL,\n    " + VESSEL_COLUMN + "\n)"
+)
 RESULT_WORDS_TABLE = """CREATE TABLE IF NOT EXISTS result_words (
     result_id INTEGER NOT NULL,
     ord INTEGER NOT NULL,
@@ -131,9 +136,10 @@ CREATE TABLE IF NOT EXISTS embeddings (
 MIGRATIONS: dict[int, list[str]] = {
     1: [*V2_WORKS_TABLES, "DROP TABLE IF EXISTS links", "DROP TABLE IF EXISTS stock"],
     2: [PICKS_TABLE, f"ALTER TABLE works ADD COLUMN {CUT_WORDS_COLUMN}"],
-    3: [f"ALTER TABLE works ADD COLUMN {MEMO_COLUMN}", RESULTS_TABLE, RESULT_WORDS_TABLE],
+    3: [f"ALTER TABLE works ADD COLUMN {MEMO_COLUMN}", RESULTS_TABLE_V4, RESULT_WORDS_TABLE],
     4: [FAVORITES_TABLE],
     5: WORD_ATTRS_STATEMENTS,  # 属性の値は、移したあとに words.attrs から移す（ensure_schema）
+    6: [f"ALTER TABLE results ADD COLUMN {VESSEL_COLUMN}"],
 }
 
 

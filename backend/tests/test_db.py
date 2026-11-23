@@ -300,6 +300,7 @@ def make_v4_db(path):
     conn = sqlite3.connect(path)
     conn.executescript(db.SCHEMA)
     conn.execute("DROP TABLE favorites")
+    conn.execute("ALTER TABLE results DROP COLUMN vessel")
     conn.executescript(
         "INSERT INTO words (text, origin, common) VALUES ('夜', 'vocab', 1), ('月', 'vocab', 1);"
         "INSERT INTO works (start_words, seed, settings, model, status, created_at)"
@@ -342,6 +343,7 @@ def make_v5_db(path):
     conn = sqlite3.connect(path)
     conn.executescript(db.SCHEMA)
     conn.execute("DROP TABLE word_attrs")
+    conn.execute("ALTER TABLE results DROP COLUMN vessel")
     conn.executescript(
         "INSERT INTO words (text, attrs, origin, common) VALUES"
         " ('夜', '{\"reading\": \"よる\", \"hue\": \"青紫\", \"saturation\": \"6\", \"lightness\": \"2\","
@@ -376,6 +378,46 @@ def test_v5_db_is_migrated_to_v6_and_attrs_move_to_word_attrs(tmp_path, monkeypa
 def test_v5_migrated_db_has_same_shape_as_new_db(tmp_path, monkeypatch):
     old = tmp_path / "v5.db"
     make_v5_db(old)
+    monkeypatch.setenv("DB_PATH", str(old))
+    db.init_db()
+    new = tmp_path / "new.db"
+    monkeypatch.setenv("DB_PATH", str(new))
+    db.init_db()
+    assert shape(old) == shape(new)
+
+
+def make_v6_db(path):
+    """版 6 の DB（results に vessel が無い）に、完成品を入れたもの。"""
+    conn = sqlite3.connect(path)
+    conn.executescript(db.SCHEMA)
+    conn.execute("ALTER TABLE results DROP COLUMN vessel")
+    conn.executescript(
+        "INSERT INTO words (text, origin, common) VALUES ('夜', 'vocab', 1);"
+        "INSERT INTO works (start_words, seed, settings, model, status, created_at)"
+        " VALUES ('[\"夜\"]', 1, '{}', 'm', 'done', 'x');"
+        "INSERT INTO results (work_id, memo, created_at) VALUES (1, 'メモ', 'x');"
+        "INSERT INTO result_words VALUES (1, 0, 1);"
+        "PRAGMA user_version = 6;"
+    )
+    conn.commit()
+    conn.close()
+
+
+def test_v6_db_is_migrated_to_v7_and_old_results_get_square(tmp_path, monkeypatch, capsys):
+    old = tmp_path / "v6.db"
+    make_v6_db(old)
+    monkeypatch.setenv("DB_PATH", str(old))
+    db.init_db()
+    assert f"版 6 から {db.SCHEMA_VERSION} に移しました" in capsys.readouterr().out
+    with db.connect() as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
+        row = conn.execute("SELECT memo, vessel FROM results").fetchone()
+        assert row["memo"] == "メモ" and row["vessel"] == "square"
+
+
+def test_v6_migrated_db_has_same_shape_as_new_db(tmp_path, monkeypatch):
+    old = tmp_path / "v6.db"
+    make_v6_db(old)
     monkeypatch.setenv("DB_PATH", str(old))
     db.init_db()
     new = tmp_path / "new.db"
