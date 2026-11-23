@@ -23,6 +23,7 @@
 - これからやること全体（担当つき）は [docs/tasks.md](docs/tasks.md)
 - アプリの中身で決まったこと（使う流れ・属性・DB の形の叩き台など）は [docs/decisions.md](docs/decisions.md)
 - MVP の範囲と、切り分けの順番（002 土台 → 003 網 → 004 ピックと削る → 005 完成品）は [docs/mvp.md](docs/mvp.md)
+- UI/UX の作り直し（sii-nph のデザイン案）の順番（006 見た目の土台 → 007 Three.js → 008 準備 → … → 019 掛け合わせ）は [docs/ui-plan.md](docs/ui-plan.md)。006 から先は、仕様書ができたら下に1行ずつ足す
 
 - [x] 000 試作（[docs/specs/000-hello.md](docs/specs/000-hello.md)）
 - [x] 001 Claude の UI/UX 案「言葉の中を歩く」（[docs/specs/001-ui-proposal.md](docs/specs/001-ui-proposal.md)）
