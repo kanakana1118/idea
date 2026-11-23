@@ -162,6 +162,32 @@ export async function getResults(): Promise<ResultSummary[]> {
   return (await request<{ results: ResultSummary[] }>('/api/results')).results
 }
 
+/** お気に入り（新しい順の一覧で返る） */
+export type Favorite = { word: string; created_at: string }
+
+/** お気に入りの一覧（新しい順） */
+export async function getFavorites(): Promise<Favorite[]> {
+  return (await request<{ favorites: Favorite[] }>('/api/favorites')).favorites
+}
+
+/** 言葉をお気に入りに足す（入っていれば何もしない。一覧が返る） */
+export async function addFavorite(word: string): Promise<Favorite[]> {
+  const res = await request<{ favorites: Favorite[] }>('/api/favorites', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ word }),
+  })
+  return res.favorites
+}
+
+/** 言葉をお気に入りから外す（入っていなければ何もしない。一覧が返る） */
+export async function removeFavorite(word: string): Promise<Favorite[]> {
+  const res = await request<{ favorites: Favorite[] }>(`/api/favorites?word=${encodeURIComponent(word)}`, {
+    method: 'DELETE',
+  })
+  return res.favorites
+}
+
 /** 日時（日本時間の ISO 形式）を「YYYY-MM-DD HH:mm」にする */
 export function formatDate(iso: string): string {
   return `${iso.slice(0, 10)} ${iso.slice(11, 16)}`

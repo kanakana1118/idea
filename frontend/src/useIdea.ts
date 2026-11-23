@@ -297,6 +297,41 @@ export function useIdea(size: Size, tuning: Tuning) {
     [fitPanel],
   )
 
+  // ---- お気に入り（新しい順。全体で1つ。足す・外すは、先に画面を変えて送り、失敗したら戻す） ----
+  const [favorites, setFavorites] = useState<string[]>([])
+  const favoritesRef = useRef<string[]>([])
+  const favoriteSet = useMemo(() => new Set(favorites), [favorites])
+  const applyFavorites = useCallback((next: string[]) => {
+    favoritesRef.current = next
+    setFavorites(next)
+  }, [])
+
+  useEffect(() => {
+    // 最初の読み込み: お気に入りを取ってくる（届かなくても、画面は止めない）
+    let alive = true
+    api
+      .getFavorites()
+      .then((list) => alive && applyFavorites(list.map((f) => f.word)))
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [applyFavorites])
+
+  /** お気に入りに足す ⇄ 外す（確認なし） */
+  const toggleFavorite = useCallback(
+    (word: string) => {
+      const before = favoritesRef.current
+      const on = before.includes(word)
+      applyFavorites(on ? before.filter((w) => w !== word) : [word, ...before])
+      ;(on ? api.removeFavorite(word) : api.addFavorite(word)).catch((e) => {
+        applyFavorites(before)
+        showNotice(`お気に入りを${on ? '外' : '足'}せませんでした: ${message(e)}`)
+      })
+    },
+    [applyFavorites, showNotice],
+  )
+
   // ---- 入力 ----
   const setInput = useCallback(
     (i: number, value: string) => setInputs((cur) => cur.map((v, k) => (k === i ? value : v))),
@@ -773,6 +808,9 @@ export function useIdea(size: Size, tuning: Tuning) {
     goCut,
     backToNet,
     toggleCut,
+    favorites,
+    favoriteSet,
+    toggleFavorite,
     memo,
     setMemo: applyMemo,
     completeCurrent,
