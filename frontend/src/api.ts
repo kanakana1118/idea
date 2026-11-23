@@ -38,7 +38,7 @@ export type WorkSettings = { depth: number; branches: number; level: number; ran
 export type PickItem = { word: string; x: number; y: number }
 
 /** 完成品（作業に付く）。words は、削った後の語（最初にピックした順） */
-export type WorkResult = { id: number; words: string[]; memo: string; created_at: string }
+export type WorkResult = { id: number; words: string[]; memo: string; created_at: string; vessel: string }
 
 /** 完成品の一覧の1件 */
 export type ResultSummary = {
@@ -50,8 +50,10 @@ export type ResultSummary = {
   created_at: string
   /** ピック（押した順。棚のカードの星座の絵に使う） */
   picks: PickItem[]
-  /** 削った後の語の属性（語ごと） */
+  /** 削った後の語と始まりの言葉の属性（語ごと。小瓶の色と形に使う） */
   attrs: Record<string, WordAttrs>
+  /** 詰めた瓶の形（square・slim・round） */
+  vessel: string
 }
 
 /** 作業（網）。nodes は、始まりの言葉 → 線の順に初めて出てきた言葉 */
@@ -169,9 +171,13 @@ export function putMemo(id: number, memo: string): Promise<Work> {
   })
 }
 
-/** 完成品にする（保存してあるピック・外した語・メモから作る） */
-export function completeWork(id: number): Promise<Work> {
-  return request<Work>(`/api/works/${id}/complete`, { method: 'POST' })
+/** 完成品にする（保存してあるピック・外した語・メモから作る）。vessel は、詰める瓶の形（square・slim・round） */
+export function completeWork(id: number, vessel: string): Promise<Work> {
+  return request<Work>(`/api/works/${id}/complete`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ vessel }),
+  })
 }
 
 /** 完成品の一覧（新しい順） */

@@ -9,6 +9,7 @@ export function stageOf(screen: Screen): Stage {
     case 'net':
       return 'explore'
     case 'cut':
+    case 'vessel':
       return 'refine'
     case 'results':
     case 'result':

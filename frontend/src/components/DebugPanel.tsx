@@ -38,6 +38,7 @@ const GROUPS: { name: Group; note: string }[] = [
   { name: '削る', note: 'その場で効く' },
   { name: '属性の色', note: 'その場で効く' },
   { name: 'エフェクト', note: 'その場で効く' },
+  { name: '小瓶', note: 'その場で効く（密閉の演出の長さは、次の演出から）' },
 ]
 
 /** デバッグ画面（右側。Ctrl+Alt+Shift+D で開閉）。数と色を変えて、「コードに書き込む」で tuning.json に残す */

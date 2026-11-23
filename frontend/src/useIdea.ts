@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as api from './api'
 import { MOVE_MS, reducedMotion } from './motion'
 import type { Tuning } from './tuning'
+import type { Vessel } from './vial'
 import {
   PANEL_W,
   edgeLevels,
@@ -25,7 +26,7 @@ import {
 
 export type { Size } from './layout'
 
-export type Screen = 'resume' | 'prep' | 'net' | 'cut' | 'results' | 'result'
+export type Screen = 'resume' | 'prep' | 'net' | 'cut' | 'vessel' | 'results' | 'result'
 /** 完成品のページの見せ方: 星座（削る直前の形）／当時の網 */
 export type ResultMode = 'stars' | 'net'
 export type { LabelMode, LineGroup, Marker, Segment } from './layout'
@@ -42,6 +43,8 @@ export type Confirm = { message: string; okLabel: string }
 type Undo = { picks: api.PickItem[]; cut: string[] }
 /** ピックで伸びている途中の線（辿った線の最後の1本）と、伸び始めた時刻（performance.now） */
 export type Grow = { seg: Segment; start: number }
+/** 密閉の演出の途中（完成した作業と、詰めた瓶。sealed は、栓をして画面が赤になったか） */
+export type Sealing = { work: api.Work; vessel: Vessel; sealed: boolean }
 
 const NO_SCENE: NetScene = { markers: [], lines: [], trailLines: [], nearLines: [] }
 
@@ -75,6 +78,12 @@ export function useIdea(size: Size, tuning: Tuning) {
   const [results, setResults] = useState<api.ResultSummary[] | null>(null) // 完成品の一覧（null は読み込み中）
   const [resultWork, setResultWork] = useState<api.Work | null>(null) // いま開いている完成品
   const [resultMode, setResultModeState] = useState<ResultMode>('stars') // 完成品のページの見せ方
+  const [sealing, setSealingState] = useState<Sealing | null>(null) // 密閉の演出の途中
+  const sealingRef = useRef<Sealing | null>(null)
+  const setSealing = useCallback((next: Sealing | null) => {
+    sealingRef.current = next
+    setSealingState(next)
+  }, [])
   const [draft, setDraft] = useState<api.Work | null>(null) // 続きから: 一時ストック（作りかけの作業）
   const [undo, setUndo] = useState<Undo | null>(null) // 「全部外す」の「元に戻す」
   const [grow, setGrow] = useState<Grow | null>(null) // ピックで伸びている途中の線
@@ -736,38 +745,65 @@ export function useIdea(size: Size, tuning: Tuning) {
     showResults()
   }, [setCameraNow, showResults])
 
-  /** 削る画面の「完成」: 確認してから、保存の順番待ちが終わるのを待って、完成品にする */
+  /** 削る画面の「完成」: 確認してから、瓶を選ぶ画面へ（まだ完成にはしない） */
   const completeCurrent = useCallback(async () => {
     if (!net || busy) return
     if (remaining < 1 || remaining > MAX_RESULT_WORDS) return
     if (!(await ask('完成にすると、この作業はもう変えられません。よいですか', '完成にする'))) return
-    setBusy(true)
-    try {
-      await chain.current // ピック・外した語・メモの保存が、全部終わってから
-      const work = await api.completeWork(net.work.id)
-      // 作りかけは片付ける
-      workIdRef.current = null
-      picksRef.current = []
-      cutRef.current = []
-      memoRef.current = ''
-      setNet(null)
-      setDraft(null)
-      setPicksState([])
-      setCutState([])
-      setMemoState('')
-      setUndo(null)
-      setGrow(null)
-      setInputs([''])
-      resetCandidates()
-      setLevel(0)
-      returnTo.current = 'prep'
-      showResult(work)
-    } catch (e) {
-      showNotice(message(e))
-    } finally {
-      setBusy(false)
-    }
-  }, [net, busy, remaining, showResult, showNotice, ask, resetCandidates])
+    setScreen('vessel')
+  }, [net, busy, remaining, ask])
+
+  /** 瓶を選ぶ画面の「戻る」: 削る画面へ */
+  const cancelVessel = useCallback(() => setScreen('cut'), [])
+
+  /** 瓶を選んだ: 保存の順番待ちが終わるのを待って、完成品にする。そのあと、密閉の演出（動きを減らす設定なら、すぐ完成品のページ） */
+  const chooseVessel = useCallback(
+    async (vessel: Vessel) => {
+      if (!net || busy) return
+      setBusy(true)
+      try {
+        await chain.current // ピック・外した語・メモの保存が、全部終わってから
+        const work = await api.completeWork(net.work.id, vessel)
+        // 作りかけは片付ける
+        workIdRef.current = null
+        picksRef.current = []
+        cutRef.current = []
+        memoRef.current = ''
+        setNet(null)
+        setDraft(null)
+        setPicksState([])
+        setCutState([])
+        setMemoState('')
+        setUndo(null)
+        setGrow(null)
+        setInputs([''])
+        resetCandidates()
+        setLevel(0)
+        returnTo.current = 'prep'
+        if (reducedMotion()) showResult(work)
+        else setSealing({ work, vessel, sealed: false })
+      } catch (e) {
+        showNotice(message(e))
+      } finally {
+        setBusy(false)
+      }
+    },
+    [net, busy, showResult, showNotice, resetCandidates, setSealing],
+  )
+
+  /** 密閉の演出の途中で、栓をした（画面が赤になる） */
+  const markSealed = useCallback(() => {
+    const cur = sealingRef.current
+    if (cur && !cur.sealed) setSealing({ ...cur, sealed: true })
+  }, [setSealing])
+
+  /** 密閉の演出が終わった（か、飛ばした）: 完成品のページへ */
+  const finishSeal = useCallback(() => {
+    const cur = sealingRef.current
+    if (!cur) return
+    setSealing(null)
+    showResult(cur.work)
+  }, [showResult, setSealing])
 
   const onNetResult = screen === 'result' && resultMode === 'net' && resultScene !== null
 
@@ -823,6 +859,11 @@ export function useIdea(size: Size, tuning: Tuning) {
     memo,
     setMemo: applyMemo,
     completeCurrent,
+    cancelVessel,
+    chooseVessel,
+    sealing,
+    markSealed,
+    finishSeal,
     results,
     openResults,
     closeResults,

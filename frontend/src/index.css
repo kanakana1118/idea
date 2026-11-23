@@ -682,7 +682,8 @@ button.on {
 
 /* ---- 完成品の棚（012。錬金術師の棚。カードは棚板の上に立つ） ---- */
 .results-screen {
-  --card-w: 232px;
+  --card-w: 336px; /* 小瓶の絵（96px）と星座の絵（216px）を横に並べる */
+  --shelf-w: 1100px;
   --pitch: 252px; /* 棚の1段の高さ。棚板は、各段のいちばん下の 2px */
   --board: 2px;
   position: fixed;
@@ -696,7 +697,7 @@ button.on {
   display: flex;
   align-items: center;
   gap: 12px;
-  width: min(960px, calc(100% - 32px));
+  width: min(var(--shelf-w), calc(100% - 32px));
   margin: 0 auto 16px;
 }
 
@@ -706,7 +707,7 @@ button.on {
 }
 
 .results-screen > .hint {
-  width: min(960px, calc(100% - 32px));
+  width: min(var(--shelf-w), calc(100% - 32px));
   margin: 0 auto 8px;
 }
 
@@ -717,7 +718,7 @@ button.on {
   column-gap: 16px;
   min-height: var(--pitch);
   margin: 0;
-  padding: 0 max(16px, calc((100% - 960px) / 2));
+  padding: 0 max(16px, calc((100% - var(--shelf-w)) / 2));
   list-style: none;
   /* 棚板: 段ごとに、横いっぱいの明るい線 */
   background: repeating-linear-gradient(
@@ -748,8 +749,9 @@ button.shelf-card {
 }
 
 .shelf-thumb {
-  display: block;
-  width: 216px;
+  display: flex;
+  gap: 8px;
+  width: 100%;
   height: 132px;
   border-bottom: 1px solid var(--line-faint);
 }
@@ -921,4 +923,92 @@ dialog.confirm::backdrop {
   display: flex;
   gap: 6px;
   justify-content: flex-end;
+}
+
+/* ---- 小瓶（016） ---- */
+.vial-box {
+  position: relative;
+  margin: 0 auto;
+}
+
+.vial-canvas {
+  display: block;
+}
+
+.vial-panel {
+  gap: 10px;
+}
+
+.vial-panel > button {
+  align-self: stretch;
+}
+
+/* 詰める瓶を選ぶ画面 */
+.vessel-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 56px 16px 24px;
+  overflow-y: auto;
+}
+
+.vessel-screen h1 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.vessel-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+button.vessel-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--radius-panel);
+}
+
+.vessel-thumb {
+  display: block;
+  width: 180px;
+  height: 240px;
+}
+
+.vessel-name {
+  font-weight: 700;
+}
+
+/* 注いで栓をする演出（SealOverlay.tsx）。画面いっぱいに被せる */
+.seal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  cursor: pointer;
+}
+
+.seal-stage {
+  position: relative;
+}
+
+.seal-skip {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
 }

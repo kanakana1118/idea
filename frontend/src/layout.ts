@@ -644,6 +644,8 @@ export type ThumbInput = {
   startWords: string[]
   words: string[] // 削った後の語（残した語）
   dotAlpha: number // 外した語の点の濃さ
+  size?: Size // 絵の大きさ（省くと THUMB_W × THUMB_H）
+  scale?: number // 文字・線・余白の倍率（省くと 1。書き出しの大きな絵で使う）
 }
 export type ThumbScene = { trail: Segment[]; bone: Segment[]; dots: DotDraw[]; labels: LabelDraw[]; size: Size }
 
@@ -653,18 +655,21 @@ export type ThumbScene = { trail: Segment[]; bone: Segment[]; dots: DotDraw[]; l
  * 両端とも残した語なら trail、片方でも外した語なら bone
  */
 export function thumbScene(input: ThumbInput): ThumbScene {
-  const size = { w: THUMB_W, h: THUMB_H }
+  const size = input.size ?? { w: THUMB_W, h: THUMB_H }
+  const k = input.scale ?? 1
+  const pad = THUMB_PAD * k
+  const font = THUMB_FONT * k
   const kept = new Set(input.words)
   const starts = new Set(input.startWords)
   const world = new Map<string, Point>()
   for (const p of input.picks) if (!world.has(p.word)) world.set(p.word, { x: p.x, y: p.y })
   for (const s of startPositions({ start_words: input.startWords })) if (!world.has(s.text)) world.set(s.text, { x: s.x, y: s.y })
-  const inner = { w: size.w - THUMB_PAD * 2, h: size.h - THUMB_PAD * 2 }
+  const inner = { w: size.w - pad * 2, h: size.h - pad * 2 }
   const cam = fitCamera([...world.values()], inner, THUMB_MARGIN, THUMB_RANGE)
   const at = new Map<string, Point>(
     [...world].map(([w, p]) => {
       const q = toScreen(p, cam, inner)
-      return [w, { x: q.x + THUMB_PAD, y: q.y + THUMB_PAD }]
+      return [w, { x: q.x + pad, y: q.y + pad }]
     }),
   )
 
@@ -677,9 +682,9 @@ export function thumbScene(input: ThumbInput): ThumbScene {
     const q = at.get(b.word)
     if (!p || !q) return
     if (kept.has(a.word) && kept.has(b.word)) {
-      trail.push({ x1: p.x, y1: p.y, x2: q.x, y2: q.y, width: THUMB_TRAIL_WIDTH, alpha: 0.9 })
+      trail.push({ x1: p.x, y1: p.y, x2: q.x, y2: q.y, width: THUMB_TRAIL_WIDTH * k, alpha: 0.9 })
     } else {
-      bone.push({ x1: p.x, y1: p.y, x2: q.x, y2: q.y, width: THUMB_BONE_WIDTH, alpha: 1 })
+      bone.push({ x1: p.x, y1: p.y, x2: q.x, y2: q.y, width: THUMB_BONE_WIDTH * k, alpha: 1 })
     }
   })
   const dots: DotDraw[] = []
@@ -688,10 +693,10 @@ export function thumbScene(input: ThumbInput): ThumbScene {
     const alpha = kept.has(word) ? 1 : input.dotAlpha
     if (starts.has(word)) {
       // 文字が絵の縁で切れないように、絵の中に収める
-      const box = wordSize(word, THUMB_FONT)
+      const box = wordSize(word, font)
       const sx = Math.min(size.w - box.w / 2, Math.max(box.w / 2, p.x))
       const sy = Math.min(size.h - box.h / 2, Math.max(box.h / 2, p.y))
-      labels.push({ text: word, font: THUMB_FONT, bold: true, color: 'text', alpha, sx, sy })
+      labels.push({ text: word, font, bold: true, color: 'text', alpha, sx, sy })
     } else {
       dots.push({ sx: p.x, sy: p.y, alpha })
     }
