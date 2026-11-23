@@ -1,6 +1,6 @@
 import pytest
 
-from app import db, tree
+from app import attrs, db, tree
 
 
 def make_common(names=None, count=30):
@@ -38,8 +38,11 @@ def test_single_word_children_in_order(seeded):
     assert work["start_words"] == ["夜"]
     assert [e["child"] for e in work["edges"][:3]] == ["宵", "月", "星"]
     assert all(e["parent"] == "夜" and e["random"] is False for e in work["edges"][:3])
-    assert work["nodes"][0] == {"text": "夜", "depth": 0, "parent": None, "near_starts": []}
-    assert work["nodes"][1] == {"text": "宵", "depth": 1, "parent": "夜", "near_starts": []}
+    assert work["nodes"][0] == {
+        "text": "夜", "depth": 0, "parent": None, "near_starts": [], "attrs": {**attrs.empty_attrs(), "category": "時間"},
+    }
+    assert work["nodes"][1]["text"] == "宵" and work["nodes"][1]["depth"] == 1 and work["nodes"][1]["parent"] == "夜"
+    assert work["nodes"][1]["near_starts"] == []
     assert work["notice"] is None
     check_graph(work)
 
@@ -244,7 +247,9 @@ def test_unknown_word_embedder_down(client, fake):
     assert res.status_code == 201
     work = res.json()
     assert work["edges"] == []
-    assert work["nodes"] == [{"text": "新しい言葉", "depth": 0, "parent": None, "near_starts": []}]
+    assert work["nodes"] == [
+        {"text": "新しい言葉", "depth": 0, "parent": None, "near_starts": [], "attrs": attrs.empty_attrs()}
+    ]
     assert "embedder" in work["notice"] and "新しい言葉" in work["notice"]
     again = client.get(f"/api/works/{work['id']}").json()
     assert again["notice"] is None

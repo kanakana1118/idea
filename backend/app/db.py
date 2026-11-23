@@ -9,10 +9,11 @@ from typing import Iterator
 
 import numpy as np
 
+from . import attrs as attrs_mod
 from . import config
 
 # DB の形（表・列）を変えるたびに1つ上げ、MIGRATIONS に前の版からの移し方を足す。000・001 の DB は版の番号を持たない（0）
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 # 版 2 で足した表（版 1 からの移し方で使う。版 3 で works に列を足すので、この文は変えない）
 V2_WORKS_TABLES = [
@@ -70,6 +71,20 @@ FAVORITES_TABLE = """CREATE TABLE IF NOT EXISTS favorites (
     created_at TEXT NOT NULL
 )"""
 
+# 版 6 で足した表（言葉の属性。1つの値を1行。値の一覧と読み方は attrs.py）と、その索引
+WORD_ATTRS_STATEMENTS = [
+    """CREATE TABLE IF NOT EXISTS word_attrs (
+    id INTEGER PRIMARY KEY,
+    word_id INTEGER NOT NULL,
+    attr TEXT NOT NULL,
+    value_text TEXT,
+    value_num REAL,
+    origin TEXT NOT NULL
+)""",
+    "CREATE INDEX IF NOT EXISTS word_attrs_word ON word_attrs (word_id)",
+    "CREATE INDEX IF NOT EXISTS word_attrs_value ON word_attrs (attr, value_text)",
+]
+
 # 今の works・tree_edges・picks・results・result_words（新しい DB で使う）。
 # works は、版 2 の形の最後に cut_words・memo を足した形
 WORKS_TABLES = [
@@ -108,6 +123,8 @@ CREATE TABLE IF NOT EXISTS embeddings (
 """
     + ";\n".join(WORKS_TABLES)
     + ";\n"
+    + ";\n".join(WORD_ATTRS_STATEMENTS)
+    + ";\n"
 )
 
 # 「版 N から N+1 へ」の移し方。表・列の足し引きだけ書く（言葉とベクトルを変えるときは、作り直しの案内にする）
@@ -116,6 +133,7 @@ MIGRATIONS: dict[int, list[str]] = {
     2: [PICKS_TABLE, f"ALTER TABLE works ADD COLUMN {CUT_WORDS_COLUMN}"],
     3: [f"ALTER TABLE works ADD COLUMN {MEMO_COLUMN}", RESULTS_TABLE, RESULT_WORDS_TABLE],
     4: [FAVORITES_TABLE],
+    5: WORD_ATTRS_STATEMENTS,  # 属性の値は、移したあとに words.attrs から移す（ensure_schema）
 }
 
 
@@ -157,6 +175,8 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
         for v in range(version, SCHEMA_VERSION):
             for statement in MIGRATIONS[v]:
                 conn.execute(statement)
+        if version < 6:
+            attrs_mod.backfill_from_words(conn)  # words.attrs（JSON）の属性の値を word_attrs へ
         conn.execute(f"PRAGMA user_version = {int(SCHEMA_VERSION)}")
         print(f"DB の形を、版 {version} から {SCHEMA_VERSION} に移しました")
         return
@@ -210,10 +230,13 @@ def load_vocab(
     """
     vocab_path = vocab_path or config.DATA_DIR / "vocab.csv"
     common_path = common_path or config.DATA_DIR / "vocab_common.csv"
-    result = {"words_added": 0, "words_updated": 0}
+    result = {"words_added": 0, "words_updated": 0, "attrs_rejected": 0}
 
     for text, item in merge_vocab(vocab_path, common_path).items():
-        attrs_json = json.dumps(item["attrs"], ensure_ascii=False)
+        other, raw = attrs_mod.split_columns(item["attrs"])
+        attr_rows, rejected = attrs_mod.parse_attrs(raw)
+        result["attrs_rejected"] += rejected
+        attrs_json = json.dumps(other, ensure_ascii=False)  # 属性ではない列（読み・品詞・語釈など）だけ
         common = 1 if item["common"] else 0
         found = conn.execute("SELECT id FROM words WHERE text = ?", (text,)).fetchone()
         if found:
@@ -221,13 +244,16 @@ def load_vocab(
                 "UPDATE words SET attrs = ?, common = ? WHERE id = ?",
                 (attrs_json, common, found["id"]),
             )
+            word_id = int(found["id"])
             result["words_updated"] += 1
         else:
-            conn.execute(
+            cur = conn.execute(
                 "INSERT INTO words (text, attrs, origin, common) VALUES (?, ?, 'vocab', ?)",
                 (text, attrs_json, common),
             )
+            word_id = int(cur.lastrowid)
             result["words_added"] += 1
+        attrs_mod.replace_vocab_attrs(conn, word_id, attr_rows)
     return result
 
 

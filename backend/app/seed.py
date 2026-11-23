@@ -22,6 +22,9 @@ def run() -> dict[str, int]:
         f"言葉: 追加 {loaded['words_added']}・更新 {loaded['words_updated']}（よく使う語 {common}）"
     )
 
+    if loaded["attrs_rejected"]:
+        print(f"属性: 読めない値を {loaded['attrs_rejected']} 個とばしました（decisions.md の「5.」の値だけ入ります）")
+
     model = config.embed_model()
     with db.connect() as conn:
         todo = [
