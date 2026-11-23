@@ -7,11 +7,12 @@
 
 ---
 
-## 2026-11-23 14:35〜14:56　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code）
+## 2026-11-23 14:35〜15:09　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code）
 
-- やったこと: sii-nph のデザイン案（`docs/ideas/20261123-ui-design.md`）を元に、UI/UX の実装計画書 `docs/ui-plan.md` を書いた（範囲・共通の決まり・DB と API の追加・006〜019 の段の切り分けと順番・各段の仕様書で決めること）。合意したデザインの要点を `docs/decisions.md` の「11.」に写した。`docs/tasks.md`・README・AGENTS.md に案内を足した。計画は `docs/plan/20261123-1435_ui-plan.md`
+- やったこと: sii-nph のデザイン案（`docs/ideas/20261123-ui-design.md`）を元に、UI/UX の実装計画書 `docs/ui-plan.md` を書いた（範囲・共通の決まり・DB と API の追加・006〜019 の段の切り分けと順番・各段の仕様書で決めること）。合意したデザインの要点を `docs/decisions.md` の「11.」に写した。`docs/tasks.md`・README・AGENTS.md に案内を足した。計画は `docs/plan/20261123-1435_ui-plan.md`。あわせて Antigravity のルールファイルの今の上限を調べ、AGENTS.md の目安の書き方と字数の数え方を直した（計画は `docs/plan/20261123-1509_rule-size-check.md`）
 - 決まったこと: デザイン案を2人で採る。描画は最初から Three.js。順番は画面の流れが先（006 土台 → 007 Three.js → 008 黒 → 009 白 → 010 デバッグ → 011 黄 → 012 赤 → 013 お気に入り → 014 属性の色 → 015 成長する線 → 016 小瓶と書き出し → 017 一人称 → 018 絞り込み → 019 掛け合わせ）。掛け合わせも計画に入れる。削る画面では、文字が全部見えるよう言葉を置き直す。PC のブラウザ中心
-- 気づいたこと: AGENTS.md が約14,300字で、目安の8,000字と Antigravity の上限12,000字を超えている（今回の前から約14,000字）。整理は別の作業で行う
+- 分かったこと: Antigravity のルールファイルの上限は、今は1ファイル24,000バイトと、常に読むルール全部で20,000トークン（公式ドキュメント https://antigravity.google/docs/rules.md 、2026-11-23 に見た。前の「12,000字」は古い）。AGENTS.md は6,709字・14,293バイトで、上限も目安の8,000字も超えていない
+- つまずいた点: 文字コードの設定が UTF-8 でないシェル（`LANG` が空の Mac）では、`wc -m` がバイト数を出す。最初はそれを字数と取り違えて「14,300字で超えている」と伝えていた。`LANG=en_US.UTF-8 wc -m` で数え直した
 - 次: 006 見た目の土台の担当を決め、仕様書を書く（色の値・フォント・余白は sii-nph に聞く）
 
 ## 2026-11-23 12:41〜13:43　sii-nph（sii-nph の PC・Antigravity）
