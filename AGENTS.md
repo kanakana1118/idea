@@ -6,9 +6,10 @@
 
 - 「操作すること自体が発想のきっかけになる」アイデア出しツール。構想は `docs/concept.md`、アプリの中身で決まったことは `docs/decisions.md`（仕様書はここから書く。`docs/ideas/` は話し合いの材料で、決まったことではない）
 - MVP の範囲・DB・API・画面と、切り分けの順番（002〜005）は `docs/mvp.md`。MVP の仕様書は、ここから書く
+- UI/UX の作り直し（デザイン案 `docs/ideas/20261123-ui-design.md`）の順番（006〜019）と共通の決まりは `docs/ui-plan.md`。006 から先の仕様書は、ここから書く
 - 構成: 画面（`frontend/` React + TypeScript + Vite :5173）→ バックエンド（`backend/` FastAPI :8000）→ SQLite と embedder（`embedder/` 言葉をベクトルにするサーバー :7997）
 - 準備と起動のしかたは README.md
-- 画面（`frontend/src/`）: 通信は `api.ts`、網の配置・線の太さ・カメラの計算（純粋な関数）は `layout.ts`、状態と操作は `useIdea.ts`、描くだけの部品は `components/`。新しいライブラリは、指示なしに入れない
+- 画面（`frontend/src/`）: 通信は `api.ts`、網の配置・線の太さ・カメラの計算（純粋な関数）は `layout.ts`、状態と操作は `useIdea.ts`、描くだけの部品は `components/`。描画は Three.js（入れるのは 007）。新しいライブラリは、指示なしに入れない
 - `prototypes/` は、過去の試作の丸ごとの写し（例: `prototypes/000-hello/`・`001-ui-proposal/`）。中は直さない（読むだけ）。直すのは本体の `embedder/`・`backend/`・`frontend/`
 
 ## 話し方
