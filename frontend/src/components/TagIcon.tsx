@@ -10,7 +10,7 @@ export function FavoriteButton({ word, on, onToggle, className }: Props) {
   return (
     <button
       type="button"
-      className={`fav-btn${on ? ' on' : ''}${className ? ` ${className}` : ''}`}
+      className={`fav-btn${on ? ' fav-on' : ''}${className ? ` ${className}` : ''}`}
       aria-pressed={on}
       aria-label={`「${word}」をお気に入り${on ? 'から外す' : 'に足す'}`}
       onClick={(e) => {

@@ -162,6 +162,8 @@ function App() {
           onAdd={idea.addInput}
           onRemove={idea.removeInput}
           onCandidate={idea.addCandidate}
+          favorites={idea.favorites}
+          onRemoveFavorite={idea.toggleFavorite}
           onReroll={idea.rerollCandidates}
           onLevel={idea.setLevel}
           onGenerate={() => void idea.generate()}

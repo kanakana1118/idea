@@ -1,4 +1,4 @@
-import { useEffect, useRef, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { MAX_START, typedWords } from '../useIdea'
 
 type Props = {
@@ -12,6 +12,8 @@ type Props = {
   onAdd: () => void
   onRemove: (index: number) => void
   onCandidate: (word: string) => void
+  favorites: string[] // お気に入り（新しい順）
+  onRemoveFavorite: (word: string) => void // お気に入りから外す
   onReroll: () => void
   onLevel: (level: number) => void
   onGenerate: () => void
@@ -37,6 +39,7 @@ export function Prep(p: Props) {
   }
 
   const typed = typedWords(p.inputs)
+  const [favOpen, setFavOpen] = useState(false) // お気に入りの一覧（ふだんは閉じている。この画面を離れたら忘れる）
 
   return (
     <section className="start">
@@ -97,6 +100,33 @@ export function Prep(p: Props) {
         <button type="button" disabled={p.busy || (p.candidates === null && !p.candidatesFailed)} onClick={p.onReroll}>
           選び直す
         </button>
+      </div>
+      <div className="favorites">
+        <button type="button" aria-expanded={favOpen} onClick={() => setFavOpen((v) => !v)}>
+          お気に入りから入れる（{p.favorites.length}）
+        </button>
+        {favOpen &&
+          (p.favorites.length === 0 ? (
+            <p className="hint">お気に入りはまだありません（網の言葉のそばの荷札で足せます）</p>
+          ) : (
+            <ul className="fav-list" aria-label="お気に入り">
+              {p.favorites.map((word) => (
+                <li key={word} className="fav-chip">
+                  <button type="button" disabled={p.busy || typed.includes(word)} onClick={() => p.onCandidate(word)}>
+                    {word}
+                  </button>
+                  <button
+                    type="button"
+                    className="icon"
+                    aria-label={`「${word}」をお気に入りから外す`}
+                    onClick={() => p.onRemoveFavorite(word)}
+                  >
+                    ×
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ))}
       </div>
       <label className="slider">
         <span>近い</span>

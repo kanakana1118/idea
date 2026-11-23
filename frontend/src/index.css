@@ -279,6 +279,43 @@ button.add {
   color: var(--trail);
 }
 
+.favorites {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+/* お気に入りの一覧: 新しい順の札。多いときは、一覧の中をスクロール */
+.fav-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  max-height: 132px;
+  margin: 0;
+  padding: 2px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.fav-chip {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--fav);
+  border-radius: var(--radius);
+}
+
+.fav-chip button {
+  border: 0;
+  background: transparent;
+  color: var(--text);
+}
+
+.fav-chip button:disabled {
+  opacity: 0.35;
+}
+
 .slider {
   display: flex;
   align-items: center;
@@ -388,7 +425,7 @@ button.add {
   color: var(--fav);
 }
 
-.fav-btn.on {
+.fav-btn.fav-on {
   color: var(--fav);
 }
 
