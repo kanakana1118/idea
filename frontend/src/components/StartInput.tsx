@@ -1,3 +1,4 @@
+import { useEffect, useRef, type KeyboardEvent } from 'react'
 import { MAX_START } from '../useIdea'
 
 type Props = {
@@ -11,18 +12,39 @@ type Props = {
   onRandom: () => void // 「思いつかない」
 }
 
-/** 始まりの画面（入力）: 入力欄は1つから、5つまで足せる */
+/** 始まりの画面（入力）: 入力欄は1つから、5つまで足せる（「＋」か、入力欄の中で Shift+Enter） */
 export function StartInput(p: Props) {
+  const fields = useRef<(HTMLInputElement | null)[]>([])
+  const focusAfterAdd = useRef<number | null>(null) // Shift+Enter で足したあと、カーソルを移す欄の番号
+  useEffect(() => {
+    if (focusAfterAdd.current === null) return
+    fields.current[focusAfterAdd.current]?.focus()
+    focusAfterAdd.current = null
+  }, [p.inputs.length])
+
+  /** Shift+Enter: 一番下に欄を足して、そこへカーソルを移す。5つのときと、日本語の変換中は何もしない */
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter' || !e.shiftKey || e.nativeEvent.isComposing) return
+    if (p.inputs.length >= MAX_START) return
+    e.preventDefault()
+    focusAfterAdd.current = p.inputs.length
+    p.onAdd()
+  }
+
   return (
     <section className="start">
       <h1>始まりの言葉</h1>
-      <p className="hint">言葉を入れてください（{MAX_START}つまで）</p>
+      <p className="hint">言葉を入れてください（{MAX_START}つまで。Shift+Enter で足せます）</p>
       <div className="inputs">
         {p.inputs.map((value, i) => (
           <div className="input-row" key={i}>
             <input
+              ref={(el) => {
+                fields.current[i] = el
+              }}
               value={value}
               onChange={(e) => p.onChange(i, e.target.value)}
+              onKeyDown={onKeyDown}
               placeholder="言葉を入れる…"
               aria-label={`始まりの言葉 ${i + 1}`}
               maxLength={50}
