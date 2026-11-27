@@ -13,7 +13,7 @@ from . import attrs as attrs_mod
 from . import config
 
 # DB の形（表・列）を変えるたびに1つ上げ、MIGRATIONS に前の版からの移し方を足す。000・001 の DB は版の番号を持たない（0）
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 # 版 2 で足した表（版 1 からの移し方で使う。版 3 で works に列を足すので、この文は変えない）
 V2_WORKS_TABLES = [
@@ -85,6 +85,13 @@ WORD_ATTRS_STATEMENTS = [
     "CREATE INDEX IF NOT EXISTS word_attrs_value ON word_attrs (attr, value_text)",
 ]
 
+# 版 7 で results に足す列（完成のときに選んだ瓶の形。一覧は results.VESSELS）。今までの完成品は角ばった瓶
+VESSEL_COLUMN = "vessel TEXT NOT NULL DEFAULT 'square'"
+# 今の results（新しい DB で使う）。版 4 の形の最後に vessel を足した形（RESULTS_TABLE は版 3 からの移し方で使うので変えない）
+RESULTS_TABLE_V7 = RESULTS_TABLE.replace(
+    "    created_at TEXT NOT NULL\n)", f"    created_at TEXT NOT NULL,\n    {VESSEL_COLUMN}\n)"
+)
+
 # 今の works・tree_edges・picks・results・result_words（新しい DB で使う）。
 # works は、版 2 の形の最後に cut_words・memo を足した形
 WORKS_TABLES = [
@@ -101,7 +108,7 @@ WORKS_TABLES = [
 )""",
     V2_WORKS_TABLES[1],
     PICKS_TABLE,
-    RESULTS_TABLE,
+    RESULTS_TABLE_V7,
     RESULT_WORDS_TABLE,
     FAVORITES_TABLE,
 ]
@@ -134,6 +141,7 @@ MIGRATIONS: dict[int, list[str]] = {
     3: [f"ALTER TABLE works ADD COLUMN {MEMO_COLUMN}", RESULTS_TABLE, RESULT_WORDS_TABLE],
     4: [FAVORITES_TABLE],
     5: WORD_ATTRS_STATEMENTS,  # 属性の値は、移したあとに words.attrs から移す（ensure_schema）
+    6: [f"ALTER TABLE results ADD COLUMN {VESSEL_COLUMN}"],
 }
 
 

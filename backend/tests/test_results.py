@@ -9,8 +9,11 @@ def put_memo(client, work_id, memo):
     return client.put(f"/api/works/{work_id}/memo", json={"memo": memo})
 
 
-def complete(client, work_id):
-    return client.post(f"/api/works/{work_id}/complete")
+def complete(client, work_id, vessel=None):
+    """vessel を省くと、本文なしで送る（今までの呼び方）。"""
+    if vessel is None:
+        return client.post(f"/api/works/{work_id}/complete")
+    return client.post(f"/api/works/{work_id}/complete", json={"vessel": vessel})
 
 
 def picked_work(seeded, n=3):
@@ -35,6 +38,7 @@ def test_complete_makes_result_in_pick_order_without_cut(seeded):
     assert body["result"]["words"] == [words[0], words[2]]
     assert body["result"]["memo"] == "波の音で\n眠る話 "
     assert body["result"]["created_at"].endswith("+09:00")
+    assert body["result"]["vessel"] == "square"  # 本文なしは、角ばった瓶
     assert len(body["picks"]) == 4  # 星座に使うピックは、そのまま残る
     got = seeded.get(f"/api/works/{work['id']}").json()
     assert got["result"] == body["result"] and got["status"] == "done"
@@ -92,7 +96,7 @@ def test_results_list_newest_first_and_survives_new_work(seeded):
     third = make(seeded, seed=3)  # 作業中。完成品は残る
     results = seeded.get("/api/results").json()["results"]
     assert [r["work_id"] for r in results] == [second["id"], first["id"]]
-    assert set(results[0]) == {"id", "work_id", "start_words", "words", "memo", "created_at", "picks", "attrs"}
+    assert set(results[0]) == {"id", "work_id", "start_words", "words", "memo", "created_at", "vessel", "picks", "attrs"}
     assert [p["word"] for p in results[0]["picks"]] == ["夜"]
     assert list(results[0]["attrs"]) == ["夜"] and results[0]["attrs"]["夜"]["category"] == "時間"  # 削った後の語の属性
     assert list(results[1]["attrs"]) == words1
@@ -100,6 +104,39 @@ def test_results_list_newest_first_and_survives_new_work(seeded):
     assert results[0]["start_words"] == ["夜"] and results[0]["words"] == ["夜"] and results[0]["memo"] == ""
     assert results[1]["words"] == words1 and results[1]["memo"] == "ひとつめ"
     assert seeded.get("/api/works/draft").json()["work"]["id"] == third["id"]
+
+
+def test_complete_saves_chosen_vessel(seeded):
+    work, words = picked_work(seeded, 2)
+    res = complete(seeded, work["id"], "round")
+    assert res.status_code == 201 and res.json()["result"]["vessel"] == "round"
+    assert seeded.get(f"/api/works/{work['id']}").json()["result"]["vessel"] == "round"
+    second = make(seeded, seed=2)
+    put_picks(seeded, second["id"], [pk("夜")])
+    assert complete(seeded, second["id"], "slim").status_code == 201
+    results = seeded.get("/api/results").json()["results"]
+    assert [r["vessel"] for r in results] == ["slim", "round"]
+
+
+def test_complete_unknown_vessel_is_400(seeded):
+    work, words = picked_work(seeded, 2)
+    for bad in ["", "Square", "bottle"]:
+        res = complete(seeded, work["id"], bad)
+        assert res.status_code == 400 and "瓶の形" in res.json()["detail"]
+    got = seeded.get(f"/api/works/{work['id']}").json()
+    assert got["status"] == "draft" and got["result"] is None
+    assert complete(seeded, 9999, "bottle").status_code == 400  # 形が先に確かめられる
+    assert complete(seeded, 9999, "square").status_code == 404
+
+
+def test_results_attrs_include_start_words(seeded):
+    work, words = picked_work(seeded, 3)
+    put_cut(seeded, work["id"], ["夜"])  # 始まりの言葉を外しても、属性は一覧に入る（内容物の形に使う）
+    complete(seeded, work["id"])
+    result = seeded.get("/api/results").json()["results"][0]
+    assert result["words"] == words[1:]
+    assert list(result["attrs"]) == ["夜", *words[1:]]
+    assert result["attrs"]["夜"]["category"] == "時間"
 
 
 def test_memo_is_saved_and_returned(seeded):
