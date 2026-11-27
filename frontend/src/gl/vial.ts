@@ -456,7 +456,8 @@ export class VialView {
       }
       o.group.visible = visible
       o.group.position.set(x, y, 0)
-      o.group.rotation.set(0.35 + 0.15 * Math.sin(t * 0.7 + s.phase), s.phase + t * spin, 0.1 * Math.sin(s.phase))
+      // 止まった絵（t = 0）でも、平たい形（葉・稲妻・矢印・星）が真横を向かないよう、はじめの向きは正面から ±0.6 ラジアンに収める
+      o.group.rotation.set(0.35 + 0.15 * Math.sin(t * 0.7 + s.phase), 0.6 * Math.sin(s.phase) + t * spin, 0.1 * Math.sin(s.phase))
     })
 
     if (seal) this.drawSeal(scene, seal, line)
