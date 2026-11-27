@@ -16,10 +16,10 @@ type Props = {
   onBack: () => void
 }
 
-const VIAL_W = 112
-const VIAL_H = 166
-const MINI_W = 92
-const MINI_H = 48
+const VIAL_W = 116
+const VIAL_H = 172
+const MINI_W = 100
+const MINI_H = 54
 
 /**
  * 完成品の棚（新しい順）。カード枠は置かず、小瓶そのものを棚板の上に並べ、
@@ -56,10 +56,10 @@ export function ResultList({ results, dotAlpha, vialTuning, chroma, threshold, c
             words: r.words,
             dotAlpha,
             size: { w: MINI_W, h: MINI_H },
-            font: 8,
+            font: 7,
             trailWidth: 1.2,
             boneWidth: 0.8,
-            pad: 4,
+            pad: 6,
           }),
         ),
       )

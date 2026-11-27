@@ -65,7 +65,6 @@ export function SealOverlay({ work, vessel, tuning, size, onTurnRed, onDone }: P
       refText: parseColor(refSt.text ?? '#1d1c19') ?? { r: 0.11, g: 0.11, b: 0.1, a: 1 },
       doneText: parseColor(doneSt.text ?? '#ece6e6') ?? { r: 0.93, g: 0.9, b: 0.9, a: 1 },
       doneAccent: parseColor(doneSt.accent ?? '#d6cfcf') ?? { r: 0.84, g: 0.81, b: 0.81, a: 1 },
-      doneTrail: parseColor(doneSt.trail ?? '#6e6567') ?? { r: 0.43, g: 0.4, b: 0.4, a: 1 },
       red: parseColor(tuning.colors.red) ?? { r: 0.85, g: 0.27, b: 0.23, a: 1 },
     }
   }, [tuning.colors])
@@ -107,13 +106,15 @@ export function SealOverlay({ work, vessel, tuning, size, onTurnRed, onDone }: P
       const elapsed = now - started
       const seal = sealTimeline(elapsed, sealMsRef.current, scene.solids.length)
       const bg = lerpRgba(palette.refBg, palette.doneBg, seal.bgMix)
-      const glowAlpha = 0.14 * Math.sin(Math.PI * seal.bgMix)
+      const glowAlpha = 0.16 * Math.sin(Math.PI * seal.bgMix)
       if (overlayRef.current) {
         const redGlow = `rgba(${Math.round(palette.red.r * 255)}, ${Math.round(palette.red.g * 255)}, ${Math.round(palette.red.b * 255)}, ${glowAlpha.toFixed(3)})`
-        overlayRef.current.style.background = `radial-gradient(circle at 50% 52%, ${redGlow} 0%, ${toCssRgb(bg)} 62%)`
+        const solidBg = toCssRgb({ ...bg, a: 1 })
+        overlayRef.current.style.background = `radial-gradient(circle at 50% 52%, ${redGlow} 0%, rgba(0, 0, 0, 0) 62%), ${solidBg}`
       }
       if (skipRef.current) {
-        skipRef.current.style.color = toCssRgb(lerpRgba(palette.refText, palette.doneTrail, seal.bgMix))
+        skipRef.current.style.color = toCssRgb(lerpRgba(palette.refText, palette.doneText, seal.bgMix))
+        skipRef.current.style.opacity = '0.72'
       }
 
       view.render({ w: drawW, h: drawH }, elapsed / 1000, seal, {

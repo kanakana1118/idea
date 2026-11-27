@@ -682,8 +682,8 @@ button.on {
 
 /* ---- 完成品の棚（012・016。錬金術師の棚。小瓶と立てかけた二つ折りの紙が棚板の上に直接立つ） ---- */
 .results-screen {
-  --slot-w: 228px;
-  --pitch: 224px; /* 棚の1段の高さ。棚板は、各段のいちばん下の 2px */
+  --slot-w: 240px;
+  --pitch: 228px; /* 棚の1段の高さ。棚板は、各段のいちばん下の 2px */
   --board: 2px;
   position: fixed;
   inset: 0;
@@ -755,9 +755,9 @@ button.shelf-item:hover:not(:disabled) {
 
 .shelf-vial {
   display: block;
-  width: 112px;
-  height: 166px;
-  margin-bottom: -6px;
+  width: 116px;
+  height: 172px;
+  margin-bottom: -11px;
 }
 
 .shelf-vial img {
@@ -769,7 +769,7 @@ button.shelf-item:hover:not(:disabled) {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  width: 106px;
+  width: 114px;
   padding: 7px 6px 6px;
   border: 1px solid var(--line-faint);
   border-top: 2px solid var(--accent);
@@ -785,8 +785,8 @@ button.shelf-item:hover:not(:disabled) {
 
 .folded-note-thumb {
   display: block;
-  width: 92px;
-  height: 48px;
+  width: 100px;
+  height: 54px;
   border-bottom: 1px solid var(--line-faint);
 }
 

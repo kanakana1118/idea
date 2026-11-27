@@ -76,7 +76,7 @@ function pointsToLineCoords(pts: Pt[], closed: boolean): number[] {
   for (let i = 0; i < limit; i++) {
     const a = pts[i]
     const b = pts[(i + 1) % pts.length]
-    out.push(a.x, a.y, 0, b.x, b.y, 0)
+    out.push(a.x, a.y, b.x, b.y)
   }
   return out
 }
@@ -219,6 +219,7 @@ export class VialView {
   private sealGroup = new Group()
   private flaskGroup = new Group()
   private flaskLines: LineSegments2[] = []
+  private flaskLiquid: Mesh<BufferGeometry, MeshBasicMaterial> | null = null
   private streamLines: LineSegments2[] = []
   private lastLiquidFrac = -1
 
@@ -290,6 +291,12 @@ export class VialView {
       m.material.dispose()
     }
     this.flaskLines = []
+    if (this.flaskLiquid) {
+      this.flaskGroup.remove(this.flaskLiquid)
+      this.flaskLiquid.geometry.dispose()
+      this.flaskLiquid.material.dispose()
+      this.flaskLiquid = null
+    }
     for (const m of this.streamLines) {
       this.sealGroup.remove(m)
       m.geometry.dispose()
@@ -438,13 +445,16 @@ export class VialView {
       this.flaskLines.push(m)
     }
     const fLiq = buildLiquidMesh(flask, data.layers, flask.innerMinY + (flask.innerMaxY - flask.innerMinY) * 0.65, data.blur, 0.65)
-    if (fLiq) this.flaskGroup.add(fLiq)
+    if (fLiq) {
+      this.flaskGroup.add(fLiq)
+      this.flaskLiquid = fLiq
+    }
 
-    // 注ぐ流れ（小瓶の口へ入る細いグラデーション線 3 本）
+    // 注ぐ流れ（小瓶の口へ入る細いグラデーション線）
     const n = Math.min(4, Math.max(1, data.layers.length))
     for (let i = 0; i < n; i++) {
-      const ox = (i - (n - 1) / 2) * 0.025
-      const s = makeLineSegments2([0.14 + ox, 0.88, ox * 0.6, data.shape.innerMinY + 0.05], 2.4, ORDER_MENISCUS)
+      const ox = (i - (n - 1) / 2) * 0.022
+      const s = makeLineSegments2([0.035 + ox, 1.16, ox * 0.6, data.shape.innerMinY + 0.05], 2.4, ORDER_MENISCUS)
       this.sealGroup.add(s)
       this.streamLines.push(s)
     }
@@ -466,7 +476,7 @@ export class VialView {
   }
 
   private updateCamera(size: Size, bounds: VesselShape['bounds'], seal?: SealState) {
-    const padX = seal ? 0.28 : 0.12
+    const padX = seal ? 0.48 : 0.12
     const padBot = 0.08
     const padTop = seal ? 0.92 : 0.10
     const minX = bounds.minX - padX
@@ -522,6 +532,9 @@ export class VialView {
         m.material.resolution.set(size.w, size.h)
         m.material.linewidth = lineW
       })
+      if (this.flaskLiquid) {
+        this.flaskLiquid.material.opacity = 0.65 * seal.flaskAlpha * (1 - seal.liquidFrac * 0.85)
+      }
       // 注ぐ流れ
       this.streamLines.forEach((m, i) => {
         const layer = data.layers[i % data.layers.length]
