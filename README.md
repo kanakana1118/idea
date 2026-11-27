@@ -41,6 +41,7 @@
 - [x] 014 UI/UX の属性の色: ピックしていない言葉の文字を属性（色相・彩度・明度）の色にし、背景に沈む語には細い輪郭光。ピックした語は、文字は読みやすい色のまま、まわりの光に属性の色を引き継ぐ（線は無彩色のまま）。星座の残す語にも光。属性は `word_attrs` の表（DB の版 6）に移し、網の言葉と完成品に付けて返す（[docs/specs/014-attr-color.md](docs/specs/014-attr-color.md)）
 - [x] 013 UI/UX のお気に入り: 言葉を荷札の形のボタンで足す・外す（網・削る・詳細ページと当時の網）。お気に入りの言葉に荷札の目印が付き、準備画面の一覧から始まりの言葉に入れられる（`favorites` の表（DB の版 5）と API。[docs/specs/013-favorites.md](docs/specs/013-favorites.md)）
 - [x] 010 UI/UX のデバッグ画面: 網と線・文字とカメラの数と、4つの画面モードの色を、触りながら変えて、`tuning.json` に書き込む（Ctrl+Alt+Shift+D。[docs/specs/010-debug.md](docs/specs/010-debug.md)）
+- [x] 016 UI/UX の小瓶と書き出し: 3つの形の小瓶（残した語の色の層＋結晶・細工風 3D 内容物＋赤の飾り）・注ぎながら背景を赤へ移す密閉演出・棚（小瓶＋立てかけた二つ折りの紙）・詳細ページ（中央に小瓶＋右下にミニ星座・拡大モーダル）・1080×1080 PNG 保存と文章コピー・デバッグ画面「小瓶」（`results.vessel` の版 7。[docs/specs/016-vial-export.md](docs/specs/016-vial-export.md)）
 
 ## 準備
 
@@ -112,7 +113,7 @@ embedder は無くても画面は動く（辞書にある言葉は、ベクト�
 
 DB の形の版（`backend/app/db.py` の `SCHEMA_VERSION`）は、DB の中の `PRAGMA user_version` に持つ。
 
-- **表の足し引きだけの変更は、自動で移る**: 起動（とseed）のときに、古い版を `MIGRATIONS` の手順で新しい版に書き換える（言葉とベクトルはそのまま。seed はやり直さない）。003 では、版 1 → 2 で `works`・`tree_edges` を足し、`links`・`stock` を消した（001 のストックは消える）。004 では、版 2 → 3 で `picks` を足し、`works.cut_words` の列を足す。005 では、版 3 → 4 で `results`・`result_words` を足し、`works.memo` の列を足す。013 では、版 4 → 5 で `favorites` を足す。014 では、版 5 → 6 で `word_attrs` を足し、`words.attrs` の属性の値をそこへ移す
+- **表の足し引きだけの変更は、自動で移る**: 起動（とseed）のときに、古い版を `MIGRATIONS` の手順で新しい版に書き換える（言葉とベクトルはそのまま。seed はやり直さない）。003 では、版 1 → 2 で `works`・`tree_edges` を足し、`links`・`stock` を消した（001 のストックは消える）。004 では、版 2 → 3 で `picks` を足し、`works.cut_words` の列を足す。005 では、版 3 → 4 で `results`・`result_words` を足し、`works.memo` の列を足す。013 では、版 4 → 5 で `favorites` を足す。014 では、版 5 → 6 で `word_attrs` を足し、`words.attrs` の属性の値をそこへ移す。016 では、版 6 → 7 で `results.vessel` を足す（既存の完成品は `'square'` になる）
 - **作り直しが要る**のは、次のとき:
   - 語彙表（`backend/data/vocab_common.csv`・`vocab.csv`）を入れ替えたとき（読み込みは足すだけなので、古い言葉が残るため）
   - 版 0（000・001 のころの DB）や、アプリより新しい版の DB。バックエンドの起動と seed が止まり、同じコマンドが案内として出る
@@ -121,6 +122,7 @@ DB の形の版（`backend/app/db.py` の `SCHEMA_VERSION`）は、DB の中の 
 rm backend/data/idea.db && cd backend && uv run python -m app.seed
 ```
 
+- **016 をマージしたら**、014 までの DB（版 6）は、バックエンドを起動すれば自動で版 7 になる（既存の完成品は `'square'` になる）
 - **014 をマージしたら**、013 までの DB（版 5）は、バックエンドを起動すれば自動で版 6 になる（`words.attrs` の属性が `word_attrs` に移る。作り直さなくてよい）
 - **013 をマージしたら**、012 までの DB（版 4）は、バックエンドを起動すれば自動で版 5 になる（作り直さなくてよい。完成品・作りかけの網はそのまま残る）
 - **005 をマージしたら**、004 までの DB（版 3）は、バックエンドを起動すれば自動で版 4 になる（作り直さなくてよい。版 2 でも、版 3 を通って自動で版 4 になる）。作りかけの網もそのまま残る
@@ -136,7 +138,7 @@ CLAUDE.md        Claude Code 用（AGENTS.md を読み込む）
 GEMINI.md        Antigravity 用（計画の写し方と、Windows のセットアップへの案内）
 embedder/        言葉をベクトルにするサーバー（main.py。OpenAI 互換の /v1/embeddings）
 backend/         FastAPI（app/ ルート・DB（版と自動の移し方）・embedder 呼び出し・cos類似度・網を作る tree.py・ピックと削る picks.py・seed、data/ 語彙表と出典（NOTICE.md・licenses/ ライセンスの写し）、scripts/ 語彙表を作るスクリプトと属性の推定を比べる attr_eval.py、tests/（data/ はテスト用の語彙表））
-frontend/        React + TypeScript + Vite（src/api.ts 通信、layout.ts 網の配置・線の太さ・カメラの計算（虫眼鏡の置き場所・線の伸びの計算も）、stage.ts 画面モード、motion.ts 動きの数、tuning.json・tuning.ts 調整できる数と画面モードの色（デバッグ画面で変える）、useIdea.ts 状態と操作、index.css 画面モードごとの角の丸み、gl/ Three.js で描く道具（view・text・lines・color・useGlView）、components/ 部品）
+frontend/        React + TypeScript + Vite（src/api.ts 通信、layout.ts 網の配置・線の太さ・カメラの計算（虫眼鏡の置き場所・線の伸びの計算も）、vial.ts 小瓶の形状・層・立体・演出・書き出し計算、export.ts 1080×1080 PNG 生成、stage.ts 画面モード、motion.ts 動きの数、tuning.json・tuning.ts 調整できる数と画面モードの色（デバッグ画面で変える）、useIdea.ts 状態と操作、index.css 画面モードごとの角の丸み、gl/ Three.js で描く道具（view・text・lines・color・thumbs・solids・vial・useGlView）、components/ 部品）
 local/           このPCだけに置くもの（デザインのイメージ図など。`.gitignore` で共有しない。無くても動く）
 prototypes/      過去の試作の丸ごとの写し（000-hello/・001-ui-proposal/。直さない。動かし方は中の README）
 docs/
@@ -193,6 +195,11 @@ PR を出したとき・PR に push したときに、GitHub がテストとビ�
 
 ## メモ
 
+- 016 小瓶と書き出し（2026-11-28。Mac・M1）
+  - 計算は `vial.ts`、3D 立体と小瓶描画は `gl/solids.ts`・`gl/vial.ts`、PNG 生成は `export.ts` に分けた。`gl/vial.ts` は背面液体・3D 内容物（3点照明＋フラットシェーディング＋稜線）・前面輪郭/栓/赤飾りの3パスで描き、`renderVials` で 1 WebGL コンテキストから棚や選択画面の複数画像を生成する
+  - 密閉演出では注ぎながら `bgMix` で背景色を `refine` → `done` へ徐々に変化させ、栓が閉じた時点で `done` モードへ確定する。棚はカード枠を置かず小瓶と立てかけた二つ折りの紙を並べ、詳細ページは中央に動く小瓶・右下にミニ星座（押すと中央モーダルで拡大）を置く
+  - 確かめたこと: `pytest`（92件）・`oxlint`（警告 0）・`vite build`・版 6→7 自動移行（既存 10 件が `square`）を確認。ヘッドレス Chrome（CDP）で 3 種選択・戻る・密閉演出（背景漸次変化とフラスコ液体減少）・詳細ページの立体回転とモーダル拡大・棚の小瓶と二つ折り紙・1080×1080 PNG 書き出し・文章コピー・デバッグ画面「小瓶」の即時反映・未知語の中立表示・`prefers-reduced-motion` の演出スキップ＆静止を目視確認した
+  - つまずいた点: `pointsToLineCoords` が 6 要素を返していたのに `makeLineSegments2` が 4 要素前提で読んでおり `NaN` が出た（4 要素に統一して解決）。また、密閉演出の中央光に半透明グラデーションを単層で使うと下の白背景が透けたため、不透明補間色のうえに放射光を乗せる 2 層背景に直した
 - 属性の推定の進め方（2026-11-21。Mac・M1）: 季節の2段の判定（季節あり・なし → どの季節か）で、κ 0.05 → 0.20・正解率 0.24 → 0.67 と良くなったが、まだ使い物になる線（κ 0.41。論文の目安から決めた案）に届かない。kNN の k は、属性ごとに 3・5・10・20 から選ぶことにした（多くの属性で k=10、季節は k=3 が良い）。進め方のフローチャートと、方法ごとの数の意味と線は [docs/attr-improvement-flow.md](docs/attr-improvement-flow.md)、見た論文の一覧は [docs/references.md](docs/references.md)
 - 分野の属性の試し（2026-11-21。Mac・M1。`attr_eval.py field`。正解は Claude の下書き）: 10個の分野は κ 0.58 で、カテゴリ案3（0.64）より少し当てにくく、「ruri は分野でまとまるので当てやすい」という予想は当たらなかった。エフェクト用に「十分」（κ 0.8）を満たすのは、自信の上位30%だけに振るか、5つにまとめて上位60%に振る形。まとめた分野ごとに学び直すと、説明文の目印がぼやけてかえって悪くなるので、10個の答えをあとからまとめる。詳しくは [docs/attr-eval.md](docs/attr-eval.md) の「分野（試し）」
 - 語を増やすと何語で届くか（2026-11-22。Mac・M1。`attr_eval.py curve-field`）: κ 0.67 は数百語（学習の語で約300〜700。カテゴリ案3は約360）、κ 0.8 は千語前後から数千語の見積もり（log 当てはめで全部の語が約700〜1,800。飽和を考えると数千）。ruri の組を正解にした代用の曲線では、κ 0.8 に約300〜710語で届くが、本物の正解は同じ160語で κ が 0.13〜0.22 低く、学びにくい。sii-nph のカテゴリと Claude の案3 の κ は 0.69（付け方のぶれの目安）。提案は、段0: 同じ40語を別の日に付け直して上限を測る → 段1a: 新しい約150語に全部の属性 → 段1b: 足りない値だけ約150語（カテゴリ約100・季節約45・味覚約5）→ 測り直す。300語は、カテゴリ案3のための数で、全部の属性に必要な数ではない。sii-nph への指示は [docs/labeling-stage1.md](docs/labeling-stage1.md)。語の一覧と Claude の下書きは `backend/data/stage1.csv`（317語。1つの列だけの語も認め、`attr_eval.py` は空の列を学習に使わない。2026-11-22）。詳しくは [docs/attr-eval.md](docs/attr-eval.md) の「語を増やすと何語で届くか（試算）」
