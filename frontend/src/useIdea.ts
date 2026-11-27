@@ -25,7 +25,7 @@ import {
 
 export type { Size } from './layout'
 
-export type Screen = 'resume' | 'prep' | 'net' | 'cut' | 'results' | 'result'
+export type Screen = 'resume' | 'prep' | 'net' | 'cut' | 'vessel' | 'results' | 'result'
 /** 完成品のページの見せ方: 星座（削る直前の形）／当時の網 */
 export type ResultMode = 'stars' | 'net'
 export type { LabelMode, LineGroup, Marker, Segment } from './layout'

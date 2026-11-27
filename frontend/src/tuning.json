@@ -46,6 +46,15 @@
     "particleSize": 4,
     "particleRange": 40
   },
+  "vial": {
+    "fill": 0.7,
+    "blur": 0.3,
+    "startSize": 0.28,
+    "wordSize": 0.12,
+    "spin": 0.3,
+    "float": 0.02,
+    "sealMs": 3000
+  },
   "colors": {
     "yellow": "#d9a400",
     "red": "#d8443a",
