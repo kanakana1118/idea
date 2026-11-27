@@ -9,8 +9,10 @@ def put_memo(client, work_id, memo):
     return client.put(f"/api/works/{work_id}/memo", json={"memo": memo})
 
 
-def complete(client, work_id):
-    return client.post(f"/api/works/{work_id}/complete")
+def complete(client, work_id, vessel=None):
+    if vessel is None:
+        return client.post(f"/api/works/{work_id}/complete")
+    return client.post(f"/api/works/{work_id}/complete", json={"vessel": vessel})
 
 
 def picked_work(seeded, n=3):
@@ -92,7 +94,8 @@ def test_results_list_newest_first_and_survives_new_work(seeded):
     third = make(seeded, seed=3)  # 作業中。完成品は残る
     results = seeded.get("/api/results").json()["results"]
     assert [r["work_id"] for r in results] == [second["id"], first["id"]]
-    assert set(results[0]) == {"id", "work_id", "start_words", "words", "memo", "created_at", "picks", "attrs"}
+    assert set(results[0]) == {"id", "work_id", "start_words", "words", "memo", "created_at", "vessel", "picks", "attrs"}
+    assert results[0]["vessel"] == "square"
     assert [p["word"] for p in results[0]["picks"]] == ["夜"]
     assert list(results[0]["attrs"]) == ["夜"] and results[0]["attrs"]["夜"]["category"] == "時間"  # 削った後の語の属性
     assert list(results[1]["attrs"]) == words1
@@ -100,6 +103,42 @@ def test_results_list_newest_first_and_survives_new_work(seeded):
     assert results[0]["start_words"] == ["夜"] and results[0]["words"] == ["夜"] and results[0]["memo"] == ""
     assert results[1]["words"] == words1 and results[1]["memo"] == "ひとつめ"
     assert seeded.get("/api/works/draft").json()["work"]["id"] == third["id"]
+
+
+def test_complete_saves_vessel_and_defaults_to_square(seeded):
+    w1, _ = picked_work(seeded, 2)
+    res1 = complete(seeded, w1["id"], "slim")
+    assert res1.status_code == 201 and res1.json()["result"]["vessel"] == "slim"
+
+    w2, _ = picked_work(seeded, 2)
+    res2 = seeded.post(f"/api/works/{w2['id']}/complete", json={})
+    assert res2.status_code == 201 and res2.json()["result"]["vessel"] == "square"
+
+    w3, _ = picked_work(seeded, 2)
+    res3 = complete(seeded, w3["id"], "round")
+    assert res3.status_code == 201 and res3.json()["result"]["vessel"] == "round"
+
+    listed = seeded.get("/api/results").json()["results"]
+    assert [r["vessel"] for r in listed] == ["round", "square", "slim"]
+    assert seeded.get(f"/api/works/{w1['id']}").json()["result"]["vessel"] == "slim"
+
+
+def test_complete_invalid_vessel_is_400(seeded):
+    work, _ = picked_work(seeded, 2)
+    res = complete(seeded, work["id"], "triangle")
+    assert res.status_code == 400 and "瓶の形" in res.json()["detail"]
+    got = seeded.get(f"/api/works/{work['id']}").json()
+    assert got["status"] == "draft" and got["result"] is None
+
+
+def test_results_list_attrs_includes_start_words_even_when_cut(seeded):
+    work, words = picked_work(seeded, 2)
+    assert words[0] == "夜" and words[1] != "夜"
+    put_cut(seeded, work["id"], ["夜"])
+    assert complete(seeded, work["id"], "round").status_code == 201
+    row = seeded.get("/api/results").json()["results"][0]
+    assert row["words"] == [words[1]]
+    assert "夜" in row["attrs"] and row["attrs"]["夜"]["category"] == "時間"
 
 
 def test_memo_is_saved_and_returned(seeded):

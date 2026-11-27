@@ -192,12 +192,17 @@ def put_memo(work_id: int, body: MemoIn) -> dict:
         raise HTTPException(status_code=400, detail=str(e))
 
 
+class CompleteIn(BaseModel):
+    vessel: str = results.DEFAULT_VESSEL
+
+
 @app.post("/api/works/{work_id}/complete", status_code=201)
-def complete_work(work_id: int) -> dict:
+def complete_work(work_id: int, body: CompleteIn | None = None) -> dict:
     """保存してあるピック・外した語・メモから、完成品にする。"""
+    vessel = body.vessel if body is not None else results.DEFAULT_VESSEL
     try:
         with db.connect() as conn:
-            return results.complete(conn, work_id)
+            return results.complete(conn, work_id, vessel)
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e))
     except ValueError as e:
