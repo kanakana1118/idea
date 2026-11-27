@@ -1,39 +1,78 @@
 import { useEffect, useState } from 'react'
-import { formatDate, type ResultSummary } from '../api'
+import type { ResultSummary } from '../api'
 import { renderThumbs, whenSettled } from '../gl/thumbs'
-import { THUMB_H, THUMB_W, thumbScene } from '../layout'
+import { renderVials } from '../gl/vial'
+import { thumbScene } from '../layout'
+import { vialScene, type VialTuning } from '../vial'
 
 type Props = {
   results: ResultSummary[] | null // null は、読み込み中
   dotAlpha: number // 外した語の点の濃さ（tuning.cut.dotAlpha）
+  vialTuning: VialTuning
+  chroma: number
+  threshold: number
   colorsKey: string // 色を変えたら変わる値（変わったら絵を描き直す）
   onOpen: (workId: number) => void
   onBack: () => void
 }
 
+const VIAL_W = 112
+const VIAL_H = 166
+const MINI_W = 92
+const MINI_H = 48
+
 /**
- * 完成品の棚（新しい順）。錬金術師の棚のように、角ばったカード（星座の絵・始まりの言葉・日付）を棚板の上に並べる。
- * 1件を押すと、そのページを開く。星座の絵は、Three.js で1つの描画から全部描いて画像にして貼る（gl/thumbs.ts）
+ * 完成品の棚（新しい順）。カード枠は置かず、小瓶そのものを棚板の上に並べ、
+ * すぐ右隣に立てかけた二つ折りの紙（ミニ星座・始まりの言葉・日付）を添える。
  */
-export function ResultList({ results, dotAlpha, colorsKey, onOpen, onBack }: Props) {
-  const [images, setImages] = useState<Map<number, string>>(() => new Map())
+export function ResultList({ results, dotAlpha, vialTuning, chroma, threshold, colorsKey, onOpen, onBack }: Props) {
+  const [vialUrls, setVialUrls] = useState<Map<number, string>>(() => new Map())
+  const [thumbUrls, setThumbUrls] = useState<Map<number, string>>(() => new Map())
 
   useEffect(() => {
     if (!results || results.length === 0) return
     let cancelled = false
     const stop = whenSettled(() => {
       if (cancelled) return
-      const scenes = results.map((r) =>
-        thumbScene({ picks: r.picks, startWords: r.start_words, words: r.words, dotAlpha }),
+      const vials = renderVials(
+        results.map((r) => ({
+          scene: vialScene({
+            vessel: r.vessel,
+            startWords: r.start_words,
+            words: r.words,
+            attrsByWord: new Map(Object.entries(r.attrs)),
+            tuning: vialTuning,
+            chroma,
+            threshold,
+          }),
+          size: { w: VIAL_W, h: VIAL_H },
+        })),
       )
-      const urls = renderThumbs(scenes)
-      if (urls) setImages(new Map(results.map((r, i) => [r.id, urls[i]])))
+      const thumbs = renderThumbs(
+        results.map((r) =>
+          thumbScene({
+            picks: r.picks,
+            startWords: r.start_words,
+            words: r.words,
+            dotAlpha,
+            size: { w: MINI_W, h: MINI_H },
+            font: 8,
+            trailWidth: 1.2,
+            boneWidth: 0.8,
+            pad: 4,
+          }),
+        ),
+      )
+      if (!cancelled) {
+        if (vials) setVialUrls(new Map(results.map((r, i) => [r.id, vials[i]])))
+        if (thumbs) setThumbUrls(new Map(results.map((r, i) => [r.id, thumbs[i]])))
+      }
     })
     return () => {
       cancelled = true
       stop()
     }
-  }, [results, dotAlpha, colorsKey])
+  }, [results, dotAlpha, vialTuning, chroma, threshold, colorsKey])
 
   return (
     <section className="results-screen">
@@ -51,14 +90,24 @@ export function ResultList({ results, dotAlpha, colorsKey, onOpen, onBack }: Pro
           <ul className="shelf" aria-label="完成品の棚">
             {results.map((r) => (
               <li key={r.id}>
-                <button type="button" className="shelf-card panel" onClick={() => onOpen(r.work_id)}>
-                  <span className="shelf-thumb">
-                    {images.get(r.id) ? (
-                      <img src={images.get(r.id)} width={THUMB_W} height={THUMB_H} alt="" />
-                    ) : null}
+                <button
+                  type="button"
+                  className="shelf-item"
+                  aria-label={`${r.start_words.join('・')} の小瓶を開く`}
+                  onClick={() => onOpen(r.work_id)}
+                >
+                  <span className="shelf-vial">
+                    {vialUrls.get(r.id) ? <img src={vialUrls.get(r.id)} width={VIAL_W} height={VIAL_H} alt="" /> : null}
                   </span>
-                  <span className="shelf-starts">{r.start_words.join('・')}</span>
-                  <span className="shelf-date">{formatDate(r.created_at)}</span>
+                  <span className="folded-note">
+                    <span className="folded-note-thumb">
+                      {thumbUrls.get(r.id) ? (
+                        <img src={thumbUrls.get(r.id)} width={MINI_W} height={MINI_H} alt="" />
+                      ) : null}
+                    </span>
+                    <span className="folded-note-starts">{r.start_words.join('・')}</span>
+                    <span className="folded-note-date">{r.created_at.slice(0, 10)}</span>
+                  </span>
                 </button>
               </li>
             ))}

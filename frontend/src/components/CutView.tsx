@@ -41,6 +41,9 @@ type Props = {
   attrTuning: Tuning['attr'] // 属性の色の数（光の広がり・濃さ）
   favorites: ReadonlySet<string> // お気に入りの言葉（荷札を付ける。外した語の点にも）
   onToggle?: (word: string) => void // 省くと、読むだけ（完成品のページ。押しても変わらず、残した語にカーソルの変化も無い）
+  top?: number // 上の余白（px）。省くと TOP
+  bottom?: number // 下の余白（px）。省くと BOTTOM
+  className?: string // 省くと 'cut-view'
 }
 
 const TOP = 70 // 上の欄の高さ（px）。星座は、その下に収める
@@ -68,21 +71,24 @@ export function CutView({
   attrTuning,
   favorites,
   onToggle,
+  top = TOP,
+  bottom = BOTTOM,
+  className = 'cut-view',
 }: Props) {
   const { gap, maxScale, dotAlpha, hoverAlpha, boneAlpha } = cutTuning
 
   // 言葉ごとの画面の位置（外す・戻すでは変わらない）
   const places = useMemo(() => {
     const startSet = new Set(starts)
-    const area = { w: Math.max(1, size.w - left - right), h: Math.max(1, size.h - TOP - BOTTOM) }
+    const area = { w: Math.max(1, size.w - left - right), h: Math.max(1, size.h - top - bottom) }
     const items = targets.map((p) => ({ word: p.word, x: p.x, y: p.y, font: startSet.has(p.word) ? startFont : wordFont }))
     const at = cutLayout(items, area, { gap, maxScale, minScale })
     const map = new Map<string, Point & { font: number; start: boolean }>()
     targets.forEach((p, i) => {
-      map.set(p.word, { x: at[i].x + left, y: at[i].y + TOP, font: items[i].font, start: startSet.has(p.word) })
+      map.set(p.word, { x: at[i].x + left, y: at[i].y + top, font: items[i].font, start: startSet.has(p.word) })
     })
     return map
-  }, [targets, starts, size, left, right, startFont, wordFont, gap, maxScale, minScale])
+  }, [targets, starts, size, left, right, top, bottom, startFont, wordFont, gap, maxScale, minScale])
 
   // 線: 両端とも残す語なら星座の線、片方でも外した語なら骨組みの線
   const batches = useMemo(() => {
@@ -172,18 +178,20 @@ export function CutView({
   }, [words])
 
   const onClick = (e: MouseEvent<HTMLDivElement>) => {
-    const word = hitTest(hitsRef.current, { x: e.clientX, y: e.clientY })
+    const rect = e.currentTarget.getBoundingClientRect()
+    const word = hitTest(hitsRef.current, { x: e.clientX - rect.left, y: e.clientY - rect.top })
     if (word !== null) onToggle?.(word)
   }
   const onMove = (e: MouseEvent<HTMLDivElement>) => {
-    const word = hitTest(hitsRef.current, { x: e.clientX, y: e.clientY })
+    const rect = e.currentTarget.getBoundingClientRect()
+    const word = hitTest(hitsRef.current, { x: e.clientX - rect.left, y: e.clientY - rect.top })
     e.currentTarget.style.cursor = word !== null && onToggle ? 'pointer' : ''
     setHover(word)
   }
 
   return (
     <div
-      className="cut-view"
+      className={className}
       role="group"
       aria-label="星座"
       onClick={onClick}

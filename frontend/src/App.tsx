@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ConfirmDialog } from './components/ConfirmDialog'
+import { ConstellationMini } from './components/ConstellationMini'
+import { ConstellationModal } from './components/ConstellationModal'
 import { CutList } from './components/CutList'
 import { CutView } from './components/CutView'
 import { DebugPanel } from './components/DebugPanel'
@@ -10,7 +12,10 @@ import { Prep } from './components/Prep'
 import { ResultList } from './components/ResultList'
 import { ResultPanel } from './components/ResultPanel'
 import { ResumeChoice } from './components/ResumeChoice'
+import { SealOverlay } from './components/SealOverlay'
 import { Status } from './components/Status'
+import { VesselPicker } from './components/VesselPicker'
+import { VialStage } from './components/VialStage'
 import { ZoomButtons } from './components/ZoomButtons'
 import { colorByWord } from './attrColor'
 import { PANEL_W } from './layout'
@@ -40,11 +45,14 @@ function App() {
   const [tuning, setTuning] = useState<Tuning>(FILE_TUNING)
   const [saved, setSaved] = useState<Tuning>(FILE_TUNING)
   const [debugOpen, setDebugOpen] = useState(false)
+  const [constellationWorkId, setConstellationWorkId] = useState<number | null>(null)
   const dirty = useMemo(() => JSON.stringify(tuning) !== JSON.stringify(saved), [tuning, saved])
   const colorsKey = useMemo(() => JSON.stringify(tuning.colors), [tuning.colors])
 
   const idea = useIdea(size, tuning)
   const { notify } = idea
+  const constellationOpen =
+    idea.screen === 'result' && idea.resultMode === 'vial' && idea.resultWork !== null && constellationWorkId === idea.resultWork.id
   // 星座（削る画面・詳細ページ）の、言葉ごとの属性の色
   const cutGlows = useMemo(() => colorByWord(idea.work?.nodes ?? [], tuning.attr.chroma), [idea.work, tuning.attr.chroma])
   const resultGlows = useMemo(() => colorByWord(idea.resultWork?.nodes ?? [], tuning.attr.chroma), [idea.resultWork, tuning.attr.chroma])
@@ -89,7 +97,7 @@ function App() {
 
   // 画面モード: <html> に data-stage（純化のときは --refine-mix も）を付けると、index.css の色と角の丸みが切り替わる。
   // 切り替わった直後の STAGE_MS のあいだだけ data-switching を付けて、滑らかに移す
-  const stage = stageOf(idea.screen)
+  const stage = idea.sealRed ? 'done' : stageOf(idea.screen)
   const mix = stage === 'refine' ? refineMix(idea.cutTotal, idea.remaining) : null
   useEffect(() => {
     const root = document.documentElement
@@ -123,6 +131,14 @@ function App() {
             </button>
           </>
         ) : null}
+        {idea.screen === 'vessel' && idea.work ? (
+          <>
+            <p className="title">{idea.work.start_words.join('・')}</p>
+            <button type="button" disabled={idea.busy} onClick={idea.cancelVessel}>
+              削るに戻る
+            </button>
+          </>
+        ) : null}
         {idea.screen === 'result' && idea.resultWork ? (
           <>
             <p className="title">{idea.resultWork.start_words.join('・')}</p>
@@ -130,8 +146,8 @@ function App() {
               一覧へ
             </button>
             <div className="mode-switch" role="group" aria-label="見せ方">
-              <button type="button" aria-pressed={idea.resultMode === 'stars'} onClick={() => idea.setResultMode('stars')}>
-                星座
+              <button type="button" aria-pressed={idea.resultMode === 'vial'} onClick={() => idea.setResultMode('vial')}>
+                小瓶
               </button>
               <button type="button" aria-pressed={idea.resultMode === 'net'} onClick={() => idea.setResultMode('net')}>
                 当時の網
@@ -139,7 +155,7 @@ function App() {
             </div>
           </>
         ) : null}
-        {idea.screen !== 'results' && idea.screen !== 'result' && (
+        {!idea.sealing && idea.screen !== 'results' && idea.screen !== 'result' && (
           <button type="button" onClick={idea.openResults}>
             完成品
           </button>
@@ -195,9 +211,26 @@ function App() {
         <ResultList
           results={idea.results}
           dotAlpha={tuning.cut.dotAlpha}
+          vialTuning={tuning.vial}
+          chroma={tuning.attr.chroma}
+          threshold={tuning.effect.threshold}
           colorsKey={colorsKey}
           onOpen={(id) => void idea.openResult(id)}
           onBack={idea.closeResults}
+        />
+      )}
+      {idea.screen === 'vessel' && idea.work && (
+        <VesselPicker
+          startWords={idea.work.start_words}
+          keptWords={idea.cutTargets.filter((p) => !idea.cut.includes(p.word)).map((p) => p.word)}
+          attrsByWord={idea.workAttrsByWord}
+          vialTuning={tuning.vial}
+          chroma={tuning.attr.chroma}
+          threshold={tuning.effect.threshold}
+          busy={idea.busy}
+          colorsKey={colorsKey}
+          onChoose={(vessel) => void idea.chooseVessel(vessel)}
+          onCancel={idea.cancelVessel}
         />
       )}
       {idea.screen === 'result' && idea.resultWork && (
@@ -213,25 +246,44 @@ function App() {
               onText={idea.showText}
             />
           ) : (
-            idea.resultStars && (
-              <CutView
-                picks={idea.resultWork.picks}
-                targets={idea.resultStars.targets}
-                cut={idea.resultStars.cut}
-                starts={idea.resultWork.start_words}
-                size={size}
-                left={PANEL_W}
-                right={0}
-                startFont={tuning.text.startFont}
-                wordFont={tuning.text.wordFont}
-                cutTuning={tuning.cut}
-                minScale={tuning.camera.minScale}
-                colorsKey={colorsKey}
-                glows={resultGlows}
-                attrTuning={tuning.attr}
-                favorites={idea.favoriteSet}
-              />
-            )
+            <>
+              {idea.resultWork.result && (
+                <VialStage
+                  result={idea.resultWork.result}
+                  startWords={idea.resultWork.start_words}
+                  picks={idea.resultWork.picks}
+                  attrsByWord={idea.resultAttrsByWord}
+                  tuning={tuning}
+                  size={size}
+                  colorsKey={colorsKey}
+                  onNotify={notify}
+                />
+              )}
+              {idea.resultWork.result && idea.resultStars && (
+                <ConstellationMini
+                  picks={idea.resultWork.picks}
+                  startWords={idea.resultWork.start_words}
+                  words={idea.resultWork.result.words}
+                  dotAlpha={tuning.cut.dotAlpha}
+                  colorsKey={colorsKey}
+                  onExpand={() => setConstellationWorkId(idea.resultWork!.id)}
+                />
+              )}
+              {constellationOpen && idea.resultStars && (
+                <ConstellationModal
+                  picks={idea.resultWork.picks}
+                  targets={idea.resultStars.targets}
+                  cut={idea.resultStars.cut}
+                  starts={idea.resultWork.start_words}
+                  size={size}
+                  tuning={tuning}
+                  colorsKey={colorsKey}
+                  glows={resultGlows}
+                  favorites={idea.favoriteSet}
+                  onClose={() => setConstellationWorkId(null)}
+                />
+              )}
+            </>
           )}
         </>
       )}
@@ -289,6 +341,16 @@ function App() {
           onSave={() => void saveTuning()}
           onRebuild={() => void idea.rebuild()}
           onClose={() => setDebugOpen(false)}
+        />
+      )}
+      {idea.sealing && (
+        <SealOverlay
+          work={idea.sealing.work}
+          vessel={idea.sealing.vessel}
+          tuning={tuning}
+          size={size}
+          onTurnRed={idea.turnSealRed}
+          onDone={idea.finishSealing}
         />
       )}
       <ConfirmDialog confirm={idea.confirm} onAnswer={idea.answerConfirm} />

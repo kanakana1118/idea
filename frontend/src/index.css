@@ -680,10 +680,10 @@ button.on {
   color: var(--trail);
 }
 
-/* ---- 完成品の棚（012。錬金術師の棚。カードは棚板の上に立つ） ---- */
+/* ---- 完成品の棚（012・016。錬金術師の棚。小瓶と立てかけた二つ折りの紙が棚板の上に直接立つ） ---- */
 .results-screen {
-  --card-w: 232px;
-  --pitch: 252px; /* 棚の1段の高さ。棚板は、各段のいちばん下の 2px */
+  --slot-w: 228px;
+  --pitch: 224px; /* 棚の1段の高さ。棚板は、各段のいちばん下の 2px */
   --board: 2px;
   position: fixed;
   inset: 0;
@@ -712,12 +712,12 @@ button.on {
 
 .shelf {
   display: grid;
-  grid-template-columns: repeat(auto-fill, var(--card-w));
+  grid-template-columns: repeat(auto-fill, var(--slot-w));
   grid-auto-rows: var(--pitch);
-  column-gap: 16px;
+  column-gap: 20px;
   min-height: var(--pitch);
   margin: 0;
-  padding: 0 max(16px, calc((100% - 960px) / 2));
+  padding: 0 max(16px, calc((100% - 980px) / 2));
   list-style: none;
   /* 棚板: 段ごとに、横いっぱいの明るい線 */
   background: repeating-linear-gradient(
@@ -732,42 +732,290 @@ button.on {
 .shelf > li {
   display: flex;
   align-items: flex-end;
+  justify-content: center;
   margin-bottom: var(--board);
 }
 
-button.shelf-card {
-  display: grid;
-  grid-template-columns: 1fr;
-  align-content: start;
+button.shelf-item {
+  display: flex;
+  align-items: flex-end;
   gap: 4px;
-  width: var(--card-w);
-  height: 200px;
-  padding: 8px;
+  padding: 0 2px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
   text-align: left;
-  border-radius: var(--radius-panel);
+  transition: transform 160ms ease;
 }
 
-.shelf-thumb {
+button.shelf-item:hover:not(:disabled) {
+  border-color: transparent;
+  transform: translateY(-4px);
+}
+
+.shelf-vial {
   display: block;
-  width: 216px;
-  height: 132px;
+  width: 112px;
+  height: 166px;
+  margin-bottom: -6px;
+}
+
+.shelf-vial img {
+  display: block;
+}
+
+/* 立てかけた二つ折りの紙（標本カード） */
+.folded-note {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 106px;
+  padding: 7px 6px 6px;
+  border: 1px solid var(--line-faint);
+  border-top: 2px solid var(--accent);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.08) 0%,
+    rgba(255, 255, 255, 0.02) 8%,
+    var(--panel) 10%,
+    var(--panel) 100%
+  );
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.4);
+}
+
+.folded-note-thumb {
+  display: block;
+  width: 92px;
+  height: 48px;
   border-bottom: 1px solid var(--line-faint);
 }
 
-.shelf-thumb img {
+.folded-note-thumb img {
   display: block;
 }
 
-.shelf-starts {
+.folded-note-starts {
   overflow: hidden;
+  font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.shelf-date {
-  font-size: 12px;
+.folded-note-date {
+  font-size: 10px;
   color: var(--trail);
+}
+
+/* ---- 016 瓶を選ぶ画面（VesselPicker.tsx） ---- */
+.vessel-picker {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  padding: 64px 20px 24px;
+  overflow-y: auto;
+}
+
+.vessel-picker-head {
+  text-align: center;
+}
+
+.vessel-picker-head h1 {
+  margin: 0 0 6px;
+  font-size: 20px;
+}
+
+.vessel-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 20px;
+}
+
+button.vessel-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 18px;
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius-panel);
+}
+
+button.vessel-option:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.vessel-preview {
+  display: block;
+  width: 168px;
+  height: 236px;
+}
+
+.vessel-preview img {
+  display: block;
+}
+
+.vessel-name {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.vessel-actions {
+  display: flex;
+  justify-content: center;
+}
+
+/* ---- 016 密閉の演出（SealOverlay.tsx） ---- */
+.seal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  cursor: pointer;
+}
+
+.seal-canvas {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.seal-skip {
+  margin: 0;
+  font-size: 13px;
+}
+
+/* ---- 016 詳細ページの中央メイン小瓶（VialStage.tsx） ---- */
+.vial-stage {
+  position: fixed;
+  top: 56px;
+  left: 236px;
+  right: 236px;
+  bottom: 16px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.vial-stage > * {
+  pointer-events: auto;
+}
+
+.vial-canvas {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vial-stage-name {
+  margin: 0;
+  font-size: 13px;
+  color: var(--trail);
+}
+
+.vial-export-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+/* ---- 016 詳細ページの右下ミニ星座と拡大モーダル ---- */
+.constellation-mini {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 20;
+  width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--line-faint);
+}
+
+.constellation-mini-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent-text);
+}
+
+.constellation-mini-head button {
+  padding: 2px 8px;
+  font-size: 11px;
+}
+
+button.constellation-mini-body {
+  display: block;
+  width: 204px;
+  height: 120px;
+  padding: 0;
+  border: 1px solid var(--line-faint);
+  border-radius: 0;
+  background: transparent;
+}
+
+button.constellation-mini-body img {
+  display: block;
+}
+
+.constellation-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.72);
+}
+
+.constellation-modal {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line-faint);
+  overflow: hidden;
+}
+
+.constellation-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 46px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--line-faint);
+}
+
+.constellation-modal-head h2 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.constellation-modal-body {
+  position: relative;
+}
+
+.cut-view.modal-cut-view {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  height: 100%;
 }
 
 /* 完成品のページの、見せ方の切り替え（星座／当時の網） */

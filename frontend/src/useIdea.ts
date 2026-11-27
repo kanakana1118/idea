@@ -26,8 +26,10 @@ import {
 export type { Size } from './layout'
 
 export type Screen = 'resume' | 'prep' | 'net' | 'cut' | 'vessel' | 'results' | 'result'
-/** 完成品のページの見せ方: 星座（削る直前の形）／当時の網 */
-export type ResultMode = 'stars' | 'net'
+/** 完成品のページの見せ方: 小瓶／当時の網 */
+export type ResultMode = 'vial' | 'net'
+/** 密閉の演出中 */
+export type Sealing = { work: api.Work; vessel: api.Vessel }
 export type { LabelMode, LineGroup, Marker, Segment } from './layout'
 export const MAX_START = 5 // 始まりの言葉の数（バックエンドの MAX_START_WORDS と同じ）
 export const LEVEL_COUNT = 5 // 意外さのつまみの段の数（バックエンドの RANDOM_RATES と同じ）
@@ -74,7 +76,10 @@ export function useIdea(size: Size, tuning: Tuning) {
   const [memo, setMemoState] = useState('') // 作りかけのメモ
   const [results, setResults] = useState<api.ResultSummary[] | null>(null) // 完成品の一覧（null は読み込み中）
   const [resultWork, setResultWork] = useState<api.Work | null>(null) // いま開いている完成品
-  const [resultMode, setResultModeState] = useState<ResultMode>('stars') // 完成品のページの見せ方
+  const [resultMode, setResultModeState] = useState<ResultMode>('vial') // 完成品のページの見せ方
+  const [sealing, setSealing] = useState<Sealing | null>(null) // 密閉の演出中
+  const [sealRed, setSealRed] = useState(false) // 演出の中で、栓が閉じて画面モードが赤へ移ったか
+  const sealingRef = useRef<Sealing | null>(null)
   const [draft, setDraft] = useState<api.Work | null>(null) // 続きから: 一時ストック（作りかけの作業）
   const [undo, setUndo] = useState<Undo | null>(null) // 「全部外す」の「元に戻す」
   const [grow, setGrow] = useState<Grow | null>(null) // ピックで伸びている途中の線
@@ -160,6 +165,10 @@ export function useIdea(size: Size, tuning: Tuning) {
       alive = false
     }
   }, [])
+
+  useEffect(() => {
+    sealingRef.current = sealing
+  }, [sealing])
 
   useEffect(() => {
     workIdRef.current = net?.work.id ?? null
@@ -698,7 +707,7 @@ export function useIdea(size: Size, tuning: Tuning) {
   /** 一覧の「戻る」: 一覧を開く前の画面へ */
   const closeResults = useCallback(() => {
     const to = returnTo.current
-    setScreen((to === 'net' || to === 'cut') && !net ? 'prep' : to)
+    setScreen((to === 'net' || to === 'cut' || to === 'vessel') && !net ? 'prep' : to)
   }, [net])
 
   /** 完成品のページに入る（開く前の網のカメラは覚えておく） */
@@ -706,7 +715,7 @@ export function useIdea(size: Size, tuning: Tuning) {
     (work: api.Work) => {
       savedCamera.current = cameraRef.current
       setResultWork(work)
-      setResultModeState('stars')
+      setResultModeState('vial')
       setCameraNow(fitResult(work))
       setScreen('result')
     },
@@ -736,38 +745,64 @@ export function useIdea(size: Size, tuning: Tuning) {
     showResults()
   }, [setCameraNow, showResults])
 
-  /** 削る画面の「完成」: 確認してから、保存の順番待ちが終わるのを待って、完成品にする */
+  /** 削る画面の「完成」: 確認してから、瓶を選ぶ画面へ進む（まだ完成にはしない） */
   const completeCurrent = useCallback(async () => {
     if (!net || busy) return
     if (remaining < 1 || remaining > MAX_RESULT_WORDS) return
-    if (!(await ask('完成にすると、この作業はもう変えられません。よいですか', '完成にする'))) return
-    setBusy(true)
-    try {
-      await chain.current // ピック・外した語・メモの保存が、全部終わってから
-      const work = await api.completeWork(net.work.id)
-      // 作りかけは片付ける
-      workIdRef.current = null
-      picksRef.current = []
-      cutRef.current = []
-      memoRef.current = ''
-      setNet(null)
-      setDraft(null)
-      setPicksState([])
-      setCutState([])
-      setMemoState('')
-      setUndo(null)
-      setGrow(null)
-      setInputs([''])
-      resetCandidates()
-      setLevel(0)
-      returnTo.current = 'prep'
-      showResult(work)
-    } catch (e) {
-      showNotice(message(e))
-    } finally {
-      setBusy(false)
-    }
-  }, [net, busy, remaining, showResult, showNotice, ask, resetCandidates])
+    if (!(await ask('完成にすると、この作業はもう変えられません。よいですか', '瓶を選ぶ'))) return
+    setScreen('vessel')
+  }, [net, busy, remaining, ask])
+
+  /** 瓶を選ぶ画面の「戻る」: 削る画面へ戻る */
+  const cancelVessel = useCallback(() => setScreen('cut'), [])
+
+  /** 瓶を選んで完成の API を呼び、密閉の演出を始める（動きを減らす設定ではすぐ詳細ページへ） */
+  const chooseVessel = useCallback(
+    async (vessel: api.Vessel) => {
+      if (!net || busy) return
+      setBusy(true)
+      try {
+        await chain.current // ピック・外した語・メモの保存が、全部終わってから
+        const work = await api.completeWork(net.work.id, vessel)
+        // 作りかけは片付ける
+        workIdRef.current = null
+        picksRef.current = []
+        cutRef.current = []
+        memoRef.current = ''
+        setNet(null)
+        setDraft(null)
+        setPicksState([])
+        setCutState([])
+        setMemoState('')
+        setUndo(null)
+        setGrow(null)
+        setInputs([''])
+        resetCandidates()
+        setLevel(0)
+        returnTo.current = 'prep'
+        if (reducedMotion()) {
+          showResult(work)
+        } else {
+          setSealRed(false)
+          setSealing({ work, vessel })
+        }
+      } catch (e) {
+        showNotice(message(e))
+      } finally {
+        setBusy(false)
+      }
+    },
+    [net, busy, showResult, showNotice, resetCandidates],
+  )
+
+  const turnSealRed = useCallback(() => setSealRed(true), [])
+
+  const finishSealing = useCallback(() => {
+    const cur = sealingRef.current
+    setSealing(null)
+    setSealRed(false)
+    if (cur) showResult(cur.work)
+  }, [showResult])
 
   const onNetResult = screen === 'result' && resultMode === 'net' && resultScene !== null
 
@@ -776,6 +811,16 @@ export function useIdea(size: Size, tuning: Tuning) {
     const nodes = onNetResult && resultWork ? resultWork.nodes : (net?.work.nodes ?? [])
     return new Map(nodes.map((n) => [n.text, n.attrs]))
   }, [onNetResult, resultWork, net])
+
+  /** 作業中・完成品の言葉の属性（小瓶の層と立体に使う） */
+  const workAttrsByWord = useMemo(
+    () => new Map((net?.work.nodes ?? []).map((n) => [n.text, n.attrs])),
+    [net],
+  )
+  const resultAttrsByWord = useMemo(
+    () => new Map((resultWork?.nodes ?? []).map((n) => [n.text, n.attrs])),
+    [resultWork],
+  )
 
   return {
     screen,
@@ -823,6 +868,12 @@ export function useIdea(size: Size, tuning: Tuning) {
     memo,
     setMemo: applyMemo,
     completeCurrent,
+    cancelVessel,
+    chooseVessel,
+    sealing,
+    sealRed,
+    turnSealRed,
+    finishSealing,
     results,
     openResults,
     closeResults,
@@ -837,6 +888,8 @@ export function useIdea(size: Size, tuning: Tuning) {
     attrTuning: tuning.attr,
     effectTuning: tuning.effect,
     attrsByWord,
+    workAttrsByWord,
+    resultAttrsByWord,
     pan,
     zoom,
     showAll,
