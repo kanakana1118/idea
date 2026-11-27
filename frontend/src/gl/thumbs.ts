@@ -4,8 +4,8 @@ import { segmentGroups, type ThumbScene } from '../layout'
 import type { LineBatch } from './lines'
 import { GlView } from './view'
 
-/** 星座の絵を、場面（thumbScene）ごとに1枚の画像（PNG の data URL）にする。WebGL が使えないときは null */
-export function renderThumbs(scenes: ThumbScene[]): string[] | null {
+/** 星座の絵を、場面（thumbScene）ごとに1枚の画像（PNG の data URL）にする。dpr を省くと画面の倍率。WebGL が使えないときは null */
+export function renderThumbs(scenes: ThumbScene[], dpr?: number): string[] | null {
   if (scenes.length === 0) return []
   const canvas = document.createElement('canvas')
   let view: GlView
@@ -27,6 +27,7 @@ export function renderThumbs(scenes: ThumbScene[]): string[] | null {
         camera: { cx: sc.size.w / 2, cy: sc.size.h / 2, scale: 1 },
         labels: sc.labels,
         dots: sc.dots,
+        dpr,
       })
       return canvas.toDataURL('image/png')
     })

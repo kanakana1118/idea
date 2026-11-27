@@ -644,6 +644,8 @@ export type ThumbInput = {
   startWords: string[]
   words: string[] // 削った後の語（残した語）
   dotAlpha: number // 外した語の点の濃さ
+  size?: Size // 絵の大きさ（省くと THUMB_W × THUMB_H。016 の PNG の書き出しで大きく描く）
+  font?: number // 始まりの言葉の文字の大きさ（省くと THUMB_FONT）
 }
 export type ThumbScene = { trail: Segment[]; bone: Segment[]; dots: DotDraw[]; labels: LabelDraw[]; size: Size }
 
@@ -653,7 +655,8 @@ export type ThumbScene = { trail: Segment[]; bone: Segment[]; dots: DotDraw[]; l
  * 両端とも残した語なら trail、片方でも外した語なら bone
  */
 export function thumbScene(input: ThumbInput): ThumbScene {
-  const size = { w: THUMB_W, h: THUMB_H }
+  const size = input.size ?? { w: THUMB_W, h: THUMB_H }
+  const font = input.font ?? THUMB_FONT
   const kept = new Set(input.words)
   const starts = new Set(input.startWords)
   const world = new Map<string, Point>()
@@ -688,10 +691,10 @@ export function thumbScene(input: ThumbInput): ThumbScene {
     const alpha = kept.has(word) ? 1 : input.dotAlpha
     if (starts.has(word)) {
       // 文字が絵の縁で切れないように、絵の中に収める
-      const box = wordSize(word, THUMB_FONT)
+      const box = wordSize(word, font)
       const sx = Math.min(size.w - box.w / 2, Math.max(box.w / 2, p.x))
       const sy = Math.min(size.h - box.h / 2, Math.max(box.h / 2, p.y))
-      labels.push({ text: word, font: THUMB_FONT, bold: true, color: 'text', alpha, sx, sy })
+      labels.push({ text: word, font, bold: true, color: 'text', alpha, sx, sy })
     } else {
       dots.push({ sx: p.x, sy: p.y, alpha })
     }

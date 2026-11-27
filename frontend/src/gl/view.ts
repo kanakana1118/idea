@@ -64,6 +64,7 @@ export type Frame = {
   tags?: TagDraw[] // お気に入りの荷札（省くと無し）
   attr?: AttrTuning // 属性の色の数（省くと、輪郭光もまわりの光も無し）
   particles?: ParticleDraw[] // 粒子（省くと無し）
+  dpr?: number // 画素の倍率（省くと画面の倍率。PNG の書き出しで、決まった画素数にするとき）
 }
 
 const DOT_HALO_RADIUS = DOT_RADIUS * 2.4 // 背景に沈む点の淡い輪の半径（px）
@@ -356,8 +357,8 @@ export class GlView {
       })
   }
 
-  private fit(size: Size) {
-    const dpr = window.devicePixelRatio || 1
+  private fit(size: Size, dprIn?: number) {
+    const dpr = dprIn ?? (window.devicePixelRatio || 1)
     if (dpr !== this.dpr) {
       this.dpr = dpr
       this.clearTexts() // 文字の絵は、画素の数に合わせて作るので、作り直す
@@ -392,7 +393,7 @@ export class GlView {
   /** 1回描く */
   render(frame: Frame) {
     const { size, camera, labels, dots } = frame
-    this.fit(size)
+    this.fit(size, frame.dpr)
     // 世界のカメラ: 見える範囲を、カメラの中心と拡大率から決める
     const hw = size.w / 2 / camera.scale
     const hh = size.h / 2 / camera.scale

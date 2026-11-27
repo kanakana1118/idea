@@ -10,13 +10,18 @@ import { Prep } from './components/Prep'
 import { ResultList } from './components/ResultList'
 import { ResultPanel } from './components/ResultPanel'
 import { ResumeChoice } from './components/ResumeChoice'
+import { SealOverlay } from './components/SealOverlay'
 import { Status } from './components/Status'
+import { VesselPicker } from './components/VesselPicker'
+import { VialPanel } from './components/VialPanel'
 import { ZoomButtons } from './components/ZoomButtons'
+import type { Work } from './api'
 import { colorByWord } from './attrColor'
 import { PANEL_W } from './layout'
 import { STAGE_MS } from './motion'
 import { refineMix, stageOf } from './stage'
 import { COLOR_STYLE_ID, FILE_TUNING, stageCss, type Tuning } from './tuning'
+import { vialScene } from './vial'
 import {
   LEVEL_COUNT,
   MAX_MEMO,
@@ -48,6 +53,25 @@ function App() {
   // 星座（削る画面・詳細ページ）の、言葉ごとの属性の色
   const cutGlows = useMemo(() => colorByWord(idea.work?.nodes ?? [], tuning.attr.chroma), [idea.work, tuning.attr.chroma])
   const resultGlows = useMemo(() => colorByWord(idea.resultWork?.nodes ?? [], tuning.attr.chroma), [idea.resultWork, tuning.attr.chroma])
+
+  // 小瓶（詳細ページの右の欄・密閉の演出）。言葉の属性は、その作業の網の言葉から
+  const vialOf = useCallback(
+    (work: Pick<Work, 'start_words' | 'nodes' | 'result'>) =>
+      work.result
+        ? vialScene({
+            vessel: work.result.vessel,
+            startWords: work.start_words,
+            words: work.result.words,
+            attrsByWord: new Map(work.nodes.map((n) => [n.text, n.attrs])),
+            tuning: tuning.vial,
+            chroma: tuning.attr.chroma,
+            threshold: tuning.effect.threshold,
+          })
+        : null,
+    [tuning.vial, tuning.attr.chroma, tuning.effect.threshold],
+  )
+  const resultVial = useMemo(() => (idea.resultWork ? vialOf(idea.resultWork) : null), [idea.resultWork, vialOf])
+  const sealVial = useMemo(() => (idea.sealing ? vialOf(idea.sealing.work) : null), [idea.sealing, vialOf])
 
   // 色: tuning.json の値から作った CSS を、<style>（main.tsx が入れた）に入れ直す
   useEffect(() => {
@@ -89,7 +113,7 @@ function App() {
 
   // 画面モード: <html> に data-stage（純化のときは --refine-mix も）を付けると、index.css の色と角の丸みが切り替わる。
   // 切り替わった直後の STAGE_MS のあいだだけ data-switching を付けて、滑らかに移す
-  const stage = stageOf(idea.screen)
+  const stage = stageOf(idea.screen, idea.sealing?.capped ?? false)
   const mix = stage === 'refine' ? refineMix(idea.cutTotal, idea.remaining) : null
   useEffect(() => {
     const root = document.documentElement
@@ -123,6 +147,7 @@ function App() {
             </button>
           </>
         ) : null}
+        {idea.screen === 'vessel' && idea.work ? <p className="title">{idea.work.start_words.join('・')}</p> : null}
         {idea.screen === 'result' && idea.resultWork ? (
           <>
             <p className="title">{idea.resultWork.start_words.join('・')}</p>
@@ -195,6 +220,9 @@ function App() {
         <ResultList
           results={idea.results}
           dotAlpha={tuning.cut.dotAlpha}
+          vialTuning={tuning.vial}
+          chroma={tuning.attr.chroma}
+          threshold={tuning.effect.threshold}
           colorsKey={colorsKey}
           onOpen={(id) => void idea.openResult(id)}
           onBack={idea.closeResults}
@@ -204,6 +232,19 @@ function App() {
         <>
           {idea.resultWork.result && (
             <ResultPanel result={idea.resultWork.result} favorites={idea.favoriteSet} onFavorite={idea.toggleFavorite} />
+          )}
+          {resultVial && (
+            <VialPanel
+              work={idea.resultWork}
+              scene={resultVial}
+              dotAlpha={tuning.cut.dotAlpha}
+              colors={{
+                bg: tuning.colors.stages.done.bg ?? '#0e0b0d',
+                text: tuning.colors.stages.done.text ?? '#ece6e6',
+                sub: tuning.colors.stages.done.trail ?? '#6e6567',
+              }}
+              notify={notify}
+            />
           )}
           {idea.resultMode === 'net' ? (
             <ZoomButtons
@@ -221,7 +262,7 @@ function App() {
                 starts={idea.resultWork.start_words}
                 size={size}
                 left={PANEL_W}
-                right={0}
+                right={PANEL_W}
                 startFont={tuning.text.startFont}
                 wordFont={tuning.text.wordFont}
                 cutTuning={tuning.cut}
@@ -276,6 +317,21 @@ function App() {
           favorites={idea.favoriteSet}
           onToggle={idea.toggleCut}
         />
+      )}
+      {idea.screen === 'vessel' && idea.vesselSample && (
+        <VesselPicker
+          sample={idea.vesselSample}
+          vialTuning={tuning.vial}
+          chroma={tuning.attr.chroma}
+          threshold={tuning.effect.threshold}
+          colorsKey={colorsKey}
+          busy={idea.busy}
+          onChoose={(vessel) => void idea.chooseVessel(vessel)}
+          onBack={idea.cancelVessel}
+        />
+      )}
+      {idea.sealing && sealVial && (
+        <SealOverlay scene={sealVial} sealMs={tuning.vial.sealMs} onCap={idea.capSeal} onDone={idea.finishSeal} />
       )}
       {debugOpen && (
         <DebugPanel

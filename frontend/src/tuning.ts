@@ -1,9 +1,10 @@
 // 調整できる数と色（デバッグ画面。010）。初期値は tuning.json の1か所。デバッグ画面の「コードに書き込む」が、その json を書き換える。
-// 計算（cleanTuning・stageCss など）は純粋な関数。015 から先の段は、自分の数を tuning.json と TUNING_FIELDS に足す。
+// 計算（cleanTuning・stageCss など）は純粋な関数。015 から先の段は、自分の数を tuning.json と TUNING_FIELDS に足す（016 は vial）。
 import tuningJson from './tuning.json'
 import type { LabelMode, WidthMethod } from './layout'
 import type { AttrTuning } from './attrColor'
 import type { EffectTuning } from './effects'
+import type { VialTuning } from './vial'
 import type { Stage } from './stage'
 
 export type { Stage }
@@ -23,6 +24,7 @@ export type Tuning = {
   cut: { gap: number; maxScale: number; dotAlpha: number; hoverAlpha: number; boneAlpha: number }
   attr: AttrTuning
   effect: EffectTuning
+  vial: VialTuning
   colors: { yellow: string; red: string; stages: Record<Stage, StageColors> }
 }
 
@@ -59,7 +61,7 @@ export type NumberField = { kind: 'number'; group: Group; path: Path; label: str
 export type ChoiceField = { kind: 'choice'; group: Group; path: Path; label: string; options: [string, string][]; now: boolean }
 export type Field = NumberField | ChoiceField
 /** now は「その場で効く」（false は、次の生成・作り直しで効く） */
-export type Group = '網' | '線' | '文字とカメラ' | '削る' | '属性の色' | 'エフェクト'
+export type Group = '網' | '線' | '文字とカメラ' | '削る' | '属性の色' | 'エフェクト' | '小瓶'
 
 const num = (group: Group, path: Path, label: string, min: number, max: number, step: number, now = true): NumberField => ({
   kind: 'number', group, path, label, min, max, step, now,
@@ -101,6 +103,13 @@ export const TUNING_FIELDS: Field[] = [
   num('エフェクト', ['effect', 'particleSpeed'], '粒子の速さ', 0, 4, 0.1),
   num('エフェクト', ['effect', 'particleSize'], '粒子の大きさ（px）', 1, 12, 0.5),
   num('エフェクト', ['effect', 'particleRange'], '粒子が舞う範囲（px）', 10, 120, 5),
+  num('小瓶', ['vial', 'fill'], '液面の高さ（瓶の中の割合）', 0.3, 0.95, 0.01),
+  num('小瓶', ['vial', 'blur'], '層の境目のぼかし', 0, 1, 0.05),
+  num('小瓶', ['vial', 'startSize'], '始まりの言葉の立体の大きさ（瓶の幅に対して）', 0.1, 0.5, 0.01),
+  num('小瓶', ['vial', 'wordSize'], '残した語の立体の大きさ', 0.05, 0.3, 0.01),
+  num('小瓶', ['vial', 'spin'], '回る速さ', 0, 2, 0.05),
+  num('小瓶', ['vial', 'float'], '漂う幅', 0, 0.1, 0.005),
+  num('小瓶', ['vial', 'sealMs'], '密閉の演出の長さ（ms）', 1000, 8000, 100),
 ]
 
 export function getPath(obj: unknown, path: Path): unknown {

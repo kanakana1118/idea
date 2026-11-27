@@ -47,7 +47,7 @@
   }
 }
 
-:root[data-switching] :is(body, button, input, textarea, .panel, .dot, .gl-probe) {
+:root[data-switching] :is(body, button, input, textarea, .panel, .dot, .gl-probe, .seal-overlay) {
   transition:
     background-color var(--dur-stage),
     color var(--dur-stage),
@@ -682,7 +682,7 @@ button.on {
 
 /* ---- 完成品の棚（012。錬金術師の棚。カードは棚板の上に立つ） ---- */
 .results-screen {
-  --card-w: 232px;
+  --card-w: 332px; /* 小瓶の絵（100px）＋星座の絵（216px）＋余白 */
   --pitch: 252px; /* 棚の1段の高さ。棚板は、各段のいちばん下の 2px */
   --board: 2px;
   position: fixed;
@@ -747,13 +747,28 @@ button.shelf-card {
   border-radius: var(--radius-panel);
 }
 
-.shelf-thumb {
-  display: block;
-  width: 216px;
-  height: 132px;
+/* 絵の段: 小瓶は、星座の絵の左に立てる（下の線が、カードの中の小さな棚板） */
+.shelf-pics {
+  display: flex;
+  align-items: flex-end;
   border-bottom: 1px solid var(--line-faint);
 }
 
+.shelf-vial {
+  display: block;
+  flex: none;
+  width: 100px;
+  height: 132px;
+}
+
+.shelf-thumb {
+  display: block;
+  flex: none;
+  width: 216px;
+  height: 132px;
+}
+
+.shelf-vial img,
 .shelf-thumb img {
   display: block;
 }
@@ -768,6 +783,94 @@ button.shelf-card {
 .shelf-date {
   font-size: 12px;
   color: var(--trail);
+}
+
+/* ---- 小瓶（016） ---- */
+/* 詳細ページの右の欄: 動く小瓶と、書き出しのボタン */
+.vial-view {
+  position: relative;
+  flex: none;
+  width: 100%;
+  height: 260px;
+}
+
+.vial-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.vial-view .gl-failed {
+  position: static;
+  transform: none;
+  font-size: 12px;
+}
+
+/* 瓶を選ぶ画面（純化（黄）のまま） */
+.vessel-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: 64px 16px 16px;
+  overflow-y: auto;
+}
+
+.vessel-picker {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 20px 24px;
+}
+
+.vessel-picker h1 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.vessel-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+button.vessel-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--radius-panel);
+}
+
+.vessel-thumb {
+  display: block;
+  width: 150px;
+  height: 198px;
+}
+
+.vessel-thumb img {
+  display: block;
+}
+
+/* 密閉の演出（全面。押すと飛ばせる）。栓をすると画面モードが完成（赤）になり、背景も移り変わる */
+.seal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  background: var(--bg);
+  cursor: pointer;
+}
+
+.seal-view {
+  position: absolute;
+  inset: 24px;
 }
 
 /* 完成品のページの、見せ方の切り替え（星座／当時の網） */

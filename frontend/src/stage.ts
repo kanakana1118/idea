@@ -3,13 +3,15 @@ import { MAX_RESULT_WORDS, type Screen } from './useIdea'
 /** 画面モード（4段階）。準備＝黒・探索＝白・純化（削る）＝黄・完成＝赤。色と角の丸みは index.css の data-stage で切り替える */
 export type Stage = 'prep' | 'explore' | 'refine' | 'done'
 
-/** 今の画面が、どの画面モードか */
-export function stageOf(screen: Screen): Stage {
+/** 今の画面が、どの画面モードか。sealed は、密閉の演出で栓をした後か（瓶を選ぶ画面は、栓をするまで純化のまま） */
+export function stageOf(screen: Screen, sealed = false): Stage {
   switch (screen) {
     case 'net':
       return 'explore'
     case 'cut':
       return 'refine'
+    case 'vessel':
+      return sealed ? 'done' : 'refine'
     case 'results':
     case 'result':
       return 'done'

@@ -1,4 +1,4 @@
-// 画面の状態と操作（続きから → 準備 → 網 ⇄ 削る）。画面の部品（components/）は、ここから受け取った値を描くだけにする。
+// 画面の状態と操作（続きから → 準備 → 網 ⇄ 削る → 瓶を選ぶ → 密閉の演出 → 完成品）。画面の部品（components/）は、ここから受け取った値を描くだけにする。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as api from './api'
 import { MOVE_MS, reducedMotion } from './motion'
@@ -25,7 +25,7 @@ import {
 
 export type { Size } from './layout'
 
-export type Screen = 'resume' | 'prep' | 'net' | 'cut' | 'results' | 'result'
+export type Screen = 'resume' | 'prep' | 'net' | 'cut' | 'vessel' | 'results' | 'result'
 /** 完成品のページの見せ方: 星座（削る直前の形）／当時の網 */
 export type ResultMode = 'stars' | 'net'
 export type { LabelMode, LineGroup, Marker, Segment } from './layout'
@@ -42,6 +42,8 @@ export type Confirm = { message: string; okLabel: string }
 type Undo = { picks: api.PickItem[]; cut: string[] }
 /** ピックで伸びている途中の線（辿った線の最後の1本）と、伸び始めた時刻（performance.now） */
 export type Grow = { seg: Segment; start: number }
+/** 密閉の演出の途中: 完成した作業・選んだ瓶・栓をした後か（栓をしたら、画面モードが完成（赤）になる） */
+export type Sealing = { work: api.Work; vessel: api.Vessel; capped: boolean }
 
 const NO_SCENE: NetScene = { markers: [], lines: [], trailLines: [], nearLines: [] }
 
@@ -78,6 +80,7 @@ export function useIdea(size: Size, tuning: Tuning) {
   const [draft, setDraft] = useState<api.Work | null>(null) // 続きから: 一時ストック（作りかけの作業）
   const [undo, setUndo] = useState<Undo | null>(null) // 「全部外す」の「元に戻す」
   const [grow, setGrow] = useState<Grow | null>(null) // ピックで伸びている途中の線
+  const [sealing, setSealing] = useState<Sealing | null>(null) // 密閉の演出の途中
   const [net, setNet] = useState<Net | null>(null)
   const [busy, setBusy] = useState(false)
   const [camera, setCamera] = useState<Camera>(() => homeCamera([]))
@@ -280,12 +283,9 @@ export function useIdea(size: Size, tuning: Tuning) {
     [size, lineLength, range],
   )
 
-  /** 完成品のページのカメラ: 点が全部入る形（左の欄を除いた所の真ん中に） */
+  /** 完成品のページのカメラ: 点が全部入る形（左の欄と右の小瓶の欄を除いた所の真ん中に。左右の幅は同じなので、真ん中は画面の真ん中） */
   const fitPanel = useCallback(
-    (points: Point[]): Camera => {
-      const cam = fitCamera(points, { w: Math.max(1, size.w - PANEL_W), h: size.h }, undefined, range)
-      return { ...cam, cx: cam.cx - PANEL_W / 2 / cam.scale }
-    },
+    (points: Point[]): Camera => fitCamera(points, { w: Math.max(1, size.w - PANEL_W * 2), h: size.h }, undefined, range),
     [size, range],
   )
 
@@ -698,7 +698,7 @@ export function useIdea(size: Size, tuning: Tuning) {
   /** 一覧の「戻る」: 一覧を開く前の画面へ */
   const closeResults = useCallback(() => {
     const to = returnTo.current
-    setScreen((to === 'net' || to === 'cut') && !net ? 'prep' : to)
+    setScreen((to === 'net' || to === 'cut' || to === 'vessel') && !net ? 'prep' : to)
   }, [net])
 
   /** 完成品のページに入る（開く前の網のカメラは覚えておく） */
@@ -736,38 +736,73 @@ export function useIdea(size: Size, tuning: Tuning) {
     showResults()
   }, [setCameraNow, showResults])
 
-  /** 削る画面の「完成」: 確認してから、保存の順番待ちが終わるのを待って、完成品にする */
+  /** 削る画面の「完成」: 確認してから、瓶を選ぶ画面へ（まだ完成にはしない） */
   const completeCurrent = useCallback(async () => {
     if (!net || busy) return
     if (remaining < 1 || remaining > MAX_RESULT_WORDS) return
     if (!(await ask('完成にすると、この作業はもう変えられません。よいですか', '完成にする'))) return
-    setBusy(true)
-    try {
-      await chain.current // ピック・外した語・メモの保存が、全部終わってから
-      const work = await api.completeWork(net.work.id)
-      // 作りかけは片付ける
-      workIdRef.current = null
-      picksRef.current = []
-      cutRef.current = []
-      memoRef.current = ''
-      setNet(null)
-      setDraft(null)
-      setPicksState([])
-      setCutState([])
-      setMemoState('')
-      setUndo(null)
-      setGrow(null)
-      setInputs([''])
-      resetCandidates()
-      setLevel(0)
-      returnTo.current = 'prep'
-      showResult(work)
-    } catch (e) {
-      showNotice(message(e))
-    } finally {
-      setBusy(false)
+    setScreen('vessel')
+  }, [net, busy, remaining, ask])
+
+  /** 瓶を選ぶ画面の「戻る」: 削る画面へ */
+  const cancelVessel = useCallback(() => setScreen('cut'), [])
+
+  /** 瓶を選ぶ: 保存の順番待ちが終わるのを待って、選んだ瓶で完成品にし、密閉の演出を始める（動きを減らす設定では、すぐ完成品のページ） */
+  const chooseVessel = useCallback(
+    async (vessel: api.Vessel) => {
+      if (!net || busy || screenRef.current !== 'vessel') return
+      setBusy(true)
+      try {
+        await chain.current // ピック・外した語・メモの保存が、全部終わってから
+        const work = await api.completeWork(net.work.id, vessel)
+        // 作りかけは片付ける
+        workIdRef.current = null
+        picksRef.current = []
+        cutRef.current = []
+        memoRef.current = ''
+        setNet(null)
+        setDraft(null)
+        setPicksState([])
+        setCutState([])
+        setMemoState('')
+        setUndo(null)
+        setGrow(null)
+        setInputs([''])
+        resetCandidates()
+        setLevel(0)
+        returnTo.current = 'prep'
+        if (reducedMotion()) showResult(work)
+        else setSealing({ work, vessel, capped: false })
+      } catch (e) {
+        showNotice(message(e))
+      } finally {
+        setBusy(false)
+      }
+    },
+    [net, busy, showResult, showNotice, resetCandidates],
+  )
+
+  /** 密閉の演出で、栓をした（ここから画面モードが完成（赤）になる） */
+  const capSeal = useCallback(() => setSealing((cur) => (cur && !cur.capped ? { ...cur, capped: true } : cur)), [])
+
+  /** 密閉の演出が終わった（または、押して飛ばした）: 完成品のページへ */
+  const finishSeal = useCallback(() => {
+    const cur = sealing
+    if (!cur) return
+    setSealing(null)
+    showResult(cur.work)
+  }, [sealing, showResult])
+
+  /** 瓶を選ぶ画面の見本: 残す語（最初にピックした順）・始まりの言葉・属性 */
+  const vesselSample = useMemo(() => {
+    if (!net) return null
+    const cutSet = new Set(cut)
+    return {
+      startWords: net.work.start_words,
+      words: cutTargets.map((p) => p.word).filter((w) => !cutSet.has(w)),
+      attrsByWord: new Map(net.work.nodes.map((n) => [n.text, n.attrs])),
     }
-  }, [net, busy, remaining, showResult, showNotice, ask, resetCandidates])
+  }, [net, cut, cutTargets])
 
   const onNetResult = screen === 'result' && resultMode === 'net' && resultScene !== null
 
@@ -823,6 +858,12 @@ export function useIdea(size: Size, tuning: Tuning) {
     memo,
     setMemo: applyMemo,
     completeCurrent,
+    cancelVessel,
+    chooseVessel,
+    vesselSample,
+    sealing,
+    capSeal,
+    finishSeal,
     results,
     openResults,
     closeResults,
