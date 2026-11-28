@@ -11,9 +11,9 @@ from datetime import datetime, timedelta, timezone
 
 import numpy as np
 
-from . import config, db, embed, vectors
+from . import attrs, config, db, embed, vectors
 
-# ---- 数の定数（デバッグ画面ができるまで、ここで変える） ----
+# ---- 数の定数（API で省いたときの値。画面から渡す初期値は frontend/src/tuning.json。デバッグ画面で変えて書き込む） ----
 MAX_START_WORDS = 5  # 始まりの言葉の数
 MAX_LEN = 50  # 1語の長さ
 DEFAULT_DEPTH = 2  # 段の数
@@ -279,6 +279,7 @@ def create_work(
     branches: int,
     random_rate: float,
     seed: int,
+    near_score: float = NEAR_START_SCORE,
 ) -> dict:
     """網を作って保存する。前の作業中の網は、線ごと消す。作業の形（notice 付き）を返す。
     最初は、始まりの言葉の1段目だけ作る（あとは expand_work で、言葉を選ぶたびに広げる）。"""
@@ -296,7 +297,13 @@ def create_work(
             json.dumps(words, ensure_ascii=False),
             seed,
             json.dumps(
-                {"depth": depth, "branches": branches, "level": level, "random_rate": random_rate}
+                {
+                    "depth": depth,
+                    "branches": branches,
+                    "level": level,
+                    "random_rate": random_rate,
+                    "near_score": near_score,
+                }
             ),
             config.embed_model(),
             datetime.now(JST).isoformat(timespec="seconds"),
@@ -329,8 +336,9 @@ def _add_near_starts(
     word_id: dict[str, int],
     start_words: list[str],
     forced: dict[str, dict[str, float]],
+    near_score: float = NEAR_START_SCORE,
 ) -> None:
-    """各言葉に near_starts を付ける: 近さ（cos類似度）が NEAR_START_SCORE 以上の始まりの言葉と、その点数。
+    """各言葉に near_starts を付ける: 近さ（cos類似度）が near_score 以上の始まりの言葉と、その点数。
     forced（保存した、始まりの言葉への線。現在地と始まりの言葉の双方に近い言葉）は、近さによらず入れる。
     始まりの言葉・親が始まりの言葉のときのその親（すでに線がある）は、入れない。"""
     for node in nodes:
@@ -348,10 +356,20 @@ def _add_near_starts(
         found = {
             w: round(float(x), 3)
             for (w, _), x in zip(starts, scores)
-            if x >= NEAR_START_SCORE and w != node["parent"]
+            if x >= near_score and w != node["parent"]
         }
         found.update(forced.get(node["text"], {}))
         node["near_starts"] = [{"start": w, "score": x} for w, x in found.items() if w != node["parent"]]
+
+
+def get_picks(conn: sqlite3.Connection, work_id: int) -> list[dict]:
+    """ピック（押した順）。[{word, x, y}]。"""
+    rows = conn.execute(
+        "SELECT w.text, p.x, p.y FROM picks p JOIN words w ON w.id = p.word_id "
+        "WHERE p.work_id = ? ORDER BY p.ord",
+        (work_id,),
+    ).fetchall()
+    return [{"word": r["text"], "x": r["x"], "y": r["y"]} for r in rows]
 
 
 def get_result(conn: sqlite3.Connection, work_id: int) -> dict | None:
@@ -404,18 +422,17 @@ def get_work(conn: sqlite3.Connection, work_id: int, notice: str | None = None) 
     for r in rows:
         if r["parent"] in start_set and r["child"] not in start_set and first_parent.get(r["child"]) != r["parent"]:
             forced.setdefault(r["child"], {})[r["parent"]] = round(r["score"], 3)
-    _add_near_starts(conn, nodes, word_id, start_words, forced)
-    pick_rows = conn.execute(
-        "SELECT w.text, p.x, p.y FROM picks p JOIN words w ON w.id = p.word_id "
-        "WHERE p.work_id = ? ORDER BY p.ord",
-        (work_id,),
-    ).fetchall()
+    found = attrs.get_attrs(conn, [word_id[n["text"]] for n in nodes if n["text"] in word_id])
+    for n in nodes:
+        n["attrs"] = found[word_id[n["text"]]] if n["text"] in word_id else attrs.empty_attrs()
+    settings = json.loads(work["settings"])
+    _add_near_starts(conn, nodes, word_id, start_words, forced, settings.get("near_score", NEAR_START_SCORE))
     return {
         "id": work["id"],
         "status": work["status"],
         "start_words": start_words,
         "seed": work["seed"],
-        "settings": json.loads(work["settings"]),
+        "settings": settings,
         "model": work["model"],
         "created_at": work["created_at"],
         "nodes": nodes,
@@ -428,7 +445,7 @@ def get_work(conn: sqlite3.Connection, work_id: int, notice: str | None = None) 
             }
             for r in rows
         ],
-        "picks": [{"word": r["text"], "x": r["x"], "y": r["y"]} for r in pick_rows],
+        "picks": get_picks(conn, work_id),
         "cut": json.loads(work["cut_words"]),
         "memo": work["memo"],
         "result": get_result(conn, work_id),

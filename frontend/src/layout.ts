@@ -1,27 +1,57 @@
 // 網の配置・線の太さ・カメラの計算。画面の部品から分けた、純粋な関数だけを置く（状態も DOM も触らない）。
 // 座標は「世界の座標」（ピクセル単位の x, y）。カメラの cx, cy は、画面の真ん中に来る世界の点。
 import type { PickItem, Work, WorkEdge } from './api'
+import { attrRgb, type Rgb } from './attrColor'
+import tuning from './tuning.json'
 
 export type Point = { x: number; y: number }
 export type Size = { w: number; h: number }
 export type Camera = { cx: number; cy: number; scale: number }
 
+/** 線。太さの段（0〜9）ごとに、[x1, y1, x2, y2, …] を並べた配列 */
+export type LineGroup = { width: number; alpha: number; coords: Float32Array }
+/** 描く言葉。priority の小さい順に、文字の場所を取る（重ならないものだけ出すとき） */
+export type Marker = {
+  text: string
+  x: number
+  y: number
+  index: number
+  start: boolean
+  current: boolean
+  font: number
+  bold: boolean
+  color: 'accent' | 'text' | 'word' | 'current'
+  alpha: number
+  /** 属性の色。ピックしていない語の文字の色（省くか null なら、color の色） */
+  tint?: Rgb | null
+  /** 属性の色。ピックした語のまわりの光の色（文字は color の読みやすい色のまま） */
+  glow?: Rgb | null
+}
+/** 線分（星座の線・始まりの言葉への線） */
+export type Segment = { x1: number; y1: number; x2: number; y2: number; width: number; alpha: number; to?: string }
+/** 文字の間引き方: N 個に1個（拡大率で決まる）／重ならないものだけ出す（画面の上で重なる文字を点にする） */
+export type LabelMode = 'step' | 'free'
+
 // ---- 数の定数 ----
-export const START_FONT = 20 // 始まりの言葉の文字の大きさ（px）
-export const WORD_FONT = 14 // ほかの言葉
+// 数の初期値は tuning.json の1か所（デバッグ画面で変えて、書き込む）
+export const START_FONT = tuning.text.startFont // 始まりの言葉の文字の大きさ（px）
+export const WORD_FONT = tuning.text.wordFont // ほかの言葉
 export const DOT_RADIUS = 2.5 // 間引いた言葉の点（px）
-export const MIN_SCALE = 0.05
-export const MAX_SCALE = 2
+export const MIN_SCALE = tuning.camera.minScale
+export const MAX_SCALE = tuning.camera.maxScale
+/** ズームの範囲（拡大率） */
+export type ScaleRange = { min: number; max: number }
+export const SCALE_RANGE: ScaleRange = { min: MIN_SCALE, max: MAX_SCALE }
 export const SHOW_ALL_SCALE = 1 // この拡大率以上なら、「N個に1個」の間引きをしない
 export const PANEL_W = 236 // 左の欄（メモ・完成品の欄）の幅と余白（px）。星座は、これだけ右にずらして収める
 export const LEVELS = 10 // 線の太さの段の数
-export const WIDTH_MIN = 1 // 段 0 の太さ（px）
-export const WIDTH_MAX = 8 // 段 9 の太さ（px）
+export const WIDTH_MIN = tuning.line.widthMin // 段 0 の太さ（px）
+export const WIDTH_MAX = tuning.line.widthMax // 段 9 の太さ（px）
 const TOP_RATIO = 0.1 // 'rank' で、太くする線の割合
 
 /** 線の太さの決め方。'rank' は点数の順位（上位1割を9段、残りは一番細い）、'minmax' は最小〜最大を10段に広げる */
 export type WidthMethod = 'rank' | 'minmax'
-export const WIDTH_METHOD: WidthMethod = 'minmax'
+export const WIDTH_METHOD = tuning.line.widthMethod as WidthMethod
 
 // ---- 言葉の四角 ----
 
@@ -34,9 +64,10 @@ export type PlacedNode = Point & { text: string; start: boolean; index: number }
 
 // ---- 辿りながら広げる配置（現在地） ----
 
-export const FIRST_LENGTH = 130 // 1段目の線の長さ。辿っていっても、この長さを保つ（画面の外では世界の座標）
+export const FIRST_LENGTH = tuning.line.length // 1段目の線の長さ。辿っていっても、この長さを保つ（画面の外では世界の座標）
+const MAX_EDGE_RATIO = 2.2
 /** 網の線の最大の長さ。これより長い線（別々に置いた言葉どうしの線）は描かない */
-export const MAX_EDGE = FIRST_LENGTH * 2.2
+export const maxEdge = (length: number = FIRST_LENGTH): number => length * MAX_EDGE_RATIO
 const DISPLAY_START_RING = 300 // 始まりの言葉が2語以上のときの、円の半径
 const FAN_HALF = Math.PI * 0.75 // 子を広げる扇の、片側の最大の角度
 const FAN_PER_CHILD = 0.35 // 子が少ないとき、1語あたりに使う扇の角度（片側は、語数 × この角度）
@@ -62,6 +93,8 @@ export function revealLayout(
   nodes: Work['nodes'],
   starts: (Point & { text: string })[],
   picks: PickItem[],
+  length: number = FIRST_LENGTH,
+  expandAll = false,
 ): Map<string, Point> {
   const adj = new Map<string, string[]>()
   const link = (a: string, b: string) => {
@@ -96,7 +129,7 @@ export function revealLayout(
     }
     const n = fresh.length
     const half = out === null ? Math.PI : Math.min(FAN_HALF, n * FAN_PER_CHILD)
-    const rings = Math.max(1, Math.ceil((n * WORD_W) / ((out === null ? 2 * Math.PI : 2 * half) * FIRST_LENGTH)))
+    const rings = Math.max(1, Math.ceil((n * WORD_W) / ((out === null ? 2 * Math.PI : 2 * half) * length)))
     // 真ん中の枠から先に使う（近い言葉が、扇の真ん中に来る）
     const slots = Array.from({ length: n }, (_, i) => i).sort(
       (a, b) => Math.abs(a - (n - 1) / 2) - Math.abs(b - (n - 1) / 2) || a - b,
@@ -105,13 +138,48 @@ export function revealLayout(
       const i = slots[c]
       const angle =
         out === null ? -Math.PI / 2 + (2 * Math.PI * i) / n : out - half + (2 * half * (i + 0.5)) / n
-      const r = FIRST_LENGTH + (i % rings) * LOCAL_RING_GAP
+      const r = length + (i % rings) * LOCAL_RING_GAP
       pos.set(t, { x: p.x + Math.cos(angle) * r, y: p.y + Math.sin(angle) * r })
     })
   }
   for (const p of starts) expand(p.text)
-  if (picks.length > 0) expand(picks[picks.length - 1].word)
+  if (expandAll) {
+    // 辿った言葉を全部、ピックの順に広げる（完成品の「当時の網」。選ばなかった選択肢も出す）
+    for (const word of new Set(picks.map((p) => p.word))) expand(word)
+  } else if (picks.length > 0) {
+    expand(picks[picks.length - 1].word)
+  }
   return pos
+}
+
+/**
+ * 網に出す言葉の座標。revealLayout の座標のうち、始まりの言葉・ピックした言葉・現在地の隣（いまの選択肢）だけ残す
+ * （選ばれなかった選択肢は消す）。ピックが空か、始まりの言葉だけの間は、始まりの言葉それぞれの隣も出す。
+ * expandAll のときは、ピックした言葉それぞれの隣を全部出す（完成品の「当時の網」）
+ */
+export function visibleWords(
+  nodes: Work['nodes'],
+  starts: (Point & { text: string })[],
+  picks: PickItem[],
+  length: number = FIRST_LENGTH,
+  expandAll = false,
+): Map<string, Point> {
+  const all = revealLayout(nodes, starts, picks, length, expandAll)
+  const adj = new Map<string, string[]>()
+  for (const n of nodes) {
+    if (n.parent === null) continue
+    adj.set(n.parent, [...(adj.get(n.parent) ?? []), n.text])
+    adj.set(n.text, [...(adj.get(n.text) ?? []), n.parent])
+  }
+  const startTexts = starts.map((p) => p.text)
+  const keep = new Set<string>([...startTexts, ...picks.map((p) => p.word)])
+  const now = picks.length > 0 ? picks[picks.length - 1].word : null
+  const around = expandAll ? picks.map((p) => p.word) : now ? [now] : []
+  for (const w of around) for (const t of adj.get(w) ?? []) keep.add(t)
+  if (picks.every((p) => startTexts.includes(p.word))) {
+    for (const t of startTexts) for (const u of adj.get(t) ?? []) keep.add(u)
+  }
+  return new Map([...all].filter(([text]) => keep.has(text)))
 }
 
 // ---- 線の太さ ----
@@ -146,8 +214,8 @@ export function edgeLevels(
 }
 
 /** 段 → 線の太さ（画面の px）。段 0 が 1px、段 9 が 8px */
-export function edgeWidth(level: number): number {
-  return WIDTH_MIN + (level * (WIDTH_MAX - WIDTH_MIN)) / (LEVELS - 1)
+export function edgeWidth(level: number, min: number = WIDTH_MIN, max: number = WIDTH_MAX): number {
+  return min + (level * (max - min)) / (LEVELS - 1)
 }
 
 // ---- 間引き ----
@@ -164,7 +232,7 @@ export function showsLabel(node: Pick<PlacedNode, 'start' | 'index'>, step: numb
 
 // ---- カメラ ----
 
-const clampScale = (s: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, s))
+const clampScale = (s: number, range: ScaleRange) => Math.min(range.max, Math.max(range.min, s))
 
 /** 最初のカメラ: 始まりの言葉たちの真ん中を中心に、拡大率 1 */
 export function homeCamera(points: Point[]): Camera {
@@ -175,7 +243,7 @@ export function homeCamera(points: Point[]): Camera {
 }
 
 /** 点が全部、画面に入るように引く（縮める）。大きくはしない（scale は 1 まで） */
-export function fitCamera(points: Point[], size: Size, margin = 60): Camera {
+export function fitCamera(points: Point[], size: Size, margin = 60, range: ScaleRange = SCALE_RANGE): Camera {
   if (points.length === 0) return { cx: 0, cy: 0, scale: 1 }
   let minX = Infinity
   let maxX = -Infinity
@@ -193,6 +261,7 @@ export function fitCamera(points: Point[], size: Size, margin = 60): Camera {
   maxY += margin
   const scale = clampScale(
     Math.min(1, Math.max(1, size.w) / (maxX - minX), Math.max(1, size.h) / (maxY - minY)),
+    range,
   )
   return { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, scale }
 }
@@ -208,8 +277,8 @@ export function panBy(cam: Camera, dx: number, dy: number): Camera {
 }
 
 /** factor 倍に拡大縮小する。画面の点 at の下にある世界の点は、動かさない */
-export function zoomAt(cam: Camera, factor: number, at: Point, size: Size): Camera {
-  const scale = clampScale(cam.scale * factor)
+export function zoomAt(cam: Camera, factor: number, at: Point, size: Size, range: ScaleRange = SCALE_RANGE): Camera {
+  const scale = clampScale(cam.scale * factor, range)
   const ax = at.x - size.w / 2
   const ay = at.y - size.h / 2
   return {
@@ -217,4 +286,415 @@ export function zoomAt(cam: Camera, factor: number, at: Point, size: Size): Came
     cy: cam.cy + ay / cam.scale - ay / scale,
     scale,
   }
+}
+
+// ---- 網の場面（作業中の網と、完成品の「当時の網」で同じ計算を使う） ----
+
+export const NEAR_LINE_WIDTH = 1 // 始まりの言葉への補助線（控えめに。網の線の色で、淡く）
+export const NEAR_LINE_ALPHA = 0.6
+export const TRAIL_WIDTH = 3 // 辿った線（星座の線）
+export const TRAIL_ALPHA = 0.9
+
+export type NetSceneInput = {
+  nodes: Work['nodes']
+  edges: Work['edges']
+  picks: PickItem[]
+  reveal: Map<string, Point> // 出ている言葉の座標（visibleWords）
+  current: string | null // 現在地（強調する言葉）。完成品のページは null
+  levels: number[] // 線ごとの太さの段（edgeLevels。edges と同じ順）
+  startFont: number
+  wordFont: number
+  lineLength: number
+  widthMin: number
+  widthMax: number
+  chroma: number // 属性の色の鮮やかさ（tuning.attr.chroma）
+}
+export type NetScene = { markers: Marker[]; lines: LineGroup[]; trailLines: Segment[]; nearLines: Segment[] }
+
+/** 網に描くもの（言葉・網の線・辿った線・始まりの言葉への補助線）を決める */
+export function netScene(i: NetSceneInput): NetScene {
+  const { nodes, edges, picks, reveal, current, levels, startFont, wordFont, lineLength, widthMin, widthMax, chroma } = i
+  const startSet = new Set(nodes.filter((n) => n.depth === 0).map((n) => n.text))
+  const walked = new Set(picks.map((p) => p.word))
+
+  // 描く言葉。文字の場所を取る順: 現在地 → 始まりの言葉 → ピック → ほかの出ている言葉
+  const ranked: { m: Marker; rank: number }[] = []
+  nodes.forEach((n, index) => {
+    const p = reveal.get(n.text)
+    if (!p) return
+    const isStart = startSet.has(n.text)
+    const isCurrent = n.text === current
+    const rgb = attrRgb(n.attrs, chroma) // 属性の無い語は null（今の色のまま）
+    const base = { text: n.text, x: p.x, y: p.y, index, start: isStart, current: isCurrent }
+    // ピックした語（と現在地）は、文字が読みやすい色で、属性の色はまわりの光に。ピックしていない語は、文字が属性の色
+    if (isCurrent) {
+      ranked.push({ rank: 0, m: { ...base, font: startFont, bold: true, color: 'current', alpha: 1, glow: rgb } })
+    } else if (isStart) {
+      const picked = walked.has(n.text)
+      ranked.push({
+        rank: 1,
+        m: { ...base, font: startFont, bold: true, color: picked ? 'accent' : 'text', alpha: 1, tint: picked ? null : rgb, glow: picked ? rgb : null },
+      })
+    } else if (walked.has(n.text)) {
+      ranked.push({ rank: 2, m: { ...base, font: wordFont, bold: false, color: 'accent', alpha: 1, glow: rgb } })
+    } else {
+      ranked.push({ rank: 3, m: { ...base, font: wordFont, bold: false, color: 'word', alpha: 1, tint: rgb } })
+    }
+  })
+  ranked.sort((a, b) => a.rank - b.rank || a.m.index - b.m.index)
+  const markers = ranked.map((r) => r.m)
+
+  // 網の線: 両端が出ている木の線だけ。太さの段は、全部の線で数える
+  const edgeCap = maxEdge(lineLength)
+  const depthOf = new Map(nodes.map((n) => [n.text, n.depth]))
+  const firstParent = new Map(nodes.map((n) => [n.text, n.parent]))
+  const isShown = (e: WorkEdge) => {
+    if (!reveal.has(e.parent) || !reveal.has(e.child)) return false
+    const dp = depthOf.get(e.parent) ?? 0
+    const dc = depthOf.get(e.child) ?? 0
+    if (dp === 0 && dc === 0) return true // 始まりの言葉どうしの線は、いつも出す
+    const a = reveal.get(e.parent)
+    const b = reveal.get(e.child)
+    if (!a || !b || Math.hypot(a.x - b.x, a.y - b.y) > edgeCap) return false // 長い線は描かない（辿っても、1段目の長さを保つ）
+    return firstParent.get(e.child) === e.parent // 木の線だけ
+  }
+  const groups = new Map<number, number[]>()
+  edges.forEach((e, idx) => {
+    if (!isShown(e)) return
+    const a = reveal.get(e.parent)
+    const b = reveal.get(e.child)
+    if (!a || !b) return
+    const level = levels[idx]
+    const list = groups.get(level)
+    if (list) list.push(a.x, a.y, b.x, b.y)
+    else groups.set(level, [a.x, a.y, b.x, b.y])
+  })
+  const lines = [...groups.entries()]
+    .sort((a, b) => a[0] - b[0]) // 太い線を上に
+    .map(([level, coords]) => ({ width: edgeWidth(level, widthMin, widthMax), alpha: 1, coords: Float32Array.from(coords) }))
+
+  // 星座の線: ピックの順に、となりどうしをつなぐ（保存した座標で。同じ言葉どうしは引かない）
+  const trailLines: Segment[] = []
+  for (let k = 1; k < picks.length; k++) {
+    const a = picks[k - 1]
+    const b = picks[k]
+    if (a.word === b.word) continue
+    trailLines.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, width: TRAIL_WIDTH, alpha: TRAIL_ALPHA, to: b.word })
+  }
+  // 始まりの言葉への線: 出ている言葉が、始まりの言葉と一定以上に近いとき、その始まりの言葉へ（戻りやすくする）
+  const nearLines: Segment[] = []
+  for (const n of nodes) {
+    const p = reveal.get(n.text)
+    if (!p) continue
+    for (const near of n.near_starts) {
+      const q = reveal.get(near.start)
+      if (q) nearLines.push({ x1: p.x, y1: p.y, x2: q.x, y2: q.y, width: NEAR_LINE_WIDTH, alpha: NEAR_LINE_ALPHA })
+    }
+  }
+  return { markers, lines, trailLines, nearLines }
+}
+
+// ---- 画面に描く言葉の決め方（描くのは gl/、ここは計算だけ） ----
+
+export const DOT_HIT = 8 // 点を押せる半径（画面の px）
+const LABEL_CELL_W = 90 // 重なりを調べるマス目（画面の px）
+const LABEL_CELL_H = 30
+
+/** 世界の座標 → 画面の px */
+export function toScreen(p: Point, cam: Camera, size: Size): Point {
+  return { x: (p.x - cam.cx) * cam.scale + size.w / 2, y: (p.y - cam.cy) * cam.scale + size.h / 2 }
+}
+
+/** 同じ太さ・濃さの線分を、1つの配列（[x1, y1, x2, y2, …]）にまとめる */
+export function segmentGroups(segments: Segment[]): LineGroup[] {
+  const groups = new Map<string, { width: number; alpha: number; coords: number[] }>()
+  for (const l of segments) {
+    const key = `${l.width}|${l.alpha}`
+    const g = groups.get(key)
+    if (g) g.coords.push(l.x1, l.y1, l.x2, l.y2)
+    else groups.set(key, { width: l.width, alpha: l.alpha, coords: [l.x1, l.y1, l.x2, l.y2] })
+  }
+  return [...groups.values()].map((g) => ({ width: g.width, alpha: g.alpha, coords: Float32Array.from(g.coords) }))
+}
+
+/** 画面に描く文字（sx, sy は画面の px。中心） */
+export type LabelDraw = Pick<Marker, 'text' | 'font' | 'bold' | 'color' | 'alpha' | 'tint' | 'glow'> & { sx: number; sy: number }
+/** 画面に描く点（間引いた言葉） */
+export type DotDraw = { sx: number; sy: number; alpha: number; tint?: Rgb | null; glow?: Rgb | null }
+/** お気に入りの荷札（sx, sy は、紐の付け根。画面の px。形は gl/view.ts） */
+export type TagDraw = { sx: number; sy: number; alpha: number }
+export const TAG_W = 9 // 荷札の幅（px）
+export const TAG_H = 12 // 荷札の高さ
+export const TAG_STRING = 6 // 紐の長さ（付け根から札の上まで）
+
+/** 文字の言葉の荷札の付け根: 文字の右下の角（文字の四角は余白を12px含むので、その分を引く） */
+export function labelTag(l: Pick<LabelDraw, 'text' | 'font' | 'sx' | 'sy' | 'alpha'>): TagDraw {
+  return { sx: l.sx + (wordSize(l.text, l.font).w - 12) / 2, sy: l.sy + l.font * 0.4, alpha: l.alpha }
+}
+
+/** 点の言葉の荷札の付け根: 点の右下 */
+export function dotTag(d: DotDraw): TagDraw {
+  return { sx: d.sx + DOT_RADIUS * 0.7, sy: d.sy + DOT_RADIUS * 0.7, alpha: d.alpha }
+}
+
+/** 画面に描いた言葉（押したときの当たり判定に使う。x, y は中心、w, h は四角の大きさ。画面の px） */
+export type Hit = { text: string; x: number; y: number; w: number; h: number }
+
+type Rect = { x: number; y: number; w: number; h: number }
+
+/** 文字の四角を、すでに出した文字と重ならないときだけ登録して true を返す */
+function claim(grid: Map<number, Rect[]>, r: Rect): boolean {
+  const x0 = Math.floor((r.x - r.w / 2) / LABEL_CELL_W)
+  const x1 = Math.floor((r.x + r.w / 2) / LABEL_CELL_W)
+  const y0 = Math.floor((r.y - r.h / 2) / LABEL_CELL_H)
+  const y1 = Math.floor((r.y + r.h / 2) / LABEL_CELL_H)
+  for (let gx = x0; gx <= x1; gx++) {
+    for (let gy = y0; gy <= y1; gy++) {
+      for (const o of grid.get(gx * 100003 + gy) ?? []) {
+        if (Math.abs(r.x - o.x) < (r.w + o.w) / 2 && Math.abs(r.y - o.y) < (r.h + o.h) / 2) return false
+      }
+    }
+  }
+  for (let gx = x0; gx <= x1; gx++) {
+    for (let gy = y0; gy <= y1; gy++) {
+      const key = gx * 100003 + gy
+      const cell = grid.get(key)
+      if (cell) cell.push(r)
+      else grid.set(key, [r])
+    }
+  }
+  return true
+}
+
+/**
+ * 画面に出す言葉を、文字にするか点にするかに分ける。画面の外の言葉は落とす。
+ * 現在地・始まりの言葉は、重なっていてもなるべく出す。「N個に1個」は番号で決める。
+ * 「重ならないものだけ」は、場所を取る順（markers の順）に、重ならなければ出す。
+ * labels は markers の順（強い言葉が先）
+ */
+export function planLabels(
+  markers: Marker[],
+  cam: Camera,
+  size: Size,
+  labelMode: LabelMode,
+  favorites?: ReadonlySet<string>, // お気に入りの言葉には、荷札を付ける
+): { labels: LabelDraw[]; dots: DotDraw[]; hits: Hit[]; tags: TagDraw[] } {
+  const step = labelStep(cam.scale)
+  const taken = new Map<number, Rect[]>()
+  const labels: LabelDraw[] = []
+  const dots: DotDraw[] = []
+  const hits: Hit[] = []
+  const tags: TagDraw[] = []
+  for (const m of markers) {
+    const { x: sx, y: sy } = toScreen(m, cam, size)
+    if (sx < -100 || sx > size.w + 100 || sy < -30 || sy > size.h + 30) continue
+    const box = wordSize(m.text, m.font)
+    const always = m.current || m.start
+    const show =
+      labelMode === 'free'
+        ? claim(taken, { x: sx, y: sy, w: box.w, h: box.h }) || m.current
+        : always || showsLabel(m, step)
+    if (show) {
+      const label = { text: m.text, font: m.font, bold: m.bold, color: m.color, alpha: m.alpha, sx, sy, tint: m.tint, glow: m.glow }
+      labels.push(label)
+      hits.push({ text: m.text, x: sx, y: sy, w: box.w, h: box.h })
+      if (favorites?.has(m.text)) tags.push(labelTag(label))
+    } else {
+      const dot = { sx, sy, alpha: m.alpha, tint: m.tint, glow: m.glow }
+      dots.push(dot)
+      hits.push({ text: m.text, x: sx, y: sy, w: DOT_HIT * 2, h: DOT_HIT * 2 })
+      if (favorites?.has(m.text)) tags.push(dotTag(dot))
+    }
+  }
+  return { labels, dots, hits, tags }
+}
+
+/** 画面の点 at を押したとき、いちばん近い言葉（四角の中）。無ければ null */
+export function hitTest(hits: Hit[], at: Point): string | null {
+  let best: Hit | null = null
+  let bestDist = Infinity
+  for (const h of hits) {
+    if (Math.abs(at.x - h.x) > h.w / 2 || Math.abs(at.y - h.y) > h.h / 2) continue
+    const d = Math.hypot(at.x - h.x, at.y - h.y)
+    if (d < bestDist) {
+      best = h
+      bestDist = d
+    }
+  }
+  return best ? best.text : null
+}
+
+// ---- 009 探索「白」: 補助線・虫眼鏡・波紋・線が伸びる ----
+
+export const RIPPLE_R = 28 // 波紋の最後の半径（画面の px）
+export const TOOL_GAP = 6 // 言葉の四角の右端と、虫眼鏡の間（画面の px）
+
+/** Google 検索のページの URL（言葉の虫眼鏡） */
+export function searchUrl(word: string): string {
+  return `https://www.google.com/search?q=${encodeURIComponent(word)}`
+}
+
+/** 言葉のそばに出す操作（虫眼鏡）の置き場所（画面の px。左端・縦の真ん中）。その言葉が画面に無ければ null */
+export function toolAnchor(hits: Hit[], word: string | null): Point | null {
+  if (word === null) return null
+  const h = hits.find((x) => x.text === word)
+  return h ? { x: h.x + h.w / 2 + TOOL_GAP, y: h.y } : null
+}
+
+/** 辿った線が1本増えたときの、その1本（前のピック → 新しいピック）。前が無いとき・同じ言葉のときは null（線は引かない） */
+export function grownSegment(prev: PickItem | undefined, next: PickItem): Segment | null {
+  if (!prev || prev.word === next.word) return null
+  return { x1: prev.x, y1: prev.y, x2: next.x, y2: next.y, width: TRAIL_WIDTH, alpha: TRAIL_ALPHA, to: next.word }
+}
+
+/** 線を、始点から t（0〜1）の分だけ伸ばしたもの */
+export function partSegment(seg: Segment, t: number): Segment {
+  return { ...seg, x2: seg.x1 + (seg.x2 - seg.x1) * t, y2: seg.y1 + (seg.y2 - seg.y1) * t }
+}
+
+/** 出だしが速く、終わりがゆっくりな動き（0〜1 → 0〜1） */
+export const easeOut = (t: number): number => 1 - Math.pow(1 - t, 3)
+
+// ---- 011 削る「黄」: 星座を大きく置き、重なる言葉を星ごと押し広げる ----
+
+export const BONE_WIDTH = 1.5 // 外した語がつながる、骨組みの線の太さ
+export const CUT_MARGIN = 60 // 星座の外枠のまわりの余白（世界の座標）
+const CUT_MAX_ITER = 300 // 押し広げる回数の上限
+const CUT_EPS = 0.5 // これ以下の重なり（px）は、重なっていないことにする
+
+/** 削る画面に置く言葉（x, y は世界の座標。font は文字の大きさ） */
+export type CutItem = { word: string; x: number; y: number; font: number }
+export type CutOptions = { gap: number; maxScale: number; minScale: number }
+
+/**
+ * 星座を area（左上が原点）の中に大きく置いた、言葉ごとの画面の位置（items と同じ順）。
+ * 1. 外枠が収まる拡大率（minScale〜maxScale。1 より大きくしてよい）で、真ん中に置く
+ * 2. 文字の四角（＋ gap）が重なる組を、重なりの小さい向きへ半分ずつ押し離す。押すたびに、四角が area の外へ出ないよう押し戻す。
+ *    重なりが無くなるか CUT_MAX_ITER 回で止める（語が多すぎて残った重なりは、area の中で重なったまま出す）
+ * 入力が同じなら、いつも同じ答え（乱数は使わない）
+ */
+export function cutLayout(items: CutItem[], area: Size, opts: CutOptions): Point[] {
+  const n = items.length
+  if (n === 0) return []
+  const xs = items.map((i) => i.x)
+  const ys = items.map((i) => i.y)
+  const minX = Math.min(...xs) - CUT_MARGIN
+  const maxX = Math.max(...xs) + CUT_MARGIN
+  const minY = Math.min(...ys) - CUT_MARGIN
+  const maxY = Math.max(...ys) + CUT_MARGIN
+  const scale = Math.min(
+    opts.maxScale,
+    Math.max(opts.minScale, Math.min(Math.max(1, area.w) / (maxX - minX), Math.max(1, area.h) / (maxY - minY))),
+  )
+  const cx = (minX + maxX) / 2
+  const cy = (minY + maxY) / 2
+  const px = items.map((i) => (i.x - cx) * scale + area.w / 2)
+  const py = items.map((i) => (i.y - cy) * scale + area.h / 2)
+  const hw = items.map((i) => (wordSize(i.word, i.font).w + opts.gap) / 2) // 四角の半分の幅・高さ
+  const hh = items.map((i) => (wordSize(i.word, i.font).h + opts.gap) / 2)
+
+  // 四角が area の中に収まるように（四角のほうが大きいときは真ん中）
+  const keepIn = () => {
+    for (let i = 0; i < n; i++) {
+      px[i] = hw[i] * 2 > area.w ? area.w / 2 : Math.min(area.w - hw[i], Math.max(hw[i], px[i]))
+      py[i] = hh[i] * 2 > area.h ? area.h / 2 : Math.min(area.h - hh[i], Math.max(hh[i], py[i]))
+    }
+  }
+  keepIn()
+  for (let iter = 0; iter < CUT_MAX_ITER; iter++) {
+    let moved = false
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) {
+        const dx = px[j] - px[i]
+        const dy = py[j] - py[i]
+        const ox = hw[i] + hw[j] - Math.abs(dx)
+        const oy = hh[i] + hh[j] - Math.abs(dy)
+        if (ox <= CUT_EPS || oy <= CUT_EPS) continue
+        moved = true
+        if (ox < oy) {
+          const d = (dx >= 0 ? 1 : -1) * (ox / 2)
+          px[i] -= d
+          px[j] += d
+        } else {
+          const d = (dy >= 0 ? 1 : -1) * (oy / 2)
+          py[i] -= d
+          py[j] += d
+        }
+      }
+    }
+    keepIn()
+    if (!moved) break
+  }
+  return items.map((_, i) => ({ x: px[i], y: py[i] }))
+}
+
+// ---- 012 完成「赤」: 棚のカードの星座の絵 ----
+
+export const THUMB_W = 216 // 絵の大きさ（CSS の px）
+export const THUMB_H = 132
+export const THUMB_MARGIN = 30 // 外枠のまわりの余白（世界の座標）
+export const THUMB_PAD = 8 // 絵の縁に点がかからないための余白（絵の px）
+export const THUMB_FONT = 11 // 始まりの言葉の文字の大きさ（px）
+const THUMB_TRAIL_WIDTH = 1.5
+const THUMB_BONE_WIDTH = 1
+const THUMB_RANGE: ScaleRange = { min: 0.02, max: 1 }
+
+export type ThumbInput = {
+  picks: PickItem[] // 押した順
+  startWords: string[]
+  words: string[] // 削った後の語（残した語）
+  dotAlpha: number // 外した語の点の濃さ
+}
+export type ThumbScene = { trail: Segment[]; bone: Segment[]; dots: DotDraw[]; labels: LabelDraw[]; size: Size }
+
+/**
+ * 棚のカードの星座の絵（線と点。文字は始まりの言葉だけ）。座標は絵の px（左上が原点）。
+ * 点: ピックの言葉（同じ言葉は最初のピックの座標）と始まりの言葉。線: ピックの順に続く2語。
+ * 両端とも残した語なら trail、片方でも外した語なら bone
+ */
+export function thumbScene(input: ThumbInput): ThumbScene {
+  const size = { w: THUMB_W, h: THUMB_H }
+  const kept = new Set(input.words)
+  const starts = new Set(input.startWords)
+  const world = new Map<string, Point>()
+  for (const p of input.picks) if (!world.has(p.word)) world.set(p.word, { x: p.x, y: p.y })
+  for (const s of startPositions({ start_words: input.startWords })) if (!world.has(s.text)) world.set(s.text, { x: s.x, y: s.y })
+  const inner = { w: size.w - THUMB_PAD * 2, h: size.h - THUMB_PAD * 2 }
+  const cam = fitCamera([...world.values()], inner, THUMB_MARGIN, THUMB_RANGE)
+  const at = new Map<string, Point>(
+    [...world].map(([w, p]) => {
+      const q = toScreen(p, cam, inner)
+      return [w, { x: q.x + THUMB_PAD, y: q.y + THUMB_PAD }]
+    }),
+  )
+
+  const trail: Segment[] = []
+  const bone: Segment[] = []
+  input.picks.slice(1).forEach((b, i) => {
+    const a = input.picks[i]
+    if (a.word === b.word) return
+    const p = at.get(a.word)
+    const q = at.get(b.word)
+    if (!p || !q) return
+    if (kept.has(a.word) && kept.has(b.word)) {
+      trail.push({ x1: p.x, y1: p.y, x2: q.x, y2: q.y, width: THUMB_TRAIL_WIDTH, alpha: 0.9 })
+    } else {
+      bone.push({ x1: p.x, y1: p.y, x2: q.x, y2: q.y, width: THUMB_BONE_WIDTH, alpha: 1 })
+    }
+  })
+  const dots: DotDraw[] = []
+  const labels: LabelDraw[] = []
+  for (const [word, p] of at) {
+    const alpha = kept.has(word) ? 1 : input.dotAlpha
+    if (starts.has(word)) {
+      // 文字が絵の縁で切れないように、絵の中に収める
+      const box = wordSize(word, THUMB_FONT)
+      const sx = Math.min(size.w - box.w / 2, Math.max(box.w / 2, p.x))
+      const sy = Math.min(size.h - box.h / 2, Math.max(box.h / 2, p.y))
+      labels.push({ text: word, font: THUMB_FONT, bold: true, color: 'text', alpha, sx, sy })
+    } else {
+      dots.push({ sx: p.x, sy: p.y, alpha })
+    }
+  }
+  return { trail, bone, dots, labels, size }
 }

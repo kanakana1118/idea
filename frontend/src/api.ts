@@ -8,15 +8,31 @@ export type Health = {
   vectors: number
 }
 
+/** 言葉の属性（語彙表・推定・編集。無い値は null・空の配列）。色相は赤・黄赤・黄・黄緑・緑・青緑・青・青紫・紫・赤紫・無彩色 */
+export type WordAttrs = {
+  hue: string | null
+  saturation: number | null // 0〜10
+  lightness: number | null // 0〜10
+  season: string | null
+  hot_cold: number | null // -1〜1
+  wet_dry: number | null // -1〜1
+  category: string | null
+  senses: string[]
+  emotions: string[]
+}
+
 export type WorkNode = {
   text: string
   depth: number
   parent: string | null
+  /** 属性（無い語は全部 null） */
+  attrs: WordAttrs
   /** 近さが一定以上の始まりの言葉（と点数）。始まりの言葉に戻りやすくする線に使う */
   near_starts: { start: string; score: number }[]
 }
 export type WorkEdge = { parent: string; child: string; score: number; random: boolean }
-export type WorkSettings = { depth: number; branches: number; level: number; random_rate: number }
+/** near_score は、補助線の閾値（010 より前に作った作業には無い） */
+export type WorkSettings = { depth: number; branches: number; level: number; random_rate: number; near_score?: number }
 
 /** ピック。x・y は、押したときの、網の世界の座標（星座の位置） */
 export type PickItem = { word: string; x: number; y: number }
@@ -32,6 +48,10 @@ export type ResultSummary = {
   words: string[]
   memo: string
   created_at: string
+  /** ピック（押した順。棚のカードの星座の絵に使う） */
+  picks: PickItem[]
+  /** 削った後の語の属性（語ごと） */
+  attrs: Record<string, WordAttrs>
 }
 
 /** 作業（網）。nodes は、始まりの言葉 → 線の順に初めて出てきた言葉 */
@@ -62,6 +82,7 @@ export type CreateWorkInput = {
   depth?: number
   branches?: number
   random_rate?: number
+  near_score?: number
   seed?: number
 }
 
@@ -156,6 +177,32 @@ export function completeWork(id: number): Promise<Work> {
 /** 完成品の一覧（新しい順） */
 export async function getResults(): Promise<ResultSummary[]> {
   return (await request<{ results: ResultSummary[] }>('/api/results')).results
+}
+
+/** お気に入り（新しい順の一覧で返る） */
+export type Favorite = { word: string; created_at: string }
+
+/** お気に入りの一覧（新しい順） */
+export async function getFavorites(): Promise<Favorite[]> {
+  return (await request<{ favorites: Favorite[] }>('/api/favorites')).favorites
+}
+
+/** 言葉をお気に入りに足す（入っていれば何もしない。一覧が返る） */
+export async function addFavorite(word: string): Promise<Favorite[]> {
+  const res = await request<{ favorites: Favorite[] }>('/api/favorites', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ word }),
+  })
+  return res.favorites
+}
+
+/** 言葉をお気に入りから外す（入っていなければ何もしない。一覧が返る） */
+export async function removeFavorite(word: string): Promise<Favorite[]> {
+  const res = await request<{ favorites: Favorite[] }>(`/api/favorites?word=${encodeURIComponent(word)}`, {
+    method: 'DELETE',
+  })
+  return res.favorites
 }
 
 /** 日時（日本時間の ISO 形式）を「YYYY-MM-DD HH:mm」にする */

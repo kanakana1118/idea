@@ -4,7 +4,7 @@ import json
 import sqlite3
 from datetime import datetime
 
-from . import db, picks, tree
+from . import attrs, db, picks, tree
 
 MAX_RESULT_WORDS = 10  # 削った後の語の上限（画面の useIdea.ts の MAX_RESULT_WORDS と同じ）
 MAX_MEMO = 1000  # メモの字数
@@ -46,7 +46,7 @@ def complete(conn: sqlite3.Connection, work_id: int) -> dict:
 
 
 def list_results(conn: sqlite3.Connection) -> list[dict]:
-    """完成品の一覧。新しい順。"""
+    """完成品の一覧。新しい順。picks は、棚のカードの星座の絵に使う。attrs は、削った後の語の属性（小瓶の色に使う）。"""
     rows = conn.execute(
         "SELECT r.work_id, w.start_words FROM results r JOIN works w ON w.id = r.work_id ORDER BY r.id DESC"
     ).fetchall()
@@ -63,6 +63,8 @@ def list_results(conn: sqlite3.Connection) -> list[dict]:
                 "words": result["words"],
                 "memo": result["memo"],
                 "created_at": result["created_at"],
+                "picks": tree.get_picks(conn, row["work_id"]),
+                "attrs": attrs.get_attrs_by_text(conn, result["words"]),
             }
         )
     return out

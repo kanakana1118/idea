@@ -1,205 +1,169 @@
-import { useEffect, useRef, type PointerEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { attrRgb } from '../attrColor'
+import { effectFills, effectSegments, elementOf, particleColor, particleDraws, tintedFills, tintedGroups, type Fill, type ParticleCenter } from '../effects'
 import {
-  DOT_RADIUS,
-  labelStep,
-  showsLabel,
-  wordSize,
+  easeOut,
+  hitTest,
+  partSegment,
+  planLabels,
+  segmentGroups,
+  toScreen,
+  toolAnchor,
   type Point,
+  type Segment,
 } from '../layout'
+import type { FillBatch } from '../gl/fills'
+import type { LineBatch } from '../gl/lines'
+import { useGlView } from '../gl/useGlView'
+import { GROW_MS, HOVER_LEAVE_MS, reducedMotion } from '../motion'
 import type { Size, useIdea } from '../useIdea'
+import { Ripples, type Ripple } from './Ripples'
+import { WordTools } from './WordTools'
 
 type Idea = ReturnType<typeof useIdea>
 
 const WHEEL_SPEED = 0.0015
 const WHEEL_SPEED_PINCH = 0.01 // トラックパッドのピンチ（ctrl つきのホイール）
-
-const cssVar = (name: string, fallback: string) =>
-  getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
-
-/** 網を Canvas に描く。線は見える分だけを太さごとに1本の道にまとめ、言葉は画面の上で同じ大きさにする */
-type Scene = Pick<Idea, 'camera' | 'markers' | 'lines' | 'trailLines' | 'nearLines' | 'labelMode'>
-
-type Rect = { x: number; y: number; w: number; h: number }
-const LABEL_CELL_W = 90 // 重なりを調べるマス目（画面の px）
-const LABEL_CELL_H = 30
-const DOT_HIT = 8 // 点を押せる半径（画面の px）
 const CLICK_MOVE = 5 // これより動かさずに離したら、押したことにする（画面の px）
-
-/** 画面に描いた言葉（押したときの当たり判定に使う） */
-type Hit = { text: string; x: number; y: number; w: number; h: number }
-
-/** 文字の四角を、すでに出した文字と重ならないときだけ登録して true を返す */
-function claim(grid: Map<number, Rect[]>, r: Rect): boolean {
-  const x0 = Math.floor((r.x - r.w / 2) / LABEL_CELL_W)
-  const x1 = Math.floor((r.x + r.w / 2) / LABEL_CELL_W)
-  const y0 = Math.floor((r.y - r.h / 2) / LABEL_CELL_H)
-  const y1 = Math.floor((r.y + r.h / 2) / LABEL_CELL_H)
-  for (let gx = x0; gx <= x1; gx++) {
-    for (let gy = y0; gy <= y1; gy++) {
-      for (const o of grid.get(gx * 100003 + gy) ?? []) {
-        if (Math.abs(r.x - o.x) < (r.w + o.w) / 2 && Math.abs(r.y - o.y) < (r.h + o.h) / 2) return false
-      }
-    }
-  }
-  for (let gx = x0; gx <= x1; gx++) {
-    for (let gy = y0; gy <= y1; gy++) {
-      const key = gx * 100003 + gy
-      const cell = grid.get(key)
-      if (cell) cell.push(r)
-      else grid.set(key, [r])
-    }
-  }
-  return true
-}
-
-/** 網を Canvas に描く。線は見える分だけを濃さ・太さごとに1本の道にまとめ、言葉は画面の上で同じ大きさにする。
- * 画面に描いた言葉の一覧を返す */
-function draw(canvas: HTMLCanvasElement, scene: Scene, size: Size): Hit[] {
-  const dpr = window.devicePixelRatio || 1
-  const width = Math.round(size.w * dpr)
-  const height = Math.round(size.h * dpr)
-  if (canvas.width !== width || canvas.height !== height) {
-    canvas.width = width
-    canvas.height = height
-  }
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return []
-  const { camera, markers, lines, trailLines, nearLines, labelMode } = scene
-  const s = camera.scale
-  ctx.setTransform(1, 0, 0, 1, 0, 0)
-  ctx.clearRect(0, 0, width, height)
-
-  // 線: 世界の座標のまま、カメラの変換をかける。太さは画面の px にするため 1/s をかける
-  ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (size.w / 2 - camera.cx * s), dpr * (size.h / 2 - camera.cy * s))
-  const x0 = camera.cx - size.w / 2 / s
-  const x1 = camera.cx + size.w / 2 / s
-  const y0 = camera.cy - size.h / 2 / s
-  const y1 = camera.cy + size.h / 2 / s
-  const outside = (ax: number, ay: number, bx: number, by: number) =>
-    (ax < x0 && bx < x0) || (ax > x1 && bx > x1) || (ay < y0 && by < y0) || (ay > y1 && by > y1)
-  ctx.strokeStyle = cssVar('--line', 'rgba(233, 230, 255, 0.35)')
-  ctx.lineCap = 'round'
-  for (const group of lines) {
-    const c = group.coords
-    ctx.globalAlpha = group.alpha
-    ctx.beginPath()
-    for (let i = 0; i < c.length; i += 4) {
-      if (outside(c[i], c[i + 1], c[i + 2], c[i + 3])) continue
-      ctx.moveTo(c[i], c[i + 1])
-      ctx.lineTo(c[i + 2], c[i + 3])
-    }
-    ctx.lineWidth = group.width / s
-    ctx.stroke()
-  }
-  // 始まりの言葉への線（一定以上に近い言葉から、その始まりの言葉へ。戻りやすくする）
-  ctx.strokeStyle = cssVar('--accent', '#9ad1ff')
-  for (const l of nearLines) {
-    if (outside(l.x1, l.y1, l.x2, l.y2)) continue
-    ctx.globalAlpha = l.alpha
-    ctx.lineWidth = l.width / s
-    ctx.beginPath()
-    ctx.moveTo(l.x1, l.y1)
-    ctx.lineTo(l.x2, l.y2)
-    ctx.stroke()
-  }
-  // 辿った線（辿った順に、言葉どうしをつなぐ）
-  ctx.strokeStyle = cssVar('--accent', '#9ad1ff')
-  for (const l of trailLines) {
-    if (outside(l.x1, l.y1, l.x2, l.y2)) continue
-    ctx.globalAlpha = l.alpha
-    ctx.lineWidth = l.width / s
-    ctx.beginPath()
-    ctx.moveTo(l.x1, l.y1)
-    ctx.lineTo(l.x2, l.y2)
-    ctx.stroke()
-  }
-  ctx.globalAlpha = 1
-
-  // 言葉: 画面の座標で描く（文字と点は、拡大率によらず同じ大きさ）
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  const step = labelStep(s)
-  const fontFamily = 'system-ui, sans-serif'
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  const colors = {
-    accent: cssVar('--accent', '#9ad1ff'),
-    text: cssVar('--text', '#e9e6ff'),
-    word: cssVar('--word', '#ffd9a0'),
-  }
-  const taken = new Map<number, Rect[]>()
-  const hits: Hit[] = []
-  const dots: { sx: number; sy: number; alpha: number }[] = []
-  const labels: { m: (typeof markers)[number]; sx: number; sy: number }[] = []
-  for (const m of markers) {
-    const sx = (m.x - camera.cx) * s + size.w / 2
-    const sy = (m.y - camera.cy) * s + size.h / 2
-    if (sx < -100 || sx > size.w + 100 || sy < -30 || sy > size.h + 30) continue
-    // 文字を出すか: 現在地・始まりの言葉は、重なっていてもなるべく出す。
-    // 「N個に1個」は番号で決める。「重ならないものだけ」は、場所を取る順（markers の順）に、重ならなければ出す
-    const box = wordSize(m.text, m.font)
-    const always = m.current || m.start
-    const show =
-      labelMode === 'free'
-        ? claim(taken, { x: sx, y: sy, w: box.w, h: box.h }) || m.current
-        : always || showsLabel(m, step)
-    if (show) {
-      labels.push({ m, sx, sy })
-      hits.push({ text: m.text, x: sx, y: sy, w: box.w, h: box.h })
-    } else {
-      dots.push({ sx, sy, alpha: m.alpha })
-      hits.push({ text: m.text, x: sx, y: sy, w: DOT_HIT * 2, h: DOT_HIT * 2 })
-    }
-  }
-  ctx.fillStyle = cssVar('--trail', '#6b6f8a')
-  for (const alpha of new Set(dots.map((d) => d.alpha))) {
-    ctx.globalAlpha = alpha
-    ctx.beginPath()
-    for (const d of dots) {
-      if (d.alpha !== alpha) continue
-      ctx.moveTo(d.sx + DOT_RADIUS, d.sy)
-      ctx.arc(d.sx, d.sy, DOT_RADIUS, 0, Math.PI * 2)
-    }
-    ctx.fill()
-  }
-  // 文字は、場所を取る順の逆（弱い言葉を先に）に描いて、強い言葉を上にする
-  for (let i = labels.length - 1; i >= 0; i--) {
-    const { m, sx, sy } = labels[i]
-    ctx.globalAlpha = m.alpha
-    ctx.font = `${m.bold ? '700 ' : ''}${m.font}px ${fontFamily}`
-    ctx.fillStyle = colors[m.color]
-    ctx.fillText(m.text, sx, sy)
-  }
-  ctx.globalAlpha = 1
-  return hits
-}
+const MAX_RIPPLES = 8
+const LIVE_TAIL = 3 // 動き続ける辿った線の本数（直近の3本。伸びている線も数える。それ以前の線は止めた形で描く）
+const FROZEN_T = GROW_MS / 1000 // 止めた形の時刻（秒）。「伸びるときだけ」では、伸び終わった形がこれ
 
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 
-/** 網。ドラッグで移動、ホイールとピンチで拡大縮小。言葉を押すと、ピックになる */
-export function NetView({ idea, size }: { idea: Idea; size: Size }) {
-  const { camera, markers, lines, trailLines, nearLines, labelMode, pan, zoom, pickWord } = idea
-  const ref = useRef<HTMLDivElement>(null)
-  const canvasRef = useRef<HTMLCanvasElement>(null)
+/**
+ * 網。Three.js で描く。ドラッグで移動、ホイールとピンチで拡大縮小。言葉を押すと、ピックになる（波紋が出る）。
+ * 網の画面（screen が net）では、マウスを乗せた言葉（無ければ現在地）のそばに虫眼鏡を出し、ピックで辿った線が伸びる
+ */
+export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; colorsKey: string }) {
+  const { camera, markers, lines, trailLines, nearLines, labelMode, current, grow, endGrow, pan, zoom, pickWord } = idea
+  const { favoriteSet, toggleFavorite, attrTuning, effectTuning: fx, attrsByWord, picks } = idea
+  const explore = idea.screen === 'net' // 完成品のページは、読むだけ（虫眼鏡・波紋・伸びは無し）
   const pointers = useRef(new Map<number, Point>())
   const travel = useRef(new Map<number, number>()) // ポインターごとの動いた距離（押したのか、動かしたのかを分ける）
-  const hits = useRef<Hit[]>([])
+  const [hover, setHover] = useState<string | null>(null) // マウスを乗せている言葉
+  const leaveTimer = useRef<number | undefined>(undefined)
+  const [ripples, setRipples] = useState<Ripple[]>([])
+  const rippleId = useRef(0)
 
-  // カメラ・網・画面の大きさが変わったら、次の描画の時に1回だけ描く
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      const canvas = canvasRef.current
-      if (canvas) hits.current = draw(
-          canvas,
-          { camera, markers, lines, trailLines, nearLines, labelMode },
-          size,
-        )
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [camera, markers, lines, trailLines, nearLines, labelMode, size])
+  // 文字にする言葉・点にする言葉・押せる範囲（描くときも、押したときも、同じものを使う）
+  const plan = useMemo(() => planLabels(markers, camera, size, labelMode, favoriteSet), [markers, camera, size, labelMode, favoriteSet])
+
+  // 伸びている間は、辿った線の最後の1本を、本体の線から外す（動いている線の層で描く）
+  const growing = explore ? grow : null
+  const trail = useMemo(() => (growing ? trailLines.slice(0, -1) : trailLines), [growing, trailLines])
+
+  // 辿った線の形・色: 行き先の語の4元素で形を変え、行き先の語の属性の色を薄く混ぜる
+  const calm = reducedMotion() // 動きを減らす設定。線は止めた形・粒子は出さない
+  const elementFor = useCallback((s: Segment) => (s.to ? elementOf(attrsByWord.get(s.to), fx.threshold) : null), [attrsByWord, fx.threshold])
+  const shape = useCallback(
+    (segs: Segment[], t: number): Segment[] =>
+      segs.flatMap((s) => {
+        const el = elementFor(s)
+        return el ? effectSegments(s, el, t, fx) : [s]
+      }),
+    [elementFor, fx],
+  )
+  const shapeFills = useCallback(
+    (segs: Segment[], t: number): Fill[] =>
+      segs.flatMap((s) => {
+        const el = elementFor(s)
+        return el ? effectFills(s, el, t, fx) : []
+      }),
+    [elementFor, fx],
+  )
+  const toFillBatches = useCallback(
+    (fills: Fill[]): FillBatch[] =>
+      tintedFills(fills, (w) => attrRgb(attrsByWord.get(w), attrTuning.chroma)).map((f) => ({ ...f, tintMix: fx.lineTint })),
+    [attrsByWord, attrTuning.chroma, fx.lineTint],
+  )
+  const toBatches = useCallback(
+    (segs: Segment[]): LineBatch[] =>
+      tintedGroups(segs, (w) => attrRgb(attrsByWord.get(w), attrTuning.chroma)).map((g) => ({
+        ...g,
+        color: 'accent' as const,
+        tintMix: fx.lineTint,
+      })),
+    [attrsByWord, attrTuning.chroma, fx.lineTint],
+  )
+  // 動き続けるときは、直近の LIVE_TAIL 本（伸びている線も1本に数える）だけ毎回描き直す。それより古い線と、動かないときの線は、止めた形
+  const liveFrom = explore && fx.motion === 'always' && !calm ? Math.max(0, trail.length - (LIVE_TAIL - (growing ? 1 : 0))) : trail.length
+  const staticTrail = useMemo(() => trail.slice(0, liveFrom), [trail, liveFrom])
+  const liveTrail = useMemo(() => trail.slice(liveFrom), [trail, liveFrom])
+  const staticBatches = useMemo(() => toBatches(shape(staticTrail, FROZEN_T)), [toBatches, shape, staticTrail])
+  const staticFills = useMemo(() => toFillBatches(shapeFills(staticTrail, FROZEN_T)), [toFillBatches, shapeFills, staticTrail])
+
+  // 線: 網の線・始まりの言葉への補助線（--line。控えめ）・辿った線（--accent）。太い線を上にするため、この順に重ねる
+  const batches = useMemo<LineBatch[]>(
+    () => [
+      ...lines.map((g) => ({ ...g, color: 'line' as const })),
+      ...segmentGroups(nearLines).map((g) => ({ ...g, color: 'line' as const })),
+      ...staticBatches,
+    ],
+    [lines, nearLines, staticBatches],
+  )
+
+  /** 粒子の中心: 現在地と、その前のピック（同じ語は1つ）。属性の色の無い語には出さない（探索の網だけ） */
+  const particleCenters = (): ParticleCenter[] => {
+    const out: ParticleCenter[] = []
+    if (!explore || calm) return out
+    const seen = new Set<string>()
+    const limit = Math.round(fx.particleWords) + 1
+    for (let i = picks.length - 1; i >= 0 && seen.size < limit; i--) {
+      const p = picks[i]
+      if (seen.has(p.word)) continue
+      const rank = seen.size
+      seen.add(p.word)
+      const attrs = attrsByWord.get(p.word)
+      const rgb = attrRgb(attrs, attrTuning.chroma)
+      if (!rgb || !attrs) continue
+      const at = toScreen(p, camera, size)
+      out.push({ key: p.word, sx: at.x, sy: at.y, color: particleColor(rgb), season: attrs.season, weight: rank === 0 ? 1 : Math.pow(0.5, rank) })
+    }
+    return out
+  }
+
+  const { containerRef, redraw, failed } = useGlView((view) => {
+    view.setLines(batches)
+    view.setFills(staticFills)
+    const now = performance.now()
+    const t = now / 1000
+    let more = false
+    // 動いている線: 動き続ける辿った線（新しい方）と、伸びている線
+    const live: Segment[] = []
+    const liveFills: Fill[] = []
+    if (liveTrail.length > 0) {
+      live.push(...shape(liveTrail, t))
+      liveFills.push(...shapeFills(liveTrail, t))
+      if (liveTrail.some((s) => elementFor(s))) more = true
+    }
+    if (growing) {
+      const p = Math.min(1, (now - growing.start) / GROW_MS)
+      const el = elementFor(growing.seg)
+      if (el) {
+        const at = fx.motion === 'always' ? t : p * FROZEN_T // 「伸びるときだけ」は、伸びる間だけ時間を進める
+        live.push(...effectSegments(growing.seg, el, at, fx, easeOut(p)))
+        liveFills.push(...effectFills(growing.seg, el, at, fx, easeOut(p)))
+      } else {
+        live.push(partSegment(growing.seg, easeOut(p)))
+      }
+      if (p < 1) more = true
+      else endGrow() // 伸び終わったら、本体の線に戻す（同じ線なので、見た目は変わらない）
+    }
+    view.setLiveLines(toBatches(live))
+    view.setLiveFills(toFillBatches(liveFills))
+    const particles = particleDraws(particleCenters(), t, fx)
+    if (particles.length > 0 && fx.particleSpeed > 0) more = true
+    view.render({ size, camera, labels: plan.labels, dots: plan.dots, tags: plan.tags, attr: attrTuning, particles })
+    return more
+  })
+
+  // カメラ・網・画面の大きさ・伸びる線・色・エフェクトの数が変わったら、次の描画の時に1回だけ描く
+  useEffect(() => redraw(), [redraw, camera, plan, batches, staticFills, size, growing, colorsKey, attrTuning, fx, attrsByWord, picks, liveTrail])
 
   useEffect(() => {
     // ホイールは、ページのスクロールやブラウザの拡大を止めるため、passive にしない
-    const el = ref.current
+    const el = containerRef.current
     if (!el) return
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
@@ -208,7 +172,37 @@ export function NetView({ idea, size }: { idea: Idea; size: Size }) {
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
-  }, [zoom])
+  }, [zoom, containerRef])
+
+  // ---- 言葉に乗せたマウス（虫眼鏡を出す言葉） ----
+  const cancelLeave = useCallback(() => {
+    window.clearTimeout(leaveTimer.current)
+    leaveTimer.current = undefined
+  }, [])
+  const scheduleLeave = useCallback(() => {
+    if (leaveTimer.current !== undefined) return
+    leaveTimer.current = window.setTimeout(() => {
+      leaveTimer.current = undefined
+      setHover(null)
+    }, HOVER_LEAVE_MS) // すぐ消すと、言葉から虫眼鏡へ動かす間に消えてしまう
+  }, [])
+  useEffect(() => cancelLeave, [cancelLeave])
+
+  const hoverAt = (at: Point) => {
+    const word = hitTest(plan.hits, at)
+    if (word !== null) {
+      cancelLeave()
+      setHover(word)
+    } else {
+      scheduleLeave()
+    }
+  }
+
+  // 虫眼鏡を出す言葉: 乗せている言葉（画面に出ているとき）、無ければ現在地
+  // 完成品のページ（当時の網）には現在地が無いので、マウスを乗せたときだけ出す
+  const hoverShown = hover !== null && plan.hits.some((h) => h.text === hover)
+  const toolWord = hoverShown ? hover : explore ? current : null
+  const anchor = toolAnchor(plan.hits, toolWord)
 
   const down = (e: PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return
@@ -219,7 +213,10 @@ export function NetView({ idea, size }: { idea: Idea; size: Size }) {
   }
   const move = (e: PointerEvent<HTMLDivElement>) => {
     const prev = pointers.current.get(e.pointerId)
-    if (!prev) return
+    if (!prev) {
+      if (e.pointerType === 'mouse') hoverAt({ x: e.clientX, y: e.clientY }) // 押していない（ただ動かしている）
+      return
+    }
     const now = { x: e.clientX, y: e.clientY }
     pointers.current.set(e.pointerId, now)
     travel.current.set(e.pointerId, (travel.current.get(e.pointerId) ?? 0) + dist(prev, now))
@@ -242,29 +239,38 @@ export function NetView({ idea, size }: { idea: Idea; size: Size }) {
     travel.current.delete(e.pointerId)
     if (e.type === 'pointercancel' || moved >= CLICK_MOVE) return
     // 押した: いちばん近い言葉（四角か、点の当たり判定の中）をピックにする
-    let best: Hit | null = null
-    let bestDist = Infinity
-    for (const h of hits.current) {
-      if (Math.abs(e.clientX - h.x) > h.w / 2 || Math.abs(e.clientY - h.y) > h.h / 2) continue
-      const d = Math.hypot(e.clientX - h.x, e.clientY - h.y)
-      if (d < bestDist) {
-        best = h
-        bestDist = d
-      }
+    const word = hitTest(plan.hits, { x: e.clientX, y: e.clientY })
+    if (word === null) return
+    const m = markers.find((x) => x.text === word)
+    if (explore && m && !reducedMotion()) {
+      setRipples((cur) => [...cur.slice(1 - MAX_RIPPLES), { id: rippleId.current++, x: m.x, y: m.y }]) // 波紋（現在地を押したときも）
     }
-    if (best) pickWord(best.text)
+    pickWord(word)
   }
+  const dropRipple = useCallback((id: number) => setRipples((cur) => cur.filter((r) => r.id !== id)), [])
 
   return (
-    <div
-      ref={ref}
-      className="net"
-      onPointerDown={down}
-      onPointerMove={move}
-      onPointerUp={up}
-      onPointerCancel={up}
-    >
-      <canvas ref={canvasRef} className="net-canvas" style={{ width: size.w, height: size.h }} />
-    </div>
+    <>
+      <div
+        ref={containerRef}
+        className={hover !== null && explore ? 'net on-word' : 'net'}
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerUp={up}
+        onPointerCancel={up}
+        onPointerLeave={(e) => e.pointerType === 'mouse' && scheduleLeave()}
+      >
+        {failed && <p className="gl-failed">この環境では網を描けません（WebGL が使えません）</p>}
+      </div>
+      {explore && <Ripples ripples={ripples} camera={camera} size={size} onDone={dropRipple} />}
+      <WordTools
+        word={toolWord}
+        anchor={anchor}
+        favorite={toolWord !== null && favoriteSet.has(toolWord)}
+        onFavorite={toggleFavorite}
+        onEnter={cancelLeave}
+        onLeave={scheduleLeave}
+      />
+    </>
   )
 }

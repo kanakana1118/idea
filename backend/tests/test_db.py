@@ -4,7 +4,7 @@ import sqlite3
 import pytest
 from fastapi.testclient import TestClient
 
-from app import config, db, seed
+from app import attrs, config, db, seed
 from app.main import app
 
 
@@ -35,6 +35,7 @@ def two_files(tmp_path):
 def load(vocab, common):
     with db.connect() as conn:
         conn.execute("DELETE FROM words")
+        conn.execute("DELETE FROM word_attrs")
         return db.load_vocab(conn, vocab, common)
 
 
@@ -56,9 +57,14 @@ def test_attrs_come_from_vocab_csv_when_in_both(client, two_files):
     vocab, common = two_files
     load(vocab, common)
     words = rows()
-    assert json.loads(words["月"]["attrs"])["hue"] == "黄"
+    # 属性の列は word_attrs へ。words.attrs には、属性ではない列（読み・メモなど）だけが残る
     assert json.loads(words["月"]["attrs"])["note"] == "vocab 側"
-    assert "hue" not in json.loads(words["夜"]["attrs"])  # common だけの語に属性の列は無い
+    assert "hue" not in json.loads(words["月"]["attrs"])
+    with db.connect() as conn:
+        month = conn.execute("SELECT id FROM words WHERE text = '月'").fetchone()["id"]
+        night = conn.execute("SELECT id FROM words WHERE text = '夜'").fetchone()["id"]
+        assert attrs.get_attrs(conn, [month])[month]["hue"] == "黄"
+        assert attrs.get_attrs(conn, [night])[night]["hue"] is None  # common だけの語に属性の列は無い
 
 
 def test_load_twice_updates_all(client, two_files):
@@ -287,6 +293,99 @@ def test_v3_migrated_db_has_same_shape_as_new_db(tmp_path, monkeypatch):
     monkeypatch.setenv("DB_PATH", str(new))
     db.init_db()
     assert shape(old) == shape(new)
+
+
+def make_v4_db(path):
+    """MVP 005 のころの DB（版 4。favorites が無い）に、言葉と完成品を入れたもの。"""
+    conn = sqlite3.connect(path)
+    conn.executescript(db.SCHEMA)
+    conn.execute("DROP TABLE favorites")
+    conn.executescript(
+        "INSERT INTO words (text, origin, common) VALUES ('夜', 'vocab', 1), ('月', 'vocab', 1);"
+        "INSERT INTO works (start_words, seed, settings, model, status, created_at)"
+        " VALUES ('[\"夜\"]', 1, '{}', 'm', 'done', 'x');"
+        "INSERT INTO results (work_id, memo, created_at) VALUES (1, 'メモ', 'x');"
+        "INSERT INTO result_words VALUES (1, 0, 1);"
+        "PRAGMA user_version = 4;"
+    )
+    conn.commit()
+    conn.close()
+
+
+def test_v4_db_is_migrated_to_v5_and_keeps_results(tmp_path, monkeypatch, capsys):
+    old = tmp_path / "v4.db"
+    make_v4_db(old)
+    monkeypatch.setenv("DB_PATH", str(old))
+    db.init_db()
+    assert f"版 4 から {db.SCHEMA_VERSION} に移しました" in capsys.readouterr().out
+    with db.connect() as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
+        assert conn.execute("SELECT memo FROM results").fetchone()["memo"] == "メモ"
+        assert conn.execute("SELECT COUNT(*) FROM result_words").fetchone()[0] == 1
+        assert conn.execute("SELECT COUNT(*) FROM words").fetchone()[0] == 2
+        assert conn.execute("SELECT COUNT(*) FROM favorites").fetchone()[0] == 0
+
+
+def test_v4_migrated_db_has_same_shape_as_new_db(tmp_path, monkeypatch):
+    old = tmp_path / "v4.db"
+    make_v4_db(old)
+    monkeypatch.setenv("DB_PATH", str(old))
+    db.init_db()
+    new = tmp_path / "new.db"
+    monkeypatch.setenv("DB_PATH", str(new))
+    db.init_db()
+    assert shape(old) == shape(new)
+
+
+def make_v5_db(path):
+    """版 5 の DB（word_attrs が無い）。属性は words.attrs の JSON の中にある。"""
+    conn = sqlite3.connect(path)
+    conn.executescript(db.SCHEMA)
+    conn.execute("DROP TABLE word_attrs")
+    conn.executescript(
+        "INSERT INTO words (text, attrs, origin, common) VALUES"
+        " ('夜', '{\"reading\": \"よる\", \"hue\": \"青紫\", \"saturation\": \"6\", \"lightness\": \"2\","
+        " \"senses\": \"視覚|聴覚\", \"note\": \"メモ\"}', 'vocab', 1),"
+        " ('月', '{}', 'vocab', 1);"
+        "PRAGMA user_version = 5;"
+    )
+    conn.commit()
+    conn.close()
+
+
+def test_v5_db_is_migrated_to_v6_and_attrs_move_to_word_attrs(tmp_path, monkeypatch, capsys):
+    old = tmp_path / "v5.db"
+    make_v5_db(old)
+    monkeypatch.setenv("DB_PATH", str(old))
+    db.init_db()
+    assert f"版 5 から {db.SCHEMA_VERSION} に移しました" in capsys.readouterr().out
+    with db.connect() as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
+        # 言葉は増えも減りもしない（語彙表は読み直さない）
+        assert conn.execute("SELECT COUNT(*) FROM words").fetchone()[0] == 2
+        night = conn.execute("SELECT id, attrs FROM words WHERE text = '夜'").fetchone()
+        assert json.loads(night["attrs"]) == {"reading": "よる", "note": "メモ"}
+        got = attrs.get_attrs(conn, [night["id"]])[night["id"]]
+        assert got["hue"] == "青紫" and got["saturation"] == 6 and got["lightness"] == 2
+        assert got["senses"] == ["視覚", "聴覚"]
+    # 2回目に開いても何も起きない
+    db.init_db()
+    assert capsys.readouterr().out == ""
+
+
+def test_v5_migrated_db_has_same_shape_as_new_db(tmp_path, monkeypatch):
+    old = tmp_path / "v5.db"
+    make_v5_db(old)
+    monkeypatch.setenv("DB_PATH", str(old))
+    db.init_db()
+    new = tmp_path / "new.db"
+    monkeypatch.setenv("DB_PATH", str(new))
+    db.init_db()
+    assert shape(old) == shape(new)
+    conn = sqlite3.connect(old)
+    indexes = {r[1] for r in conn.execute("PRAGMA index_list(word_attrs)")}
+    conn.close()
+    assert {"word_attrs_word", "word_attrs_value"} <= indexes
 
 
 def test_newer_db_stops_and_is_not_changed(tmp_path, monkeypatch):

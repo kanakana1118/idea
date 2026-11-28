@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Response
 from pydantic import BaseModel
 
-from . import config, db, embed, picks, results, tree, vectors
+from . import config, db, embed, favorites, picks, results, tree, vectors
 
 
 @asynccontextmanager
@@ -59,6 +59,7 @@ class WorkIn(BaseModel):
     depth: int = tree.DEFAULT_DEPTH
     branches: int = tree.DEFAULT_BRANCHES
     random_rate: float | None = None
+    near_score: float = tree.NEAR_START_SCORE
     seed: int | None = None
 
 
@@ -76,10 +77,13 @@ def create_work(body: WorkIn) -> dict:
     check_range("branches", body.branches, 1, tree.MAX_BRANCHES)
     rate = tree.RANDOM_RATES[body.level] if body.random_rate is None else body.random_rate
     check_range("random_rate", rate, 0, 1)
+    check_range("near_score", body.near_score, 0, 1)
     seed = random.randint(0, tree.MAX_SEED) if body.seed is None else body.seed
     check_range("seed", seed, 0, tree.MAX_SEED)
     with db.connect() as conn:
-        return tree.create_work(conn, words, body.level, body.depth, body.branches, rate, seed)
+        return tree.create_work(
+            conn, words, body.level, body.depth, body.branches, rate, seed, body.near_score
+        )
 
 
 @app.get("/api/works/draft")
@@ -205,3 +209,32 @@ def get_results() -> dict:
     """完成品の一覧（新しい順）。"""
     with db.connect() as conn:
         return {"results": results.list_results(conn)}
+
+
+@app.get("/api/favorites")
+def get_favorites() -> dict:
+    """お気に入りの一覧（新しい順）。"""
+    with db.connect() as conn:
+        return {"favorites": favorites.list_favorites(conn)}
+
+
+class FavoriteIn(BaseModel):
+    word: str = ""
+
+
+@app.post("/api/favorites")
+def add_favorite(body: FavoriteIn) -> dict:
+    """言葉をお気に入りに足す（入っていれば何もしない）。一覧を返す。"""
+    word = clean_text(body.word)
+    try:
+        with db.connect() as conn:
+            return {"favorites": favorites.add_favorite(conn, word)}
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+@app.delete("/api/favorites")
+def remove_favorite(word: str = "") -> dict:
+    """言葉をお気に入りから外す（入っていなければ何もしない）。一覧を返す。"""
+    with db.connect() as conn:
+        return {"favorites": favorites.remove_favorite(conn, word.strip())}

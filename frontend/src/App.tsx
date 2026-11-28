@@ -1,30 +1,29 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { ConfirmDialog } from './components/ConfirmDialog'
+import { CutList } from './components/CutList'
 import { CutView } from './components/CutView'
+import { DebugPanel } from './components/DebugPanel'
 import { MemoPanel } from './components/MemoPanel'
 import { NetView } from './components/NetView'
 import { PickList } from './components/PickList'
+import { Prep } from './components/Prep'
 import { ResultList } from './components/ResultList'
 import { ResultPanel } from './components/ResultPanel'
 import { ResumeChoice } from './components/ResumeChoice'
-import { StartConfirm } from './components/StartConfirm'
-import { StartInput } from './components/StartInput'
 import { Status } from './components/Status'
 import { ZoomButtons } from './components/ZoomButtons'
+import { colorByWord } from './attrColor'
 import { PANEL_W } from './layout'
+import { STAGE_MS } from './motion'
+import { refineMix, stageOf } from './stage'
+import { COLOR_STYLE_ID, FILE_TUNING, stageCss, type Tuning } from './tuning'
 import {
   LEVEL_COUNT,
   MAX_MEMO,
   MAX_RESULT_WORDS,
-  typedWords,
   useIdea,
-  type LabelMode,
   type Size,
 } from './useIdea'
-
-const LABEL_MODES: [LabelMode, string][] = [
-  ['step', 'N個に1個'],
-  ['free', '重ならないものだけ'],
-]
 
 const viewport = (): Size => ({ w: window.innerWidth, h: window.innerHeight })
 
@@ -37,46 +36,88 @@ function App() {
     return () => window.removeEventListener('resize', onResize)
   }, [])
 
-  const idea = useIdea(size)
+  // 調整できる数と色（デバッグ画面。初期値は tuning.json）。saved は、最後にコードに書き込んだ（または読み込んだ）値
+  const [tuning, setTuning] = useState<Tuning>(FILE_TUNING)
+  const [saved, setSaved] = useState<Tuning>(FILE_TUNING)
+  const [debugOpen, setDebugOpen] = useState(false)
+  const dirty = useMemo(() => JSON.stringify(tuning) !== JSON.stringify(saved), [tuning, saved])
+  const colorsKey = useMemo(() => JSON.stringify(tuning.colors), [tuning.colors])
+
+  const idea = useIdea(size, tuning)
+  const { notify } = idea
+  // 星座（削る画面・詳細ページ）の、言葉ごとの属性の色
+  const cutGlows = useMemo(() => colorByWord(idea.work?.nodes ?? [], tuning.attr.chroma), [idea.work, tuning.attr.chroma])
+  const resultGlows = useMemo(() => colorByWord(idea.resultWork?.nodes ?? [], tuning.attr.chroma), [idea.resultWork, tuning.attr.chroma])
+
+  // 色: tuning.json の値から作った CSS を、<style>（main.tsx が入れた）に入れ直す
+  useEffect(() => {
+    const el = document.getElementById(COLOR_STYLE_ID)
+    if (el) el.textContent = stageCss(tuning.colors)
+  }, [tuning.colors])
+
+  // Ctrl+Alt+Shift+D（Mac も Ctrl・Option）で、デバッグ画面を開く・閉じる。Chrome・Edge の標準のショートカットと重ならないよう、3つのキーを押す形にした
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.altKey && e.shiftKey && !e.metaKey && e.code === 'KeyD') {
+        e.preventDefault()
+        setDebugOpen((v) => !v)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  /** 「コードに書き込む」: 開発用のサーバー（npm run dev）に、tuning.json を書き換えてもらう */
+  const saveTuning = useCallback(async () => {
+    try {
+      const res = await fetch('/__tuning', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(tuning),
+      })
+      const body: unknown = await res.json().catch(() => null)
+      if (!res.ok || typeof body !== 'object' || body === null || !('ok' in body)) {
+        const detail = typeof body === 'object' && body !== null && 'error' in body ? String(body.error) : `${res.status}`
+        throw new Error(detail)
+      }
+      setSaved(tuning)
+      notify('tuning.json に書き込みました（git の差分で確かめて、コミットしてください）')
+    } catch (e) {
+      notify(`書き込めませんでした（npm run dev で開いたときだけ書き込めます）: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }, [tuning, notify])
+
+  // 画面モード: <html> に data-stage（純化のときは --refine-mix も）を付けると、index.css の色と角の丸みが切り替わる。
+  // 切り替わった直後の STAGE_MS のあいだだけ data-switching を付けて、滑らかに移す
+  const stage = stageOf(idea.screen)
+  const mix = stage === 'refine' ? refineMix(idea.cutTotal, idea.remaining) : null
+  useEffect(() => {
+    const root = document.documentElement
+    root.dataset.stage = stage
+    if (mix === null) root.style.removeProperty('--refine-mix')
+    else root.style.setProperty('--refine-mix', String(mix))
+    root.dataset.switching = ''
+    const timer = window.setTimeout(() => delete root.dataset.switching, STAGE_MS + 50)
+    return () => window.clearTimeout(timer)
+  }, [stage, mix])
 
   return (
     <main className="app">
-      {(idea.screen === 'net' || idea.screen === 'result') && <NetView idea={idea} size={size} />}
+      {(idea.screen === 'net' || (idea.screen === 'result' && idea.resultMode === 'net')) && (
+        <NetView idea={idea} size={size} colorsKey={colorsKey} />
+      )}
       <header className="top">
         {idea.screen === 'net' && idea.work ? (
           <>
             <p className="title">{idea.work.start_words.join('・')}</p>
-            <p className="current">現在地: {idea.current ?? 'なし'}</p>
             <button type="button" onClick={idea.restart}>
               始まりに戻る
             </button>
-            <button type="button" disabled={idea.picks.length === 0} onClick={idea.goCut}>
-              削る
-            </button>
-            <div className="layout-switch">
-              <span>文字</span>
-              {LABEL_MODES.map(([mode, label]) => (
-                <button
-                  key={mode}
-                  type="button"
-                  className={idea.labelMode === mode ? 'on' : undefined}
-                  onClick={() => idea.setLabelMode(mode)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
           </>
         ) : null}
         {idea.screen === 'cut' && idea.work ? (
           <>
             <p className="title">{idea.work.start_words.join('・')}</p>
-            <p className="current">
-              残り {idea.remaining} 語（{MAX_RESULT_WORDS}語まで）
-            </p>
-            {idea.remaining > MAX_RESULT_WORDS && (
-              <p className="warn">{MAX_RESULT_WORDS}語までにしてください</p>
-            )}
             <button type="button" onClick={idea.backToNet}>
               網に戻る
             </button>
@@ -88,6 +129,14 @@ function App() {
             <button type="button" onClick={idea.backToResults}>
               一覧へ
             </button>
+            <div className="mode-switch" role="group" aria-label="見せ方">
+              <button type="button" aria-pressed={idea.resultMode === 'stars'} onClick={() => idea.setResultMode('stars')}>
+                星座
+              </button>
+              <button type="button" aria-pressed={idea.resultMode === 'net'} onClick={() => idea.setResultMode('net')}>
+                当時の網
+              </button>
+            </div>
           </>
         ) : null}
         {idea.screen !== 'results' && idea.screen !== 'result' && (
@@ -105,34 +154,27 @@ function App() {
           onDiscard={() => void idea.discardDraft()}
         />
       )}
-      {idea.screen === 'input' && (
-        <StartInput
+      {idea.screen === 'prep' && (
+        <Prep
           inputs={idea.inputs}
-          canSubmit={typedWords(idea.inputs).length > 0}
+          candidates={idea.candidates}
+          candidatesFailed={idea.candidatesFailed}
+          level={idea.level}
+          levels={LEVEL_COUNT}
           busy={idea.busy}
           onChange={idea.setInput}
           onAdd={idea.addInput}
           onRemove={idea.removeInput}
-          onSubmit={idea.toCards}
-          onRandom={() => void idea.toCardsRandom()}
-        />
-      )}
-      {idea.screen === 'confirm' && (
-        <StartConfirm
-          cards={idea.cards}
-          level={idea.level}
-          levels={LEVEL_COUNT}
-          busy={idea.busy}
-          onToggle={idea.toggleCard}
+          onCandidate={idea.addCandidate}
+          favorites={idea.favorites}
+          onReroll={idea.rerollCandidates}
           onLevel={idea.setLevel}
-          onReroll={() => void idea.reroll()}
-          onBack={idea.back}
           onGenerate={() => void idea.generate()}
         />
       )}
       {idea.screen === 'net' && (
         <>
-          <PickList picks={idea.picks} onRemove={idea.removePick} onClear={idea.clearPicks} />
+          <PickList picks={idea.picks} onRemove={idea.removePick} onClear={() => void idea.clearPicks()} onCut={idea.goCut} />
           <ZoomButtons
             onIn={() => idea.zoom(1.5, undefined, true)}
             onOut={() => idea.zoom(1 / 1.5, undefined, true)}
@@ -140,7 +182,7 @@ function App() {
             onText={idea.showText}
           />
           {idea.undo && (
-            <p className="undo" role="status">
+            <p className="undo panel" role="status">
               ピックを全部外しました
               <button type="button" onClick={idea.undoClear}>
                 元に戻す
@@ -150,18 +192,59 @@ function App() {
         </>
       )}
       {idea.screen === 'results' && (
-        <ResultList results={idea.results} onOpen={(id) => void idea.openResult(id)} onBack={idea.closeResults} />
+        <ResultList
+          results={idea.results}
+          dotAlpha={tuning.cut.dotAlpha}
+          colorsKey={colorsKey}
+          onOpen={(id) => void idea.openResult(id)}
+          onBack={idea.closeResults}
+        />
       )}
-      {idea.screen === 'result' && (
+      {idea.screen === 'result' && idea.resultWork && (
         <>
-          {idea.resultWork?.result && <ResultPanel result={idea.resultWork.result} />}
-          <ZoomButtons
-            onIn={() => idea.zoom(1.5, undefined, true)}
-            onOut={() => idea.zoom(1 / 1.5, undefined, true)}
-            onAll={idea.showAll}
-            onText={idea.showText}
-          />
+          {idea.resultWork.result && (
+            <ResultPanel result={idea.resultWork.result} favorites={idea.favoriteSet} onFavorite={idea.toggleFavorite} />
+          )}
+          {idea.resultMode === 'net' ? (
+            <ZoomButtons
+              onIn={() => idea.zoom(1.5, undefined, true)}
+              onOut={() => idea.zoom(1 / 1.5, undefined, true)}
+              onAll={idea.showAll}
+              onText={idea.showText}
+            />
+          ) : (
+            idea.resultStars && (
+              <CutView
+                picks={idea.resultWork.picks}
+                targets={idea.resultStars.targets}
+                cut={idea.resultStars.cut}
+                starts={idea.resultWork.start_words}
+                size={size}
+                left={PANEL_W}
+                right={0}
+                startFont={tuning.text.startFont}
+                wordFont={tuning.text.wordFont}
+                cutTuning={tuning.cut}
+                minScale={tuning.camera.minScale}
+                colorsKey={colorsKey}
+                glows={resultGlows}
+                attrTuning={tuning.attr}
+                favorites={idea.favoriteSet}
+              />
+            )
+          )}
         </>
+      )}
+      {idea.screen === 'cut' && idea.work && (
+        <CutList
+          targets={idea.cutTargets}
+          cut={idea.cut}
+          remaining={idea.remaining}
+          maxWords={MAX_RESULT_WORDS}
+          onToggle={idea.toggleCut}
+          favorites={idea.favoriteSet}
+          onFavorite={idea.toggleFavorite}
+        />
       )}
       {idea.screen === 'cut' && idea.work && (
         <MemoPanel
@@ -182,11 +265,35 @@ function App() {
           starts={idea.work.start_words}
           size={size}
           left={PANEL_W}
+          right={PANEL_W}
+          startFont={tuning.text.startFont}
+          wordFont={tuning.text.wordFont}
+          cutTuning={tuning.cut}
+          minScale={tuning.camera.minScale}
+          colorsKey={colorsKey}
+          glows={cutGlows}
+          attrTuning={tuning.attr}
+          favorites={idea.favoriteSet}
           onToggle={idea.toggleCut}
         />
       )}
+      {debugOpen && (
+        <DebugPanel
+          tuning={tuning}
+          stage={stage}
+          dirty={dirty}
+          canRebuild={idea.screen === 'net' && idea.work !== null}
+          busy={idea.busy}
+          onChange={setTuning}
+          onReset={() => setTuning(saved)}
+          onSave={() => void saveTuning()}
+          onRebuild={() => void idea.rebuild()}
+          onClose={() => setDebugOpen(false)}
+        />
+      )}
+      <ConfirmDialog confirm={idea.confirm} onAnswer={idea.answerConfirm} />
       {idea.notice && (
-        <p className="notice" role="status">
+        <p className="notice panel" role="status">
           {idea.notice}
         </p>
       )}

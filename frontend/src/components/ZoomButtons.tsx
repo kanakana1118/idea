@@ -1,4 +1,9 @@
-type Props = { onIn: () => void; onOut: () => void; onAll: () => void; onText: () => void }
+type Props = {
+  onIn: () => void
+  onOut: () => void
+  onAll: () => void
+  onText: () => void
+}
 
 /** 右下: 拡大・縮小・全体・文字が全部見える所まで縮める */
 export function ZoomButtons({ onIn, onOut, onAll, onText }: Props) {

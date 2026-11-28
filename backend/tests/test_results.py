@@ -92,7 +92,11 @@ def test_results_list_newest_first_and_survives_new_work(seeded):
     third = make(seeded, seed=3)  # 作業中。完成品は残る
     results = seeded.get("/api/results").json()["results"]
     assert [r["work_id"] for r in results] == [second["id"], first["id"]]
-    assert set(results[0]) == {"id", "work_id", "start_words", "words", "memo", "created_at"}
+    assert set(results[0]) == {"id", "work_id", "start_words", "words", "memo", "created_at", "picks", "attrs"}
+    assert [p["word"] for p in results[0]["picks"]] == ["夜"]
+    assert list(results[0]["attrs"]) == ["夜"] and results[0]["attrs"]["夜"]["category"] == "時間"  # 削った後の語の属性
+    assert list(results[1]["attrs"]) == words1
+    assert results[1]["picks"] == seeded.get(f"/api/works/{first['id']}").json()["picks"]
     assert results[0]["start_words"] == ["夜"] and results[0]["words"] == ["夜"] and results[0]["memo"] == ""
     assert results[1]["words"] == words1 and results[1]["memo"] == "ひとつめ"
     assert seeded.get("/api/works/draft").json()["work"]["id"] == third["id"]

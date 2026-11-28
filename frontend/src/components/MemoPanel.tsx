@@ -8,11 +8,11 @@ type Props = {
   onComplete: () => void
 }
 
-/** 削る画面の左: メモと「完成」。メモは書くたびに保存する。完成は、残りが1語以上・上限以下のときだけ押せる */
+/** 削る画面の右: メモと「完成」。メモは書くたびに保存する。完成は、残りが1語以上・上限以下のときだけ押せる */
 export function MemoPanel({ memo, maxLength, remaining, maxWords, busy, onChange, onComplete }: Props) {
   const ok = remaining >= 1 && remaining <= maxWords
   return (
-    <aside className="side-panel memo-panel" aria-label="メモ">
+    <aside className="side-panel right panel memo-panel" aria-label="メモ">
       <h2>メモ</h2>
       <textarea
         value={memo}

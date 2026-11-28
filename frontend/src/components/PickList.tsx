@@ -4,18 +4,19 @@ type Props = {
   picks: PickItem[]
   onRemove: (index: number) => void // 1つ（その1回分）だけ外す
   onClear: () => void // 全部外す
+  onCut: () => void // 削る画面へ進む
 }
 
-/** 画面の左: ピックの一覧（押した順。同じ言葉も1行ずつ）。1つずつ ×、下に「全部外す」 */
-export function PickList({ picks, onRemove, onClear }: Props) {
+/** 画面の左の列: ピックの履歴（押した順。同じ言葉も1行ずつ。最後が現在地）→ 全部外す → 削るへ進む */
+export function PickList({ picks, onRemove, onClear, onCut }: Props) {
   return (
-    <aside className="pick-list" aria-label="ピックの一覧">
+    <aside className="pick-list" aria-label="ピックの履歴">
       {picks.length === 0 ? (
-        <p className="pick-empty">言葉を押すと、ピックになります</p>
+        <p className="pick-empty panel">言葉を押すと、ピックになります</p>
       ) : (
-        <ol>
+        <ol className="panel">
           {picks.map((p, i) => (
-            <li key={i}>
+            <li key={i} className={i === picks.length - 1 ? 'now' : undefined}>
               <span className="pick-word">
                 {i + 1}. {p.word}
               </span>
@@ -28,6 +29,9 @@ export function PickList({ picks, onRemove, onClear }: Props) {
       )}
       <button type="button" disabled={picks.length === 0} onClick={onClear}>
         全部外す
+      </button>
+      <button type="button" className="primary" disabled={picks.length === 0} onClick={onCut}>
+        削るへ進む
       </button>
     </aside>
   )
