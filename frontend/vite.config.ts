@@ -114,6 +114,9 @@ function tuningWriter(): Plugin {
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tuningWriter()],
+  build: {
+    license: true, // ビルドで dist/.vite/license.md に、中に入ったライブラリのライセンスを書き出す（frontend/NOTICE.md）
+  },
   server: {
     host: '127.0.0.1',
     port: 5173,

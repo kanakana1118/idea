@@ -1,5 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import './md'
 import './index.css'
 import App from './App.tsx'
 import { COLOR_STYLE_ID, FILE_TUNING, stageCss } from './tuning'
