@@ -187,6 +187,7 @@ export type VialPose = {
   decoAlpha: number
   pieces?: ({ drop: number; rounding: number } | undefined)[]
   alpha?: number
+  noCork?: boolean // 栓も赤い飾りも描かない（注ぐフラスコ）
 }
 export const RESTING: VialPose = { fill: 1, cork: 0, decoAlpha: 1 }
 
@@ -289,11 +290,13 @@ export function composeVial(scene: VialScene, pose: VialPose, colors: VialColors
   const lift = pose.cork
   const cork = shift(shape.cork, shape.corkLift[0] * lift, shape.corkLift[1] * lift)
   const corkRgb = mix(textRgb, colors.bg, 0.55)
-  for (const f of fanFaces(cork, centroid(cork))) {
-    list.lines.push({ pts: f.pts.slice(), color: rgba(toneColor(corkRgb, f.tone, shade), alpha), convex: true })
+  if (!pose.noCork) {
+    for (const f of fanFaces(cork, centroid(cork))) {
+      list.lines.push({ pts: f.pts.slice(), color: rgba(toneColor(corkRgb, f.tone, shade), alpha), convex: true })
+    }
+    list.lines.push(...strokePolys(cork, w * 1.2, line(0.9), true))
   }
-  list.lines.push(...strokePolys(cork, w * 1.2, line(0.9), true))
-  const decoAlpha = pose.decoAlpha * alpha
+  const decoAlpha = pose.noCork ? 0 : pose.decoAlpha * alpha
   if (decoAlpha > 0.001) {
     const deco = decoShape(shape.deco)
     for (const part of deco.parts) {
@@ -366,6 +369,48 @@ export function placeDrawList(list: DrawList, t: { ox: number; oy: number; scale
     contents: list.contents.map(poly),
     lines: list.lines.map(poly),
   }
+}
+
+/** 傾ける瓶（注ぐフラスコ）を、画面の px に置く。殻（外形・内側・ガラス・線）は pivot のまわりに回すが、液体は回さない（水平のまま） */
+export function placeTilted(list: DrawList, t: { ox: number; oy: number; scale: number; angle: number; pivot: Pt }): DrawList {
+  const rotated = placeDrawList(list, t)
+  const upright = placeDrawList(list, { ox: t.ox, oy: t.oy, scale: t.scale, pivot: t.pivot })
+  return { ...rotated, contents: upright.contents }
+}
+
+/** 注ぎの流れ（2段の濃さの細い縦の帯）。(x, y0) から (x, y1) へ、幅 width（px） */
+export function streamPolys(x: number, y0: number, y1: number, width: number, rgb: Rgb, shade: number, alpha: number): Poly[] {
+  if (y1 <= y0) return []
+  const h = width / 2
+  return [
+    { pts: rect(x - h, y0, x, y1), color: rgba(toneColor(rgb, 1, shade * 1.5), alpha), convex: true },
+    { pts: rect(x, y0, x + h, y1), color: rgba(toneColor(rgb, -1, shade * 1.5), alpha), convex: true },
+  ]
+}
+
+/** 密閉の演出の置き場所（画面の大きさ w × h から）。瓶の幅 bottleW（高さは 1.5 倍）と左上、フラスコの大きさ・傾ける前と傾けたあとの中心 */
+export type SealLayout = {
+  bottle: { x: number; y: number; w: number }
+  flask: { scale: number; pivot: Pt; start: Pt; end: Pt; angle: number }
+}
+export const FLASK_PIVOT: Pt = [1, 2.0] // フラスコの回す中心（丸い胴の真ん中）
+export const FLASK_MOUTH: Pt = [1, 0.54]
+
+export function sealLayout(size: { w: number; h: number }, bottle: Bottle): SealLayout {
+  const bw = Math.max(80, Math.min((size.h * 0.5) / 1.5, size.w * 0.34))
+  const bx = size.w / 2 - bw / 2
+  const by = size.h * 0.62 - (bw * 1.5) / 2
+  const pxB = bw / 2
+  const mouth = bottleShape(bottle).mouth
+  const target: Pt = [bx + mouth[0] * pxB, by + mouth[1] * pxB - bw * 0.55] // 傾けたフラスコの口が来る所
+  const scale = pxB * 0.6
+  const angle = (105 * Math.PI) / 180
+  // 口は、中心から (0, -1.46) 単位。angle だけ回すと (1.46 sin, -1.46 cos)
+  const mx = (FLASK_PIVOT[1] - FLASK_MOUTH[1]) * Math.sin(angle)
+  const my = -(FLASK_PIVOT[1] - FLASK_MOUTH[1]) * Math.cos(angle)
+  const end: Pt = [target[0] - mx * scale, target[1] - my * scale]
+  const start: Pt = [Math.max(scale * 2, end[0] - bw * 1.2), end[1] - bw * 0.2]
+  return { bottle: { x: bx, y: by, w: bw }, flask: { scale, pivot: FLASK_PIVOT, start, end, angle } }
 }
 
 // ---- 動きの曲線（M3 の Easing and duration。docs/material-design.md） ----

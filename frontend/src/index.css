@@ -104,7 +104,7 @@
   }
 }
 
-:root[data-switching] :is(body, button, input, textarea, .panel, .dot, .gl-probe) {
+:root[data-switching] :is(body, button, input, textarea, .panel, .dot, .gl-probe, .seal-overlay) {
   transition:
     background-color var(--dur-stage),
     color var(--dur-stage),
@@ -845,7 +845,74 @@ button.shelf-card {
 /* ---- 確認（Material Web の md-dialog。ConfirmDialog.tsx）。色と丸みは :root の --md-sys-* で渡している ---- */
 md-dialog {
   --md-dialog-container-color: var(--panel);
+  --md-dialog-supporting-text-color: var(--text); /* 小さい文字は 4.5:1 以上（M3 の Color & contrast） */
   max-width: min(420px, calc(100vw - 32px));
+}
+
+/* ---- 瓶を選ぶ窓（BottleDialog.tsx）と、密閉の演出（SealOverlay.tsx） ---- */
+md-dialog.bottle-dialog {
+  max-width: min(560px, calc(100vw - 32px));
+  min-width: min(480px, calc(100vw - 32px));
+}
+
+.bottle-note {
+  margin: 0 0 16px;
+}
+
+.bottle-options {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+}
+
+.bottle-option {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-panel);
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  --md-focus-ring-shape: var(--radius-panel-md);
+}
+
+.bottle-option[aria-checked='true'] {
+  border-color: var(--accent);
+}
+
+.bottle-option:hover:not(:disabled) {
+  border-color: var(--line-faint);
+}
+
+.bottle-option[aria-checked='true']:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.bottle-option md-ripple,
+.bottle-option md-focus-ring {
+  border-radius: inherit;
+}
+
+.bottle-blank {
+  display: block;
+}
+
+.seal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: var(--bg);
+  opacity: 0;
+  cursor: pointer;
+}
+
+.seal-overlay canvas {
+  position: absolute;
+  inset: 0 auto auto 0;
 }
 
 /* ---- デバッグ画面（DebugPanel.tsx。Ctrl+Alt+Shift+D） ---- */

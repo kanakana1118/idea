@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { BottleDialog } from './components/BottleDialog'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { CutList } from './components/CutList'
 import { CutView } from './components/CutView'
@@ -11,6 +12,7 @@ import { ResultList } from './components/ResultList'
 import { ResultPanel } from './components/ResultPanel'
 import { ResumeChoice } from './components/ResumeChoice'
 import { Status } from './components/Status'
+import { SealOverlay } from './components/SealOverlay'
 import { ZoomButtons } from './components/ZoomButtons'
 import { colorByWord } from './attrColor'
 import { PANEL_W } from './layout'
@@ -292,6 +294,8 @@ function App() {
         />
       )}
       <ConfirmDialog confirm={idea.confirm} onAnswer={idea.answerConfirm} />
+      <BottleDialog choice={idea.bottleChoice} tuning={tuning} colorsKey={colorsKey} onAnswer={idea.answerBottle} />
+      {idea.seal && <SealOverlay seal={idea.seal} tuning={tuning} size={size} onClosed={idea.sealClosed} onEnd={idea.sealEnd} />}
       {idea.notice && (
         <p className="notice panel" role="status">
           {idea.notice}

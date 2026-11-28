@@ -48,7 +48,7 @@ export type BottleShape = {
   outer: Pt[][] // 外形（ガラスの外側）。複数の多角形を重ねた形もある（レトルトは1つ）
   inner: Pt[][] // 内側（液体と粒が入る）
   cork: Pt[] // 栓（閉じた位置）
-  corkLift: Pt // 栓が外れているときの、閉じた位置からのずれ
+  corkLift: Pt // 栓が外れているときの、閉じた位置からのずれ（フラスコが左から注ぐので、右上へ避ける）
   liquid: { bottom: number; top: number } // 液体の底と、いっぱいのときの液面（y）
   bands: [number, number] // ガラスの縦の帯の境の x（左・右）
   deco: { kind: DecoKind; at: Pt; size: number } // 赤い飾りを付ける所
@@ -110,7 +110,7 @@ const DEFS: Record<Bottle, () => BottleShape> = {
   angular: () => ({
     ...symmetric([[0.2, 0.55], [0.2, 0.8], [0.52, 0.8], [0.52, 0.95], [0.82, 0.95], [0.82, 2.78], [0.72, 2.88]]),
     cork: rect(0.76, 0.28, 1.24, 0.6),
-    corkLift: [0, -0.85],
+    corkLift: [1.1, -0.85],
     liquid: { bottom: 2.8, top: 1.2 },
     bands: [0.5, 1.5],
     deco: { kind: 'tag', at: [1, 0.68], size: 0.2 },
@@ -120,7 +120,7 @@ const DEFS: Record<Bottle, () => BottleShape> = {
   slender: () => ({
     ...symmetric([[0.17, 0.35], [0.17, 0.75], [0.46, 1.0], [0.46, 2.8], [0.4, 2.88]]),
     cork: [[0.8, 0.42], [1.2, 0.42], [1.2, 0.14], [0.8, 0.26]], // 上が斜め
-    corkLift: [0, -0.5],
+    corkLift: [1.1, -0.5],
     liquid: { bottom: 2.82, top: 1.15 },
     bands: [0.8, 1.2],
     deco: { kind: 'ribbon', at: [1, 0.62], size: 0.17 },
@@ -130,7 +130,7 @@ const DEFS: Record<Bottle, () => BottleShape> = {
   flask: () => ({
     ...symmetric([[0.17, 0.5], ...roundBottom(2.0, 0.85, 12, 6)]),
     cork: rect(0.8, 0.24, 1.2, 0.54),
-    corkLift: [0, -0.85],
+    corkLift: [1.1, -0.85],
     liquid: { bottom: 2.78, top: 1.45 },
     bands: [0.45, 1.55],
     deco: { kind: 'tag', at: [1, 0.78], size: 0.17 },
@@ -140,7 +140,7 @@ const DEFS: Record<Bottle, () => BottleShape> = {
   erlenmeyer: () => ({
     ...symmetric([[0.17, 0.5], [0.17, 0.95], [0.9, 2.7], [0.82, 2.82]]),
     cork: rect(0.78, 0.24, 1.22, 0.54),
-    corkLift: [0, -0.85],
+    corkLift: [1.1, -0.85],
     liquid: { bottom: 2.76, top: 1.7 },
     bands: [0.55, 1.45],
     deco: { kind: 'string', at: [1, 0.78], size: 0.17 },
@@ -150,7 +150,7 @@ const DEFS: Record<Bottle, () => BottleShape> = {
   gourd: () => ({
     ...symmetric([[0.14, 0.5], [0.14, 0.72], [0.46, 1.0], [0.46, 1.12], [0.18, 1.5], [0.8, 2.0], [0.8, 2.45], [0.62, 2.85]]),
     cork: rect(0.8, 0.24, 1.2, 0.54),
-    corkLift: [0, -0.8],
+    corkLift: [1.1, -0.8],
     liquid: { bottom: 2.78, top: 1.75 },
     bands: [0.55, 1.45],
     deco: { kind: 'ribbon', at: [1, 0.66], size: 0.14 },
@@ -160,7 +160,7 @@ const DEFS: Record<Bottle, () => BottleShape> = {
   drop: () => ({
     ...symmetric([[0.13, 0.55], [0.13, 0.9], [0.5, 1.55], [0.78, 2.1], [0.78, 2.4], [0.5, 2.78], [0.22, 2.9]]),
     cork: [[1, 0.14], [1.18, 0.32], [1.1, 0.58], [0.9, 0.58], [0.82, 0.32]], // カットした栓
-    corkLift: [0, -0.8],
+    corkLift: [1.1, -0.8],
     liquid: { bottom: 2.82, top: 1.7 },
     bands: [0.6, 1.4],
     deco: { kind: 'tassel', at: [1, 0.8], size: 0.13 },
@@ -170,7 +170,7 @@ const DEFS: Record<Bottle, () => BottleShape> = {
   hexagonal: () => ({
     ...symmetric([[0.3, 0.6], [0.3, 0.82], [0.78, 1.1], [0.78, 2.78], [0.7, 2.88]]),
     cork: rect(0.64, 0.36, 1.36, 0.66),
-    corkLift: [0, -0.85],
+    corkLift: [1.1, -0.85],
     liquid: { bottom: 2.8, top: 1.3 },
     bands: [0.62, 1.38],
     deco: { kind: 'band', at: [1, 1.75], size: 0.78 },
@@ -191,7 +191,7 @@ const DEFS: Record<Bottle, () => BottleShape> = {
   diamond: () => ({
     ...symmetric([[0.14, 0.5], [0.14, 0.82], [0.86, 1.75], [0.42, 2.82]]),
     cork: rect(0.8, 0.24, 1.2, 0.54),
-    corkLift: [0, -0.85],
+    corkLift: [1.1, -0.85],
     liquid: { bottom: 2.76, top: 1.6 },
     bands: [0.7, 1.3],
     deco: { kind: 'ribbon', at: [1, 0.66], size: 0.14 },
@@ -201,7 +201,7 @@ const DEFS: Record<Bottle, () => BottleShape> = {
   inkwell: () => ({
     ...symmetric([[0.34, 1.4], [0.34, 1.55], [0.9, 1.85], [0.9, 2.8], [0.82, 2.88]]),
     cork: rect(0.58, 1.08, 1.42, 1.42),
-    corkLift: [0, -0.8],
+    corkLift: [1.1, -0.8],
     liquid: { bottom: 2.8, top: 1.95 },
     bands: [0.45, 1.55],
     deco: { kind: 'seal', at: [1, 1.1], size: 0.17 },
@@ -211,7 +211,7 @@ const DEFS: Record<Bottle, () => BottleShape> = {
   volumetric: () => ({
     ...symmetric([[0.1, 0.45], [0.1, 1.66], ...roundBottom(2.25, 0.62, 9, 5)]),
     cork: rect(0.86, 0.2, 1.14, 0.48),
-    corkLift: [0, -0.8],
+    corkLift: [1.1, -0.8],
     liquid: { bottom: 2.82, top: 1.95 },
     bands: [0.7, 1.3],
     deco: { kind: 'string', at: [1, 0.72], size: 0.1 },
@@ -221,7 +221,7 @@ const DEFS: Record<Bottle, () => BottleShape> = {
   hourglass: () => ({
     ...symmetric([[0.3, 0.65], [0.3, 0.8], [0.75, 1.1], [0.75, 1.3], [0.12, 1.78], [0.75, 2.26], [0.75, 2.62], [0.7, 2.86]]),
     cork: rect(0.72, 0.38, 1.28, 0.68),
-    corkLift: [0, -0.85],
+    corkLift: [1.1, -0.85],
     liquid: { bottom: 2.78, top: 2.0 },
     bands: [0.5, 1.5],
     deco: { kind: 'ribbon', at: [1, 0.8], size: 0.3 },
@@ -231,7 +231,7 @@ const DEFS: Record<Bottle, () => BottleShape> = {
   jar: () => ({
     ...symmetric([[0.62, 0.85], [0.62, 1.0], [0.88, 1.15], [0.88, 2.78], [0.8, 2.88]]),
     cork: rect(0.32, 0.6, 1.68, 0.88),
-    corkLift: [0, -0.8],
+    corkLift: [1.1, -0.8],
     liquid: { bottom: 2.8, top: 1.55 },
     bands: [0.45, 1.55],
     deco: { kind: 'tag', at: [1, 1.0], size: 0.4 },
@@ -244,7 +244,7 @@ const DEFS: Record<Bottle, () => BottleShape> = {
       [[0.07, 0.55], [0.07, 1.2], [0.176, 1.708], [0.745, 1.708], [0.285, 2.043], [0.461, 2.585], [0, 2.25]],
     ),
     cork: rect(0.8, 0.3, 1.2, 0.58),
-    corkLift: [0, -0.85],
+    corkLift: [1.1, -0.85],
     liquid: { bottom: 2.5, top: 1.75 },
     bands: [0.7, 1.3],
     deco: { kind: 'tassel', at: [1, 0.85], size: 0.14 },
