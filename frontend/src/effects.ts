@@ -208,7 +208,7 @@ export type ParticleCenter = { key: string; sx: number; sy: number; color: Rgb; 
 export type ParticleDraw = { sx: number; sy: number; size: number; alpha: number; color: Rgb }
 
 /** 文字列と番号から決まる 0〜1 の数（同じ入力なら同じ） */
-function unit(key: string, a: number, b = 0): number {
+export function unit(key: string, a: number, b = 0): number {
   let h = 2166136261
   for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 16777619)
   h = Math.imul(h ^ (a + 1), 2246822519)

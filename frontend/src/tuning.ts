@@ -4,6 +4,8 @@ import tuningJson from './tuning.json'
 import type { LabelMode, WidthMethod } from './layout'
 import type { AttrTuning } from './attrColor'
 import type { EffectTuning } from './effects'
+import type { ShelfTuning } from './shelf'
+import type { VialTuning } from './vial'
 import type { Stage } from './stage'
 
 export type { Stage }
@@ -23,6 +25,8 @@ export type Tuning = {
   cut: { gap: number; maxScale: number; dotAlpha: number; hoverAlpha: number; boneAlpha: number }
   attr: AttrTuning
   effect: EffectTuning
+  vial: VialTuning
+  shelf: ShelfTuning
   colors: { yellow: string; red: string; stages: Record<Stage, StageColors> }
 }
 
@@ -59,7 +63,7 @@ export type NumberField = { kind: 'number'; group: Group; path: Path; label: str
 export type ChoiceField = { kind: 'choice'; group: Group; path: Path; label: string; options: [string, string][]; now: boolean }
 export type Field = NumberField | ChoiceField
 /** now は「その場で効く」（false は、次の生成・作り直しで効く） */
-export type Group = '網' | '線' | '文字とカメラ' | '削る' | '属性の色' | 'エフェクト'
+export type Group = '網' | '線' | '文字とカメラ' | '削る' | '属性の色' | 'エフェクト' | '小瓶' | '棚'
 
 const num = (group: Group, path: Path, label: string, min: number, max: number, step: number, now = true): NumberField => ({
   kind: 'number', group, path, label, min, max, step, now,
@@ -101,6 +105,13 @@ export const TUNING_FIELDS: Field[] = [
   num('エフェクト', ['effect', 'particleSpeed'], '粒子の速さ', 0, 4, 0.1),
   num('エフェクト', ['effect', 'particleSize'], '粒子の大きさ（px）', 1, 12, 0.5),
   num('エフェクト', ['effect', 'particleRange'], '粒子が舞う範囲（px）', 10, 120, 5),
+  num('小瓶', ['vial', 'blendSteps'], '液体の層の境目の中間色の段数', 0, 4, 1),
+  num('小瓶', ['vial', 'pieceScale'], '粒の大きさ', 0.5, 2, 0.05),
+  num('小瓶', ['vial', 'pieceLighten'], '粒の色を白へ寄せる割合', 0, 1, 0.05),
+  num('小瓶', ['vial', 'facetShade'], '面の明暗の差', 0, 0.6, 0.01),
+  num('小瓶', ['vial', 'sealMs'], '密閉の演出の長さ（ms）', 1500, 8000, 100),
+  num('棚', ['shelf', 'depth'], '穴の奥行き', 0, 0.4, 0.01),
+  num('棚', ['shelf', 'sideW'], '左右の飾りの場所の幅（px）', 120, 260, 4),
 ]
 
 export function getPath(obj: unknown, path: Path): unknown {
