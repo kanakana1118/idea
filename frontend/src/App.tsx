@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { BottleDialog } from './components/BottleDialog'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { CutList } from './components/CutList'
 import { CutView } from './components/CutView'
@@ -9,10 +10,15 @@ import { PickList } from './components/PickList'
 import { Prep } from './components/Prep'
 import { ResultList } from './components/ResultList'
 import { ResultPanel } from './components/ResultPanel'
+import { VialPanel } from './components/VialPanel'
 import { ResumeChoice } from './components/ResumeChoice'
 import { Status } from './components/Status'
+import { SealOverlay } from './components/SealOverlay'
 import { ZoomButtons } from './components/ZoomButtons'
 import { colorByWord } from './attrColor'
+import { BackIcon } from './icons'
+import { exportFileName, resultText, savePng } from './export'
+import { keptItems } from './vial'
 import { PANEL_W } from './layout'
 import { STAGE_MS } from './motion'
 import { refineMix, stageOf } from './stage'
@@ -48,6 +54,40 @@ function App() {
   // 星座（削る画面・詳細ページ）の、言葉ごとの属性の色
   const cutGlows = useMemo(() => colorByWord(idea.work?.nodes ?? [], tuning.attr.chroma), [idea.work, tuning.attr.chroma])
   const resultGlows = useMemo(() => colorByWord(idea.resultWork?.nodes ?? [], tuning.attr.chroma), [idea.resultWork, tuning.attr.chroma])
+
+  // 完成品の小瓶: 残した語（選んだ順）と属性
+  const resultItems = useMemo(
+    () => (idea.resultWork?.result ? keptItems(idea.resultWork.result.words, Object.fromEntries(idea.resultWork.nodes.map((n) => [n.text, n.attrs]))) : []),
+    [idea.resultWork],
+  )
+  const [exporting, setExporting] = useState(false)
+  /** 「PNG を保存」: 小瓶＋星座＋言葉の画像（1080×1080）を作って、ダウンロードさせる */
+  const savePicture = useCallback(async () => {
+    const work = idea.resultWork
+    const result = work?.result
+    if (!work || !result || exporting) return
+    setExporting(true)
+    try {
+      await savePng({ startWords: work.start_words, words: result.words, memo: result.memo, bottle: result.bottle, createdAt: result.created_at, picks: work.picks, items: resultItems }, tuning)
+      notify(`画像を保存しました（${exportFileName(result.created_at)}）`)
+    } catch (e) {
+      notify(`保存できませんでした: ${e instanceof Error ? e.message : String(e)}`)
+    } finally {
+      setExporting(false)
+    }
+  }, [idea.resultWork, exporting, resultItems, tuning, notify])
+  /** 「文章をコピー」 */
+  const copyText = useCallback(async () => {
+    const work = idea.resultWork
+    const result = work?.result
+    if (!work || !result) return
+    try {
+      await navigator.clipboard.writeText(resultText({ startWords: work.start_words, words: result.words, memo: result.memo, bottle: result.bottle, createdAt: result.created_at }))
+      notify('文章をコピーしました')
+    } catch {
+      notify('コピーできませんでした')
+    }
+  }, [idea.resultWork, notify])
 
   // 色: tuning.json の値から作った CSS を、<style>（main.tsx が入れた）に入れ直す
   useEffect(() => {
@@ -126,17 +166,21 @@ function App() {
         {idea.screen === 'result' && idea.resultWork ? (
           <>
             <p className="title">{idea.resultWork.start_words.join('・')}</p>
-            <button type="button" onClick={idea.backToResults}>
+            <md-text-button onClick={idea.backToResults}>
+              <md-icon slot="icon">
+                <BackIcon />
+              </md-icon>
               一覧へ
-            </button>
-            <div className="mode-switch" role="group" aria-label="見せ方">
-              <button type="button" aria-pressed={idea.resultMode === 'stars'} onClick={() => idea.setResultMode('stars')}>
-                星座
-              </button>
-              <button type="button" aria-pressed={idea.resultMode === 'net'} onClick={() => idea.setResultMode('net')}>
-                当時の網
-              </button>
-            </div>
+            </md-text-button>
+            <md-tabs
+              className="mode-tabs"
+              aria-label="見せ方"
+              activeTabIndex={idea.resultMode === 'stars' ? 0 : 1}
+              onchange={(e) => idea.setResultMode((e.currentTarget as unknown as { activeTabIndex: number }).activeTabIndex === 0 ? 'stars' : 'net')}
+            >
+              <md-secondary-tab>星座</md-secondary-tab>
+              <md-secondary-tab>当時の網</md-secondary-tab>
+            </md-tabs>
           </>
         ) : null}
         {idea.screen !== 'results' && idea.screen !== 'result' && (
@@ -194,7 +238,8 @@ function App() {
       {idea.screen === 'results' && (
         <ResultList
           results={idea.results}
-          dotAlpha={tuning.cut.dotAlpha}
+          tuning={tuning}
+          size={size}
           colorsKey={colorsKey}
           onOpen={(id) => void idea.openResult(id)}
           onBack={idea.closeResults}
@@ -204,6 +249,9 @@ function App() {
         <>
           {idea.resultWork.result && (
             <ResultPanel result={idea.resultWork.result} favorites={idea.favoriteSet} onFavorite={idea.toggleFavorite} />
+          )}
+          {idea.resultWork.result && (
+            <VialPanel result={idea.resultWork.result} items={resultItems} tuning={tuning} colorsKey={colorsKey} busy={exporting} onSave={() => void savePicture()} onCopy={() => void copyText()} />
           )}
           {idea.resultMode === 'net' ? (
             <ZoomButtons
@@ -221,7 +269,7 @@ function App() {
                 starts={idea.resultWork.start_words}
                 size={size}
                 left={PANEL_W}
-                right={0}
+                right={PANEL_W}
                 startFont={tuning.text.startFont}
                 wordFont={tuning.text.wordFont}
                 cutTuning={tuning.cut}
@@ -292,6 +340,8 @@ function App() {
         />
       )}
       <ConfirmDialog confirm={idea.confirm} onAnswer={idea.answerConfirm} />
+      <BottleDialog choice={idea.bottleChoice} tuning={tuning} colorsKey={colorsKey} onAnswer={idea.answerBottle} />
+      {idea.seal && <SealOverlay seal={idea.seal} tuning={tuning} size={size} onClosed={idea.sealClosed} onEnd={idea.sealEnd} />}
       {idea.notice && (
         <p className="notice panel" role="status">
           {idea.notice}

@@ -1,4 +1,5 @@
-/* 006（仕様書 006）・010（仕様書 010）: 4つの画面モード（準備・探索・純化・完成）の角の丸みは、ここの変数で決める。
+/* 006（仕様書 006）・010（仕様書 010）・016（仕様書 016）: 4つの画面モード（準備・探索・純化・完成）の角の丸みは、ここの変数で決める。
+   丸みは Material Design 3 の段階（0・4・8・12・16・20・28・32・48・full。docs/material-design.md）に合わせた。完成は角を切る（corner-shape: bevel）。
    色（--bg・--panel・--text・--word・--accent・--current・--trail・--line・--line-faint・--ok・--bad・--yellow・--red）は、
    tuning.json の値から tuning.ts の stageCss が作って、<style> に入れる（main.tsx・App.tsx。デバッグ画面で変えられる）。
    値は仮（sii-nph が直す）。画面モードは、App.tsx が <html data-stage="…"> に付ける */
@@ -7,36 +8,92 @@
   --dur-stage: 600ms; /* 画面モードが変わるときの色と丸みの移り変わり。motion.ts の STAGE_MS と同じ値にする */
   --dur-ripple: 600ms; /* 言葉を押したときの波紋。motion.ts の RIPPLE_MS と同じ値にする */
   color-scheme: dark;
+
+  /* Material Web（016）。色は画面モードの変数から引く。部品の中には CSS が届かないので、変数で渡す */
+  --md-sys-color-primary: var(--accent-text);
+  --md-sys-color-on-primary: var(--bg);
+  --md-sys-color-surface: var(--panel);
+  --md-sys-color-surface-container: var(--panel);
+  --md-sys-color-surface-container-high: var(--panel);
+  --md-sys-color-on-surface: var(--text);
+  --md-sys-color-on-surface-variant: var(--trail);
+  --md-sys-color-outline: var(--line-faint);
+  --md-sys-color-outline-variant: var(--line-faint);
+  --md-sys-color-secondary-container: color-mix(in srgb, var(--accent) 18%, var(--panel));
+  --md-sys-color-on-secondary-container: var(--text);
+  --md-sys-color-scrim: #000;
+  --md-ref-typeface-brand: system-ui, sans-serif;
+  --md-ref-typeface-plain: system-ui, sans-serif;
+  /* 角の丸み（Material Web の部品の中。完成は角を切れないので 0。段階は M3 に合わせる） */
+  --md-sys-shape-corner-full: var(--radius-md);
+  --md-sys-shape-corner-extra-small: min(var(--radius-panel-md), 4px);
+  --md-sys-shape-corner-small: min(var(--radius-panel-md), 8px);
+  --md-sys-shape-corner-medium: min(var(--radius-panel-md), 12px);
+  --md-sys-shape-corner-large: min(var(--radius-panel-md), 16px);
+  --md-sys-shape-corner-large-increased: var(--radius-panel-md);
+  --md-sys-shape-corner-extra-large: var(--radius-panel-md);
+  --md-sys-shape-corner-extra-large-increased: var(--radius-panel-md);
+  --md-sys-shape-corner-extra-extra-large: var(--radius-panel-md);
 }
 
-/* 準備＝黒。丸み */
+/* 準備＝黒。丸み（小さな部品＝full・入れ物＝large-increased 20） */
 :root,
 :root[data-stage='prep'] {
   --accent-text: var(--accent);
   --radius: 999px;
   --radius-panel: 20px;
+  --radius-md: var(--radius);
+  --radius-panel-md: var(--radius-panel);
 }
 
-/* 探索＝白（背景は黒のまま。現在地だけ白） */
+/* 探索＝白（背景は黒のまま。現在地だけ白）。小さな部品＝medium 12・入れ物＝large 16 */
 :root[data-stage='explore'] {
   --accent-text: var(--accent);
   --radius: 12px;
-  --radius-panel: 14px;
+  --radius-panel: 16px;
+  --radius-md: var(--radius);
+  --radius-panel-md: var(--radius-panel);
 }
 
-/* 純化＝黄（背景は白。アクセントが、--refine-mix（0〜1）で灰から黄へ。混ぜ方は stageCss） */
+/* 純化＝黄（背景は白。アクセントが、--refine-mix（0〜1）で灰から黄へ。混ぜ方は stageCss）。小さな部品＝extra-small 4・入れ物＝small 8 */
 :root[data-stage='refine'] {
   color-scheme: light;
   --accent-text: var(--text); /* 黄は白い背景で文字にすると読みにくいので、文字は墨のまま */
   --radius: 4px;
-  --radius-panel: 6px;
+  --radius-panel: 8px;
+  --radius-md: var(--radius);
+  --radius-panel-md: var(--radius-panel);
 }
 
-/* 完成＝赤（暗い背景に明るい線。赤は瓶の飾り（016）に使う） */
+/* 完成＝赤（暗い背景に明るい線。赤は瓶の飾り（016）に使う）。角を切る（下の @supports）。使えないブラウザと Material Web の部品の中は 0 */
 :root[data-stage='done'] {
   --accent-text: var(--accent);
   --radius: 0;
   --radius-panel: 0;
+  --radius-md: 0;
+  --radius-panel-md: 0;
+}
+
+@supports (corner-shape: bevel) {
+  :root[data-stage='done'] {
+    --radius: 8px; /* 角を切る大きさ */
+    --radius-panel: 12px;
+  }
+
+  :root[data-stage='done'] :is(button, .panel, input, textarea) {
+    corner-shape: bevel;
+  }
+}
+
+/* 動きを減らす設定: 押したときの波紋の層（Material Web の部品）を出さない（動きではない hover は残す） */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --md-ripple-pressed-opacity: 0;
+    --md-filled-button-pressed-state-layer-opacity: 0;
+    --md-filled-tonal-button-pressed-state-layer-opacity: 0;
+    --md-outlined-button-pressed-state-layer-opacity: 0;
+    --md-text-button-pressed-state-layer-opacity: 0;
+  }
 }
 
 /* 画面モードが変わった直後（App.tsx が STAGE_MS のあいだだけ data-switching を付ける）だけ、色と丸みを滑らかに移す。
@@ -47,7 +104,7 @@
   }
 }
 
-:root[data-switching] :is(body, button, input, textarea, .panel, .dot, .gl-probe) {
+:root[data-switching] :is(body, button, input, textarea, .panel, .dot, .gl-probe, .seal-overlay) {
   transition:
     background-color var(--dur-stage),
     color var(--dur-stage),
@@ -680,15 +737,12 @@ button.on {
   color: var(--trail);
 }
 
-/* ---- 完成品の棚（012。錬金術師の棚。カードは棚板の上に立つ） ---- */
+/* ---- 完成品の棚（012・016。錬金術師の棚。穴に瓶だけが立ち、穴の下の板に始まりの言葉。左右の端に飾り） ---- */
 .results-screen {
-  --card-w: 232px;
-  --pitch: 252px; /* 棚の1段の高さ。棚板は、各段のいちばん下の 2px */
-  --board: 2px;
   position: fixed;
   inset: 0;
   z-index: 10;
-  padding: 56px 0 24px;
+  padding: 56px 0 32px;
   overflow-y: auto;
 }
 
@@ -712,93 +766,257 @@ button.on {
 
 .shelf {
   display: grid;
-  grid-template-columns: repeat(auto-fill, var(--card-w));
-  grid-auto-rows: var(--pitch);
-  column-gap: 16px;
-  min-height: var(--pitch);
-  margin: 0;
-  padding: 0 max(16px, calc((100% - 960px) / 2));
-  list-style: none;
-  /* 棚板: 段ごとに、横いっぱいの明るい線 */
-  background: repeating-linear-gradient(
-    to bottom,
-    transparent 0,
-    transparent calc(var(--pitch) - var(--board)),
-    var(--accent) calc(var(--pitch) - var(--board)),
-    var(--accent) var(--pitch)
-  );
+  justify-content: center;
+  row-gap: 24px;
 }
 
-.shelf > li {
+/* 1段: 左の飾り・穴の並び・右の飾り（上）と、始まりの言葉を書く板（下。全部の幅） */
+.shelf-row {
+  display: contents;
+}
+
+.shelf-side {
   display: flex;
   align-items: flex-end;
-  margin-bottom: var(--board);
 }
 
-button.shelf-card {
+.shelf-holes {
+  position: relative;
+}
+
+.shelf-holes > svg {
+  display: block;
+}
+
+.shelf-cell {
+  position: absolute;
+  top: 0;
+}
+
+.hole-face {
+  fill: var(--text);
+  stroke: none;
+}
+
+.hole-edge {
+  stroke: var(--line-faint);
+  stroke-width: 1;
+}
+
+.hole-front {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-linejoin: miter;
+}
+
+/* 瓶（押せる）。穴の床に立つ */
+button.shelf-bottle {
+  position: absolute;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  --md-focus-ring-shape: 4px;
+}
+
+button.shelf-bottle:hover:not(:disabled) {
+  border-color: transparent;
+}
+
+button.shelf-bottle img {
+  display: block;
+}
+
+button.shelf-bottle md-ripple,
+button.shelf-bottle md-focus-ring {
+  border-radius: inherit;
+}
+
+/* 穴の下の板: 上下に明るい線。始まりの言葉は穴の真下 */
+.shelf-board {
+  grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: 1fr;
-  align-content: start;
-  gap: 4px;
-  width: var(--card-w);
-  height: 200px;
-  padding: 8px;
-  text-align: left;
-  border-radius: var(--radius-panel);
+  grid-template-columns: subgrid;
+  align-items: center;
+  border-top: 2px solid var(--accent);
+  border-bottom: 2px solid var(--accent);
+  margin-bottom: 8px;
 }
 
-.shelf-thumb {
-  display: block;
-  width: 216px;
-  height: 132px;
-  border-bottom: 1px solid var(--line-faint);
+.shelf-labels {
+  grid-column: 2;
+  display: flex;
 }
 
-.shelf-thumb img {
-  display: block;
-}
-
-.shelf-starts {
+.shelf-label {
+  flex: none;
   overflow: hidden;
-  font-weight: 700;
+  font-size: 12px;
+  text-align: center;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.shelf-date {
+/* 段の端の飾り: 直線だけの線画 */
+.shelf-decor {
+  display: block;
+}
+
+.shelf-decor path {
+  fill: none;
+  stroke: var(--trail);
+  stroke-width: 1.25;
+  stroke-linejoin: miter;
+  stroke-linecap: square;
+  vector-effect: non-scaling-stroke;
+}
+
+/* 棚のポップアップ（M3 の rich tooltip。ShelfTooltip.tsx）。押せる部品は入れない */
+.shelf-tooltip {
+  position: fixed;
+  z-index: 30;
+  visibility: hidden;
+  width: max-content;
+  max-width: 280px;
+  padding: 12px 16px;
+  background: var(--panel);
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius-panel);
+  pointer-events: none;
+  animation: tip-in 150ms cubic-bezier(0, 0, 0, 1); /* standard decelerate */
+}
+
+.shelf-tooltip img,
+.shelf-tooltip .tip-blank {
+  display: block;
+}
+
+.shelf-tooltip .tip-title {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.shelf-tooltip .tip-date {
+  margin: 8px 0 0;
   font-size: 12px;
   color: var(--trail);
 }
 
-/* 完成品のページの、見せ方の切り替え（星座／当時の網） */
-.mode-switch {
-  display: flex;
+@keyframes tip-in {
+  from {
+    opacity: 0;
+  }
 }
 
-.mode-switch button + button {
-  margin-left: -1px;
+@media (prefers-reduced-motion: reduce) {
+  .shelf-tooltip {
+    animation: none;
+  }
 }
 
-.mode-switch button[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--bg);
+/* 完成品のページの、見せ方の切り替え（星座／当時の網。Material Web の secondary tabs） */
+md-tabs.mode-tabs {
+  width: 220px;
+  --md-secondary-tab-container-color: transparent;
+  --md-divider-color: var(--line-faint);
 }
 
-/* ---- 確認（<dialog>。ConfirmDialog.tsx） ---- */
-dialog.confirm {
+/* 完成品のページの右の欄: 小瓶・瓶の名前・書き出しのボタン */
+.vial-panel {
+  bottom: auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.vial-panel img,
+.vial-blank {
+  display: block;
+}
+
+.vial-name {
+  margin: 0;
+  font-size: 12px;
+  color: var(--trail);
+}
+
+.vial-panel md-filled-tonal-button,
+.vial-panel md-outlined-button {
+  width: 100%;
+}
+
+/* ---- 確認（Material Web の md-dialog。ConfirmDialog.tsx）。色と丸みは :root の --md-sys-* で渡している ---- */
+md-dialog {
+  --md-dialog-container-color: var(--panel);
+  --md-dialog-supporting-text-color: var(--text); /* 小さい文字は 4.5:1 以上（M3 の Color & contrast） */
   max-width: min(420px, calc(100vw - 32px));
-  padding: 20px 24px;
-  border: 1px solid var(--line-faint);
-  color: var(--text);
 }
 
-dialog.confirm::backdrop {
-  background: rgba(0, 0, 0, 0.55);
+/* ---- 瓶を選ぶ窓（BottleDialog.tsx）と、密閉の演出（SealOverlay.tsx） ---- */
+md-dialog.bottle-dialog {
+  max-width: min(560px, calc(100vw - 32px));
+  min-width: min(480px, calc(100vw - 32px));
 }
 
-.confirm-message {
+.bottle-note {
   margin: 0 0 16px;
+}
+
+.bottle-options {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+}
+
+.bottle-option {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-panel);
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  --md-focus-ring-shape: var(--radius-panel-md);
+}
+
+.bottle-option[aria-checked='true'] {
+  border-color: var(--accent);
+}
+
+.bottle-option:hover:not(:disabled) {
+  border-color: var(--line-faint);
+}
+
+.bottle-option[aria-checked='true']:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.bottle-option md-ripple,
+.bottle-option md-focus-ring {
+  border-radius: inherit;
+}
+
+.bottle-blank {
+  display: block;
+}
+
+.seal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: var(--bg);
+  opacity: 0;
+  cursor: pointer;
+}
+
+.seal-overlay canvas {
+  position: absolute;
+  inset: 0 auto auto 0;
 }
 
 /* ---- デバッグ画面（DebugPanel.tsx。Ctrl+Alt+Shift+D） ---- */

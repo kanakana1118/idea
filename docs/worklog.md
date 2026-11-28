@@ -7,6 +7,15 @@
 
 ---
 
+## 2026-11-29 00:09〜02:19　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code。実装は Sonnet 5.5）
+
+- やったこと: 016 小瓶と書き出し（ver4）。Google の Material Web（`@material/web` 2.5.0）と Material Design 3 のガイドラインを使う作り方にした。先にライセンスを調べ（Apache-2.0・BSD-3-Clause・0BSD・M3 の文章は Apache 2.0 か CC BY 4.0。保守モード）、`docs/material-design.md`・`frontend/NOTICE.md`・`frontend/licenses/`・`build.license` に残した。仕様書 `docs/specs/016-vial-export.md`、計画 `docs/plan/20261129-0009_016-vial-export-v4.md`
+- 作ったもの: DB の版 7（`results.bottle`）と完成の API の瓶の形。小瓶（`vial.ts` ほか。液体の層は色でまとめ、粒は選んだ順・最初の語だけカテゴリの形・ほかは4元素の宝石の形。2.5D の面の塗り分け）と Three.js の描画（stencil で切り抜き）。瓶を選ぶ窓（14種類からランダムの3つ）・密閉の演出・棚（穴・ポップアップ・段ごとのカテゴリの線画の飾り38個）・詳細ページ（右の欄・タブ）・書き出し（PNG 1080×1080・文章のコピー）。角の丸みを M3 の段階に合わせ、完成は `corner-shape: bevel` で角を切る
+- 決まったこと（ユーザーの指示）: 液体は色でまとめ・粒は選んだ順／最初の語はカテゴリの具体的な形（もの＝りんご・行動＝矢・性質＝プリズム・概念＝光のマーク・場所＝家・人＝人形・現象＝魚・生物＝葉・時間＝時計）／棚は穴だけ奥行き・瓶だけ並べ・板に始まりの言葉・ポップアップ／瓶は14種類でランダムの3つ／2.5D の塗り分けをそろえる
+- 確かめたこと: `uv run pytest`（91件）・`npm run lint`・`npm run build` が通る。DB のコピー（版 6 → 7）で、ヘッドレス Chrome から、完成 → 窓 → 密閉 → 完成品のページ・棚・ポップアップ・PNG の保存・文章のコピー・Esc・動きを減らす設定を確かめた
+- つまずいた点: `md.ts` と同じ名前の `md.d.ts` は読み込まれない（`md-jsx.d.ts` にした）。手元の DB が別の形の版 7（`results.vessel`）だったので、確認は DB のコピーで行った（本物の DB は触っていない）
+- 次: 017 一人称視点（担当は2人で決める）。2人の PC で、瓶の形・粒の大きさ・密閉の長さ・棚の奥行きを触って数を直す。棚の飾りの線画は仮の絵（sii-nph が直す）
+
 ## 2026-11-28 19:14〜21:44　sii-nph（sii-nph の PC・Antigravity）
 
 - やったこと: `docs/labeling-stage1.md` に沿って、前提の 200 語のカテゴリ見直し（`backend/data/vocab.csv`・52語変更）と、段1a・段1b（`backend/data/stage1.csv` 317語）の属性・カテゴリ付けを完了した。あわせて揺れやすい語の基準も揃えた。計画は `docs/plan/20261123-1137_labeling-stage1.md`

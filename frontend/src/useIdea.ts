@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as api from './api'
 import { MOVE_MS, reducedMotion } from './motion'
+import { drawBottles, keptItems, type Bottle, type VialItem } from './vial'
 import type { Tuning } from './tuning'
 import {
   PANEL_W,
@@ -38,6 +39,10 @@ const NOTICE_MS = 4000
 type Net = { work: api.Work }
 /** 開いている確認（アプリの確認の部品で出す。window.confirm は使わない） */
 export type Confirm = { message: string; okLabel: string }
+/** 瓶を選ぶ窓（完成の確認と1つにまとめる）。items は残した語（選んだ順）、options は、開くたびに引く3種類 */
+export type BottleChoice = { items: VialItem[]; options: Bottle[] }
+/** 密閉の演出（フラスコから瓶へ注ぐ）。work は完成した作業、items と bottle は小瓶の絵の元 */
+export type Seal = { work: api.Work; items: VialItem[]; bottle: Bottle }
 /** 「全部外す」の前の状態（「元に戻す」で戻す） */
 type Undo = { picks: api.PickItem[]; cut: string[] }
 /** ピックで伸びている途中の線（辿った線の最後の1本）と、伸び始めた時刻（performance.now） */
@@ -122,6 +127,26 @@ export function useIdea(size: Size, tuning: Tuning) {
     setConfirmState(null)
     resolve?.(ok)
   }, [])
+
+  // 瓶を選ぶ窓（完成）。chooseBottle は選んだ瓶（やめるときは null）を待ち、answerBottle が答える
+  const [bottleChoice, setBottleChoice] = useState<BottleChoice | null>(null)
+  const bottleResolve = useRef<((bottle: Bottle | null) => void) | null>(null)
+  const chooseBottle = useCallback(
+    (items: VialItem[]) =>
+      new Promise<Bottle | null>((resolve) => {
+        bottleResolve.current?.(null)
+        bottleResolve.current = resolve
+        setBottleChoice({ items, options: drawBottles(Math.random) })
+      }),
+    [],
+  )
+  const answerBottle = useCallback((bottle: Bottle | null) => {
+    const resolve = bottleResolve.current
+    bottleResolve.current = null
+    setBottleChoice(null)
+    resolve?.(bottle)
+  }, [])
+  const [seal, setSeal] = useState<Seal | null>(null)
 
   const refreshHealth = useCallback(async () => {
     try {
@@ -736,16 +761,9 @@ export function useIdea(size: Size, tuning: Tuning) {
     showResults()
   }, [setCameraNow, showResults])
 
-  /** 削る画面の「完成」: 確認してから、保存の順番待ちが終わるのを待って、完成品にする */
-  const completeCurrent = useCallback(async () => {
-    if (!net || busy) return
-    if (remaining < 1 || remaining > MAX_RESULT_WORDS) return
-    if (!(await ask('完成にすると、この作業はもう変えられません。よいですか', '完成にする'))) return
-    setBusy(true)
-    try {
-      await chain.current // ピック・外した語・メモの保存が、全部終わってから
-      const work = await api.completeWork(net.work.id)
-      // 作りかけは片付ける
+  /** 完成した作業を、完成品のページに移す（作りかけは片付ける） */
+  const finishComplete = useCallback(
+    (work: api.Work) => {
       workIdRef.current = null
       picksRef.current = []
       cutRef.current = []
@@ -762,12 +780,46 @@ export function useIdea(size: Size, tuning: Tuning) {
       setLevel(0)
       returnTo.current = 'prep'
       showResult(work)
+    },
+    [showResult, resetCandidates],
+  )
+
+  /** 削る画面の「完成」: 瓶を選ぶ窓（確認つき）→ 保存の順番待ちが終わるのを待って、完成品にする → 密閉の演出 */
+  const completeCurrent = useCallback(async () => {
+    if (!net || busy) return
+    if (remaining < 1 || remaining > MAX_RESULT_WORDS) return
+    const words = cutTargets.filter((p) => !cut.includes(p.word)).map((p) => p.word)
+    const items = keptItems(words, Object.fromEntries(net.work.nodes.map((n) => [n.text, n.attrs])))
+    const bottle = await chooseBottle(items)
+    if (!bottle) return
+    setBusy(true)
+    let sealing = false
+    try {
+      await chain.current // ピック・外した語・メモの保存が、全部終わってから
+      const work = await api.completeWork(net.work.id, bottle)
+      if (reducedMotion()) {
+        finishComplete(work) // 動きを減らす設定: 演出なしで、そのまま完成品のページへ
+      } else {
+        sealing = true
+        setSeal({ work, items, bottle })
+      }
     } catch (e) {
       showNotice(message(e))
     } finally {
-      setBusy(false)
+      if (!sealing) setBusy(false)
     }
-  }, [net, busy, remaining, showResult, showNotice, ask, resetCandidates])
+  }, [net, busy, remaining, cutTargets, cut, chooseBottle, finishComplete, showNotice])
+
+  /** 密閉の演出で栓が閉じた: 画面を完成品のページ（完成「赤」）へ移す */
+  const sealClosed = useCallback(() => {
+    if (seal) finishComplete(seal.work)
+  }, [seal, finishComplete])
+
+  /** 密閉の演出が終わった */
+  const sealEnd = useCallback(() => {
+    setSeal(null)
+    setBusy(false)
+  }, [])
 
   const onNetResult = screen === 'result' && resultMode === 'net' && resultScene !== null
 
@@ -823,6 +875,11 @@ export function useIdea(size: Size, tuning: Tuning) {
     memo,
     setMemo: applyMemo,
     completeCurrent,
+    bottleChoice,
+    answerBottle,
+    seal,
+    sealClosed,
+    sealEnd,
     results,
     openResults,
     closeResults,

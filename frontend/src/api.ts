@@ -1,4 +1,5 @@
 // バックエンド（/api）との通信。型つき。本番でもそのまま使う。
+import type { Bottle } from './bottles'
 
 export type Health = {
   ok: boolean
@@ -38,7 +39,7 @@ export type WorkSettings = { depth: number; branches: number; level: number; ran
 export type PickItem = { word: string; x: number; y: number }
 
 /** 完成品（作業に付く）。words は、削った後の語（最初にピックした順） */
-export type WorkResult = { id: number; words: string[]; memo: string; created_at: string }
+export type WorkResult = { id: number; words: string[]; memo: string; created_at: string; bottle: Bottle }
 
 /** 完成品の一覧の1件 */
 export type ResultSummary = {
@@ -48,7 +49,9 @@ export type ResultSummary = {
   words: string[]
   memo: string
   created_at: string
-  /** ピック（押した順。棚のカードの星座の絵に使う） */
+  /** 詰めた瓶の形 */
+  bottle: Bottle
+  /** ピック（押した順。棚のポップアップの星座の絵に使う） */
   picks: PickItem[]
   /** 削った後の語の属性（語ごと） */
   attrs: Record<string, WordAttrs>
@@ -169,9 +172,13 @@ export function putMemo(id: number, memo: string): Promise<Work> {
   })
 }
 
-/** 完成品にする（保存してあるピック・外した語・メモから作る） */
-export function completeWork(id: number): Promise<Work> {
-  return request<Work>(`/api/works/${id}/complete`, { method: 'POST' })
+/** 完成品にする（保存してあるピック・外した語・メモから作る）。bottle は詰める瓶の形 */
+export function completeWork(id: number, bottle: Bottle): Promise<Work> {
+  return request<Work>(`/api/works/${id}/complete`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ bottle }),
+  })
 }
 
 /** 完成品の一覧（新しい順） */

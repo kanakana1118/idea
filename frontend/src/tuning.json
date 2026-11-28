@@ -46,6 +46,17 @@
     "particleSize": 4,
     "particleRange": 40
   },
+  "vial": {
+    "blendSteps": 2,
+    "pieceScale": 1,
+    "pieceLighten": 0.35,
+    "facetShade": 0.25,
+    "sealMs": 3600
+  },
+  "shelf": {
+    "depth": 0.18,
+    "sideW": 176
+  },
   "colors": {
     "yellow": "#d9a400",
     "red": "#d8443a",

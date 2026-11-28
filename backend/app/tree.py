@@ -373,7 +373,7 @@ def get_picks(conn: sqlite3.Connection, work_id: int) -> list[dict]:
 
 
 def get_result(conn: sqlite3.Connection, work_id: int) -> dict | None:
-    """完成していれば、完成品 {id, words, memo, created_at}。作業中は None。"""
+    """完成していれば、完成品 {id, words, memo, created_at, bottle}。作業中は None。"""
     row = conn.execute("SELECT * FROM results WHERE work_id = ?", (work_id,)).fetchone()
     if row is None:
         return None
@@ -387,6 +387,7 @@ def get_result(conn: sqlite3.Connection, work_id: int) -> dict | None:
         "words": [w["text"] for w in words],
         "memo": row["memo"],
         "created_at": row["created_at"],
+        "bottle": row["bottle"],
     }
 
 

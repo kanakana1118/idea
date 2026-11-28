@@ -20,9 +20,9 @@ export function MemoPanel({ memo, maxLength, remaining, maxWords, busy, onChange
         placeholder="思いついたこと"
         onChange={(e) => onChange(e.target.value)}
       />
-      <button type="button" className="primary" disabled={!ok || busy} onClick={onComplete}>
+      <md-filled-button disabled={!ok || busy} onClick={onComplete}>
         完成
-      </button>
+      </md-filled-button>
     </aside>
   )
 }

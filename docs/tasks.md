@@ -99,7 +99,7 @@
 ### フロントエンド
 
 - [ ] 画面のテストを足すか決める（今は画面の自動テストが無い）
-- [ ] 最終調整済みの UI/UX デザインの実装（[docs/ui-plan.md](ui-plan.md) の 006〜019 の順。段ごとに仕様書を書いて進める。担当は段ごとに2人で決める）。006 見た目の土台（[docs/specs/006-look-base.md](specs/006-look-base.md)）・007 Three.js への描き替え（[docs/specs/007-threejs.md](specs/007-threejs.md)）・008 準備「黒」（[docs/specs/008-prep.md](specs/008-prep.md)）・009 探索「白」（[docs/specs/009-explore.md](specs/009-explore.md)）・010 デバッグ画面（[docs/specs/010-debug.md](specs/010-debug.md)）・011 削る「黄」（[docs/specs/011-cut.md](specs/011-cut.md)）・012 完成「赤」の棚と詳細（[docs/specs/012-shelf.md](specs/012-shelf.md)）・013 お気に入り（[docs/specs/013-favorites.md](specs/013-favorites.md)）・014 属性の色（[docs/specs/014-attr-color.md](specs/014-attr-color.md)）・015 成長する線と粒子（[docs/specs/015-grow-effects.md](specs/015-grow-effects.md)）は済み。次は 016 小瓶と書き出し
+- [ ] 最終調整済みの UI/UX デザインの実装（[docs/ui-plan.md](ui-plan.md) の 006〜019 の順。段ごとに仕様書を書いて進める。担当は段ごとに2人で決める）。006 見た目の土台（[docs/specs/006-look-base.md](specs/006-look-base.md)）・007 Three.js への描き替え（[docs/specs/007-threejs.md](specs/007-threejs.md)）・008 準備「黒」（[docs/specs/008-prep.md](specs/008-prep.md)）・009 探索「白」（[docs/specs/009-explore.md](specs/009-explore.md)）・010 デバッグ画面（[docs/specs/010-debug.md](specs/010-debug.md)）・011 削る「黄」（[docs/specs/011-cut.md](specs/011-cut.md)）・012 完成「赤」の棚と詳細（[docs/specs/012-shelf.md](specs/012-shelf.md)）・013 お気に入り（[docs/specs/013-favorites.md](specs/013-favorites.md)）・014 属性の色（[docs/specs/014-attr-color.md](specs/014-attr-color.md)）・015 成長する線と粒子（[docs/specs/015-grow-effects.md](specs/015-grow-effects.md)）・016 小瓶と書き出し（[docs/specs/016-vial-export.md](specs/016-vial-export.md)）は済み。次は 017 一人称視点
 
 ### モデル（ファインチューニング）
 
