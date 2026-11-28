@@ -51,8 +51,8 @@ export function holeShape(depth: number, width = HOLE_W): Hole {
   }
 }
 
-/** 段の飾り: カテゴリの中からランダムに2つか3つ（重ならない）を、右端か左端に */
-export type DecorPick = { category: DecorCategory; ids: string[]; side: 'left' | 'right' }
+/** 段の飾り: カテゴリの中からランダムに、左端に2つか3つ・右端に2つか3つ（左右も含めて重ならない） */
+export type DecorPick = { category: DecorCategory; left: string[]; right: string[] }
 
 /** 段の順番から、その段のカテゴリ（実験室・書斎・天文と博物を、この順に繰り返す） */
 export const decorCategoryOf = (row: number): DecorCategory => DECOR_CATEGORIES[row % DECOR_CATEGORIES.length].id
@@ -73,10 +73,14 @@ export function seededRandom(seed: number): () => number {
 export function pickDecor(row: number, rand: () => number): DecorPick {
   const cat = DECOR_CATEGORIES[row % DECOR_CATEGORIES.length]
   const pool = [...cat.items]
-  const n = rand() < 0.5 ? 2 : 3
-  const ids: string[] = []
-  while (ids.length < n && pool.length > 0) ids.push(pool.splice(Math.floor(rand() * pool.length), 1)[0])
-  return { category: cat.id, ids, side: rand() < 0.5 ? 'left' : 'right' }
+  const take = () => {
+    const n = rand() < 0.5 ? 2 : 3
+    const ids: string[] = []
+    while (ids.length < n && pool.length > 0) ids.push(pool.splice(Math.floor(rand() * pool.length), 1)[0])
+    return ids
+  }
+  const left = take()
+  return { category: cat.id, left, right: take() }
 }
 
 export type Rect = { x: number; y: number; w: number; h: number }

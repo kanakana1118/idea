@@ -137,7 +137,7 @@ export function ResultList({ results, tuning, size, colorsKey, onOpen, onBack }:
               const cells = Array.from({ length: cols }, (_, c) => results[row * cols + c] ?? null)
               return (
                 <div className="shelf-row" key={row}>
-                  <div className="shelf-side">{pick.side === 'left' && <DecorSide ids={pick.ids} side="left" width={side} />}</div>
+                  <div className="shelf-side"><DecorSide ids={pick.left} side="left" width={side} /></div>
                   <div className="shelf-holes" style={{ width: cellsW, height: HOLE_H }}>
                     <svg width={cellsW} height={HOLE_H} viewBox={`0 0 ${cellsW} ${HOLE_H}`} aria-hidden="true" focusable="false">
                       {hole.faces.map((f) => (
@@ -171,7 +171,7 @@ export function ResultList({ results, tuning, size, colorsKey, onOpen, onBack }:
                       </div>
                     ))}
                   </div>
-                  <div className="shelf-side">{pick.side === 'right' && <DecorSide ids={pick.ids} side="right" width={side} />}</div>
+                  <div className="shelf-side"><DecorSide ids={pick.right} side="right" width={side} /></div>
                   <div className="shelf-board" style={{ height: BOARD_H }}>
                     <div className="shelf-labels">
                       {cells.map((r, c) => (
