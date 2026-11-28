@@ -781,17 +781,16 @@ button.on {
 }
 
 .shelf-holes {
-  display: flex;
-  gap: 16px;
+  position: relative;
+}
+
+.shelf-holes > svg {
+  display: block;
 }
 
 .shelf-cell {
-  position: relative;
-  flex: none;
-}
-
-.shelf-cell > svg {
-  display: block;
+  position: absolute;
+  top: 0;
 }
 
 .hole-face {
@@ -848,7 +847,6 @@ button.shelf-bottle md-focus-ring {
 .shelf-labels {
   grid-column: 2;
   display: flex;
-  gap: 16px;
 }
 
 .shelf-label {

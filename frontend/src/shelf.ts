@@ -11,7 +11,7 @@ export type ShelfTuning = {
 
 export const HOLE_W = 152 // 穴1つの大きさ（px）
 export const HOLE_H = 196
-export const HOLE_GAP = 16 // 穴どうしの間
+export const HOLE_GAP = 0 // 穴どうしの間（0＝1段は仕切りのない1つながりの穴）
 export const BOARD_H = 40 // 穴の下の板の高さ（始まりの言葉を書く）
 export const BOTTLE_W = 72 // 瓶の絵の大きさ（高さは 1.5 倍）
 export const BOTTLE_H = 108
@@ -29,12 +29,14 @@ export type HoleFace = { role: 'left' | 'right' | 'floor' | 'ceiling' | 'back'; 
 export type Hole = { faces: HoleFace[]; front: Pt[]; corners: Pt[][]; floorY: number }
 
 /** 穴の形。口（手前の四角）と、消失点へ depth だけ縮めた奥の壁と、その間の4つの面 */
-export function holeShape(depth: number): Hole {
+export function holeShape(depth: number, width = HOLE_W): Hole {
   const d = Math.min(0.6, Math.max(0, depth))
-  const vp: Pt = [HOLE_W / 2, HOLE_H * VANISH_Y]
-  const shrink = (p: Pt): Pt => [vp[0] + (p[0] - vp[0]) * (1 - d), vp[1] + (p[1] - vp[1]) * (1 - d)]
-  const f: Pt[] = [[0, 0], [HOLE_W, 0], [HOLE_W, HOLE_H], [0, HOLE_H]]
-  const b = f.map(shrink)
+  // 奥の壁の縮みは、穴1つ分の幅を基準にした絶対の長さ（段が長くなっても、両端の奥行きは同じ）
+  const ix = (d * HOLE_W) / 2
+  const iyTop = d * HOLE_H * VANISH_Y
+  const iyBottom = d * HOLE_H * (1 - VANISH_Y)
+  const f: Pt[] = [[0, 0], [width, 0], [width, HOLE_H], [0, HOLE_H]]
+  const b: Pt[] = [[ix, iyTop], [width - ix, iyTop], [width - ix, HOLE_H - iyBottom], [ix, HOLE_H - iyBottom]]
   return {
     front: f,
     corners: f.map((p, i) => [p, b[i]]),

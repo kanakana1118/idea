@@ -19,7 +19,7 @@ type Props = {
   onBack: () => void
 }
 
-const TIP_LEAVE_MS = 1500 // 離れてから、ポップアップが消えるまで（M3 の Tooltips）
+const TIP_LEAVE_MS = 300 // 離れてから、ポップアップが消えるまで（M3 の 1.5 秒より短くした）
 const DECOR_PAD = 8
 const DECOR_MAX_SCALE = 1.7
 
@@ -110,7 +110,7 @@ export function ResultList({ results, tuning, size, colorsKey, onOpen, onBack }:
 
   const count = results?.length ?? 0
   const { cols, rows } = shelfLayout(count, size.w, tuning.shelf)
-  const hole = holeShape(tuning.shelf.depth)
+  const hole = holeShape(tuning.shelf.depth, cols * HOLE_W)
   const side = tuning.shelf.sideW
   const cellsW = cols * HOLE_W + (cols - 1) * HOLE_GAP
   const hovered = hover && results ? results.find((r) => r.id === hover.id) : undefined
@@ -138,18 +138,18 @@ export function ResultList({ results, tuning, size, colorsKey, onOpen, onBack }:
               return (
                 <div className="shelf-row" key={row}>
                   <div className="shelf-side">{pick.side === 'left' && <DecorSide ids={pick.ids} side="left" width={side} />}</div>
-                  <div className="shelf-holes">
+                  <div className="shelf-holes" style={{ width: cellsW, height: HOLE_H }}>
+                    <svg width={cellsW} height={HOLE_H} viewBox={`0 0 ${cellsW} ${HOLE_H}`} aria-hidden="true" focusable="false">
+                      {hole.faces.map((f) => (
+                        <polygon key={f.role} points={f.pts.map((p) => p.join(',')).join(' ')} className="hole-face" style={{ fillOpacity: f.opacity }} />
+                      ))}
+                      {hole.corners.map((l, i) => (
+                        <line key={i} x1={l[0][0]} y1={l[0][1]} x2={l[1][0]} y2={l[1][1]} className="hole-edge" />
+                      ))}
+                      <polygon points={hole.front.map((p) => p.join(',')).join(' ')} className="hole-front" />
+                    </svg>
                     {cells.map((r, c) => (
-                      <div className="shelf-cell" key={c} style={{ width: HOLE_W, height: HOLE_H }}>
-                        <svg width={HOLE_W} height={HOLE_H} viewBox={`0 0 ${HOLE_W} ${HOLE_H}`} aria-hidden="true" focusable="false">
-                          {hole.faces.map((f) => (
-                            <polygon key={f.role} points={f.pts.map((p) => p.join(',')).join(' ')} className="hole-face" style={{ fillOpacity: f.opacity }} />
-                          ))}
-                          {hole.corners.map((l, i) => (
-                            <line key={i} x1={l[0][0]} y1={l[0][1]} x2={l[1][0]} y2={l[1][1]} className="hole-edge" />
-                          ))}
-                          <polygon points={hole.front.map((p) => p.join(',')).join(' ')} className="hole-front" />
-                        </svg>
+                      <div className="shelf-cell" key={c} style={{ left: c * HOLE_W, width: HOLE_W, height: HOLE_H }}>
                         {r && (
                           <button
                             type="button"
