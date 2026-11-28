@@ -436,6 +436,20 @@ def test_v6_migrated_db_has_same_shape_as_new_db(tmp_path, monkeypatch):
     assert shape(old) == shape(new)
 
 
+def test_same_version_db_without_bottle_stops_and_is_not_changed(tmp_path, monkeypatch):
+    path = tmp_path / "odd.db"
+    make_v6_db(path)
+    conn = sqlite3.connect(path)
+    conn.execute(f"PRAGMA user_version = {db.SCHEMA_VERSION}")  # 版は 7 だが、bottle の列が無い
+    conn.commit()
+    conn.close()
+    monkeypatch.setenv("DB_PATH", str(path))
+    before = path.read_bytes()
+    with pytest.raises(db.SchemaVersionError, match="bottle"):
+        db.init_db()
+    assert path.read_bytes() == before
+
+
 def test_newer_db_stops_and_is_not_changed(tmp_path, monkeypatch):
     path = tmp_path / "newer.db"
     make_v1_db(path)

@@ -181,6 +181,14 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
         return
     version = conn.execute("PRAGMA user_version").fetchone()[0]
     if version == SCHEMA_VERSION:
+        # 版は同じでも、開発の途中の形（results に bottle が無い）の DB は、動かないので止める
+        columns = {r[1] for r in conn.execute("PRAGMA table_info(results)")}
+        if "bottle" not in columns:
+            raise SchemaVersionError(
+                f"DB の形が、いまのアプリと違います（版 {version} ですが、results に bottle の列がありません）。"
+                f"DB を作り直してください: rm {config.db_path()} && cd backend && uv run python -m app.seed"
+                "（作り直したくないときは、環境変数 DB_PATH で別の DB を使う）"
+            )
         return
     if version < SCHEMA_VERSION and all(v in MIGRATIONS for v in range(version, SCHEMA_VERSION)):
         conn.execute("BEGIN")
