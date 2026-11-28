@@ -9,8 +9,10 @@ def put_memo(client, work_id, memo):
     return client.put(f"/api/works/{work_id}/memo", json={"memo": memo})
 
 
-def complete(client, work_id):
-    return client.post(f"/api/works/{work_id}/complete")
+def complete(client, work_id, bottle=None):
+    if bottle is None:
+        return client.post(f"/api/works/{work_id}/complete")
+    return client.post(f"/api/works/{work_id}/complete", json={"bottle": bottle})
 
 
 def picked_work(seeded, n=3):
@@ -92,7 +94,7 @@ def test_results_list_newest_first_and_survives_new_work(seeded):
     third = make(seeded, seed=3)  # 作業中。完成品は残る
     results = seeded.get("/api/results").json()["results"]
     assert [r["work_id"] for r in results] == [second["id"], first["id"]]
-    assert set(results[0]) == {"id", "work_id", "start_words", "words", "memo", "created_at", "picks", "attrs"}
+    assert set(results[0]) == {"id", "work_id", "start_words", "words", "memo", "created_at", "bottle", "picks", "attrs"}
     assert [p["word"] for p in results[0]["picks"]] == ["夜"]
     assert list(results[0]["attrs"]) == ["夜"] and results[0]["attrs"]["夜"]["category"] == "時間"  # 削った後の語の属性
     assert list(results[1]["attrs"]) == words1
@@ -119,3 +121,36 @@ def test_memo_length_and_missing(seeded):
     assert res.status_code == 400 and "1000字" in res.json()["detail"]
     assert len(seeded.get(f"/api/works/{work['id']}").json()["memo"]) == 1000
     assert put_memo(seeded, 9999, "x").status_code == 404
+
+
+def test_complete_saves_bottle_and_defaults_to_angular(seeded):
+    work, _ = picked_work(seeded, 2)
+    res = complete(seeded, work["id"], "retort")
+    assert res.status_code == 201 and res.json()["result"]["bottle"] == "retort"
+    assert seeded.get(f"/api/works/{work['id']}").json()["result"]["bottle"] == "retort"
+    assert seeded.get("/api/results").json()["results"][0]["bottle"] == "retort"
+    # 本文なし・本文に bottle なしは angular
+    plain = make(seeded, seed=2)
+    put_picks(seeded, plain["id"], [pk("夜")])
+    assert complete(seeded, plain["id"]).json()["result"]["bottle"] == "angular"
+    empty = make(seeded, seed=3)
+    put_picks(seeded, empty["id"], [pk("夜")])
+    res = seeded.post(f"/api/works/{empty['id']}/complete", json={})
+    assert res.json()["result"]["bottle"] == "angular"
+
+
+def test_complete_accepts_all_bottles_and_rejects_others(seeded):
+    from app import results as results_mod
+
+    assert len(results_mod.BOTTLES) == 14 and len(set(results_mod.BOTTLES)) == 14
+    work = make(seeded)
+    put_picks(seeded, work["id"], [pk("夜")])
+    assert complete(seeded, work["id"], "test_tube").status_code == 422
+    assert complete(seeded, work["id"], "").status_code == 422
+    # 失敗しても、作業は完成にならない
+    got = seeded.get(f"/api/works/{work['id']}").json()
+    assert got["status"] == "draft" and got["result"] is None
+    for bottle in results_mod.BOTTLES:
+        w = make(seeded, seed=10)
+        put_picks(seeded, w["id"], [pk("夜")])
+        assert complete(seeded, w["id"], bottle).json()["result"]["bottle"] == bottle

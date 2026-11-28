@@ -13,7 +13,7 @@ from . import attrs as attrs_mod
 from . import config
 
 # DB の形（表・列）を変えるたびに1つ上げ、MIGRATIONS に前の版からの移し方を足す。000・001 の DB は版の番号を持たない（0）
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 # 版 2 で足した表（版 1 からの移し方で使う。版 3 で works に列を足すので、この文は変えない）
 V2_WORKS_TABLES = [
@@ -51,7 +51,8 @@ CUT_WORDS_COLUMN = "cut_words TEXT NOT NULL DEFAULT '[]'"
 
 # 版 4 で works に足す列（作りかけのメモ）と、足した表（完成品）
 MEMO_COLUMN = "memo TEXT NOT NULL DEFAULT ''"
-RESULTS_TABLE = """CREATE TABLE IF NOT EXISTS results (
+# 版 4 で足した results の形（版 3 からの移し方で使う。版 7 で bottle の列を足すので、この文は変えない）
+V3_RESULTS_TABLE = """CREATE TABLE IF NOT EXISTS results (
     id INTEGER PRIMARY KEY,
     work_id INTEGER NOT NULL UNIQUE,
     memo TEXT NOT NULL,
@@ -62,6 +63,16 @@ RESULT_WORDS_TABLE = """CREATE TABLE IF NOT EXISTS result_words (
     ord INTEGER NOT NULL,
     word_id INTEGER NOT NULL,
     PRIMARY KEY (result_id, ord)
+)"""
+
+# 版 7 で results に足す列（完成のとき詰めた瓶の形。新しい DB では、results の最後の列として作る）
+BOTTLE_COLUMN = "bottle TEXT NOT NULL DEFAULT 'angular'"
+RESULTS_TABLE = f"""CREATE TABLE IF NOT EXISTS results (
+    id INTEGER PRIMARY KEY,
+    work_id INTEGER NOT NULL UNIQUE,
+    memo TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    {BOTTLE_COLUMN}
 )"""
 
 # 版 5 で足した表（お気に入り。言葉の id は words.id）
@@ -131,9 +142,10 @@ CREATE TABLE IF NOT EXISTS embeddings (
 MIGRATIONS: dict[int, list[str]] = {
     1: [*V2_WORKS_TABLES, "DROP TABLE IF EXISTS links", "DROP TABLE IF EXISTS stock"],
     2: [PICKS_TABLE, f"ALTER TABLE works ADD COLUMN {CUT_WORDS_COLUMN}"],
-    3: [f"ALTER TABLE works ADD COLUMN {MEMO_COLUMN}", RESULTS_TABLE, RESULT_WORDS_TABLE],
+    3: [f"ALTER TABLE works ADD COLUMN {MEMO_COLUMN}", V3_RESULTS_TABLE, RESULT_WORDS_TABLE],
     4: [FAVORITES_TABLE],
     5: WORD_ATTRS_STATEMENTS,  # 属性の値は、移したあとに words.attrs から移す（ensure_schema）
+    6: [f"ALTER TABLE results ADD COLUMN {BOTTLE_COLUMN}"],
 }
 
 
