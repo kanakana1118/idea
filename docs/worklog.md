@@ -7,6 +7,15 @@
 
 ---
 
+## 2026-11-28 19:14〜21:44　sii-nph（sii-nph の PC・Antigravity）
+
+- やったこと: `docs/labeling-stage1.md` に沿って、前提の 200 語のカテゴリ見直し（`backend/data/vocab.csv`・52語変更）と、段1a・段1b（`backend/data/stage1.csv` 317語）の属性・カテゴリ付けを完了した。あわせて揺れやすい語の基準も揃えた。計画は `docs/plan/20261123-1137_labeling-stage1.md`
+- 決めた細則（sii-nph）: 建物全般は `場所`（`家屋`・`多層塔` を変更）、スーパーで売っている程度のよく食べられる食材は `もの`・それ以外の動植物は `生物`（`菜` を変更）、法人・組織は `人`（`独立行政法人` を変更）、気持ちは `行動`（`落ち込む` を確認）、`千里` は `場所`
+- 相談したいこと: 音・声の置き場（10個目のカテゴリ新設など）を2人で相談する。`vocab.csv` の「歌声」「叫び声」と `stage1.csv` の「話し声」は仮で `もの` に揃え、`note` に相談メモを入れた（`docs/tasks.md` にも追加）
+- 所要時間: 全体で約 2.5 時間（任意の `relabel40.csv` 40語は別日に実施）
+- 確かめたこと: `vocab.csv`（200語）・`stage1.csv`（317語）とも `attrs.parse_attrs` でエラー 0 件、`stage1_drafts.csv` は無変更、`uv run pytest`・`npm run lint`・`npm run build` が通る
+- 次: PR を出して、Claude 側で `stage1.csv` を `vocab.csv` に統合して数え直しと再評価を行う。音・声カテゴリの扱いと、別日の `relabel40.csv` を進める
+
 ## 2026-11-23 21:23〜21:45　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code）
 
 - やったこと: 015 成長する線と粒子。仕様書 `docs/specs/015-grow-effects.md` と計画 `docs/plan/20261123-2123_015-grow-effects.md` を書き、辿った線の形を、行き先の語の4元素（`effects.ts`。火＝線から上へ揺らめく炎・水＝波・土＝結晶・風＝細い流線3本）で変え、行き先の語の色を薄く混ぜた。現在地と前の2ピックのまわりに、季節で動き方の違う粒子を出す（春＝昇る・夏＝火花・秋＝落ちる・冬＝漂う・季節なし＝回る）。デバッグ画面に「エフェクト」（線の動きの切り替えと数）を足した（`tuning.json` の `effect`）
