@@ -737,15 +737,12 @@ button.on {
   color: var(--trail);
 }
 
-/* ---- 完成品の棚（012。錬金術師の棚。カードは棚板の上に立つ） ---- */
+/* ---- 完成品の棚（012・016。錬金術師の棚。穴に瓶だけが立ち、穴の下の板に始まりの言葉。左右の端に飾り） ---- */
 .results-screen {
-  --card-w: 232px;
-  --pitch: 252px; /* 棚の1段の高さ。棚板は、各段のいちばん下の 2px */
-  --board: 2px;
   position: fixed;
   inset: 0;
   z-index: 10;
-  padding: 56px 0 24px;
+  padding: 56px 0 32px;
   overflow-y: auto;
 }
 
@@ -769,77 +766,186 @@ button.on {
 
 .shelf {
   display: grid;
-  grid-template-columns: repeat(auto-fill, var(--card-w));
-  grid-auto-rows: var(--pitch);
-  column-gap: 16px;
-  min-height: var(--pitch);
-  margin: 0;
-  padding: 0 max(16px, calc((100% - 960px) / 2));
-  list-style: none;
-  /* 棚板: 段ごとに、横いっぱいの明るい線 */
-  background: repeating-linear-gradient(
-    to bottom,
-    transparent 0,
-    transparent calc(var(--pitch) - var(--board)),
-    var(--accent) calc(var(--pitch) - var(--board)),
-    var(--accent) var(--pitch)
-  );
+  justify-content: center;
+  row-gap: 24px;
 }
 
-.shelf > li {
+/* 1段: 左の飾り・穴の並び・右の飾り（上）と、始まりの言葉を書く板（下。全部の幅） */
+.shelf-row {
+  display: contents;
+}
+
+.shelf-side {
   display: flex;
   align-items: flex-end;
-  margin-bottom: var(--board);
 }
 
-button.shelf-card {
+.shelf-holes {
+  display: flex;
+  gap: 16px;
+}
+
+.shelf-cell {
+  position: relative;
+  flex: none;
+}
+
+.shelf-cell > svg {
+  display: block;
+}
+
+.hole-face {
+  fill: var(--text);
+  stroke: none;
+}
+
+.hole-edge {
+  stroke: var(--line-faint);
+  stroke-width: 1;
+}
+
+.hole-front {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-linejoin: miter;
+}
+
+/* 瓶（押せる）。穴の床に立つ */
+button.shelf-bottle {
+  position: absolute;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  --md-focus-ring-shape: 4px;
+}
+
+button.shelf-bottle:hover:not(:disabled) {
+  border-color: transparent;
+}
+
+button.shelf-bottle img {
+  display: block;
+}
+
+button.shelf-bottle md-ripple,
+button.shelf-bottle md-focus-ring {
+  border-radius: inherit;
+}
+
+/* 穴の下の板: 上下に明るい線。始まりの言葉は穴の真下 */
+.shelf-board {
+  grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: 1fr;
-  align-content: start;
-  gap: 4px;
-  width: var(--card-w);
-  height: 200px;
-  padding: 8px;
-  text-align: left;
-  border-radius: var(--radius-panel);
+  grid-template-columns: subgrid;
+  align-items: center;
+  border-top: 2px solid var(--accent);
+  border-bottom: 2px solid var(--accent);
+  margin-bottom: 8px;
 }
 
-.shelf-thumb {
-  display: block;
-  width: 216px;
-  height: 132px;
-  border-bottom: 1px solid var(--line-faint);
+.shelf-labels {
+  grid-column: 2;
+  display: flex;
+  gap: 16px;
 }
 
-.shelf-thumb img {
-  display: block;
-}
-
-.shelf-starts {
+.shelf-label {
+  flex: none;
   overflow: hidden;
-  font-weight: 700;
+  font-size: 12px;
+  text-align: center;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.shelf-date {
+/* 段の端の飾り: 直線だけの線画 */
+.shelf-decor {
+  display: block;
+}
+
+.shelf-decor path {
+  fill: none;
+  stroke: var(--trail);
+  stroke-width: 1.25;
+  stroke-linejoin: miter;
+  stroke-linecap: square;
+  vector-effect: non-scaling-stroke;
+}
+
+/* 棚のポップアップ（M3 の rich tooltip。ShelfTooltip.tsx）。押せる部品は入れない */
+.shelf-tooltip {
+  position: fixed;
+  z-index: 30;
+  visibility: hidden;
+  width: max-content;
+  max-width: 280px;
+  padding: 12px 16px;
+  background: var(--panel);
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius-panel);
+  pointer-events: none;
+  animation: tip-in 150ms cubic-bezier(0, 0, 0, 1); /* standard decelerate */
+}
+
+.shelf-tooltip img,
+.shelf-tooltip .tip-blank {
+  display: block;
+}
+
+.shelf-tooltip .tip-title {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.shelf-tooltip .tip-date {
+  margin: 8px 0 0;
   font-size: 12px;
   color: var(--trail);
 }
 
-/* 完成品のページの、見せ方の切り替え（星座／当時の網） */
-.mode-switch {
-  display: flex;
+@keyframes tip-in {
+  from {
+    opacity: 0;
+  }
 }
 
-.mode-switch button + button {
-  margin-left: -1px;
+@media (prefers-reduced-motion: reduce) {
+  .shelf-tooltip {
+    animation: none;
+  }
 }
 
-.mode-switch button[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--bg);
+/* 完成品のページの、見せ方の切り替え（星座／当時の網。Material Web の secondary tabs） */
+md-tabs.mode-tabs {
+  width: 220px;
+  --md-secondary-tab-container-color: transparent;
+  --md-divider-color: var(--line-faint);
+}
+
+/* 完成品のページの右の欄: 小瓶・瓶の名前・書き出しのボタン */
+.vial-panel {
+  bottom: auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.vial-panel img,
+.vial-blank {
+  display: block;
+}
+
+.vial-name {
+  margin: 0;
+  font-size: 12px;
+  color: var(--trail);
+}
+
+.vial-panel md-filled-tonal-button,
+.vial-panel md-outlined-button {
+  width: 100%;
 }
 
 /* ---- 確認（Material Web の md-dialog。ConfirmDialog.tsx）。色と丸みは :root の --md-sys-* で渡している ---- */

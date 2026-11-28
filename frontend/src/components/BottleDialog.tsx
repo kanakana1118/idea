@@ -26,7 +26,9 @@ export function BottleDialog({ choice, tuning, colorsKey, onAnswer }: Props) {
     setShown(choice)
     setSelected(choice.options[0] ?? null)
   }
-  const [images, setImages] = useState<string[] | null>(null)
+  // 小瓶の絵（どの窓のものか覚えておく。窓が変わったら、前の絵は使わない）
+  const [made, setMade] = useState<{ choice: BottleChoice; urls: string[] } | null>(null)
+  const images = made && made.choice === shown ? made.urls : null
   const { attr, effect, vial } = tuning
 
   useEffect(() => {
@@ -35,7 +37,8 @@ export function BottleDialog({ choice, tuning, colorsKey, onAnswer }: Props) {
     const stop = whenSettled(() => {
       if (cancelled) return
       const t = { attr, effect, vial }
-      setImages(renderVials(choice.options.map((b) => ({ scene: vialScene(choice.items, b, t), w: W })), vial, window.devicePixelRatio || 1))
+      const urls = renderVials(choice.options.map((b) => ({ scene: vialScene(choice.items, b, t), w: W })), vial, window.devicePixelRatio || 1)
+      setMade(urls ? { choice, urls } : null)
     })
     return () => {
       cancelled = true
