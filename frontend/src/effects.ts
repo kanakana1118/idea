@@ -66,7 +66,18 @@ export function effectSegments(seg: Segment, el: ElementOf, t: number, tuning: E
   const amp = tuning.wobble * el.strength
   const w = t * tuning.lineSpeed
   const at = (u: number, off: number) => ({ x: seg.x1 + dx * u + nx * off, y: seg.y1 + dy * u + ny * off })
-  const piece = (a: { x: number; y: number }, b: { x: number; y: number }, width = seg.width, alpha = seg.alpha): Segment => ({
+  // 元の線（辿った線の前の語 → 次の語）の上の位置。seg 自体が元の線の一部（u1〜u2）なら、その中の位置にする
+  const base1 = seg.u1 ?? 0
+  const base2 = seg.u2 ?? 1
+  const along = (u: number) => base1 + (base2 - base1) * u
+  const piece = (
+    a: { x: number; y: number },
+    b: { x: number; y: number },
+    ua: number,
+    ub: number,
+    width = seg.width,
+    alpha = seg.alpha,
+  ): Segment => ({
     ...seg,
     x1: a.x,
     y1: a.y,
@@ -74,20 +85,24 @@ export function effectSegments(seg: Segment, el: ElementOf, t: number, tuning: E
     y2: b.y,
     width,
     alpha,
+    u1: along(ua),
+    u2: along(ub),
   })
   const polyline = (offset: (u: number) => number, width = seg.width, alpha = seg.alpha): Segment[] => {
     const n = Math.max(2, Math.ceil(Math.min(MAX_STEPS, Math.max(MIN_STEPS, len / 6)) * upTo))
     const out: Segment[] = []
     let prev = at(0, 0)
+    let prevU = 0
     for (let i = 1; i <= n; i++) {
       const u = (i / n) * upTo
       const p = at(u, offset(u))
-      out.push(piece(prev, p, width, alpha))
+      out.push(piece(prev, p, prevU, u, width, alpha))
       prev = p
+      prevU = u
     }
     return out
   }
-  const straight = (): Segment => piece(at(0, 0), at(upTo, 0))
+  const straight = (): Segment => piece(at(0, 0), at(upTo, 0), 0, upTo)
   const thin = Math.max(1, seg.width * 0.5)
 
   switch (el.element) {
@@ -116,14 +131,14 @@ export function effectSegments(seg: Segment, el: ElementOf, t: number, tuning: E
         const c = at(u, 0)
         const ux = dx / len
         const uy = dy / len
-        const along = half * 1.4
+        const tip = half * 1.4
         const p = [
-          { x: c.x + ux * along, y: c.y + uy * along },
+          { x: c.x + ux * tip, y: c.y + uy * tip },
           { x: c.x + nx * half, y: c.y + ny * half },
-          { x: c.x - ux * along, y: c.y - uy * along },
+          { x: c.x - ux * tip, y: c.y - uy * tip },
           { x: c.x - nx * half, y: c.y - ny * half },
         ]
-        for (let j = 0; j < 4; j++) out.push(piece(p[j], p[(j + 1) % 4], thin, seg.alpha * blink))
+        for (let j = 0; j < 4; j++) out.push(piece(p[j], p[(j + 1) % 4], u, u, thin, seg.alpha * blink)) // 結晶は小さいので、位置は真ん中の1点
       }
       return out
     }
@@ -133,11 +148,17 @@ export function effectSegments(seg: Segment, el: ElementOf, t: number, tuning: E
   }
 }
 
-/** 塗りつぶしの形。tris は、三角形の頂点（世界の座標）を [x, y, x, y, …] と並べたもの（3頂点で1つ） */
-export type Fill = { tris: number[]; alpha: number; to?: string }
+/**
+ * 塗りつぶしの形。tris は、三角形の頂点（世界の座標）を並べたもの（3頂点で1つ）。
+ * dim が 2（省くと）は [x, y, x, y, …]、3 は [x, y, z, …]（z は床からの高さ。一人称で立てた炎）
+ */
+export type Fill = { tris: number[]; alpha: number; to?: string; dim?: 2 | 3 }
 
-/** 火の炎: 線の上に並ぶ、塗りつぶしの三角形。底辺は線にぴったり沿い（となりどうしで隙間も重なりもなく、線の端から端まで）、先は底辺の真ん中から画面の上へ立つ（傾きは固定）。高さだけが、場所と時間でゆらぐ。火以外は空 */
-export function effectFills(seg: Segment, el: ElementOf, t: number, tuning: EffectTuning, reach = 1): Fill[] {
+/**
+ * 火の炎: 線の上に並ぶ、塗りつぶしの三角形。底辺は線にぴったり沿い（となりどうしで隙間も重なりもなく、線の端から端まで）、先は底辺の真ん中から画面の上へ立つ（傾きは固定）。高さだけが、場所と時間でゆらぐ。火以外は空。
+ * stand が true（一人称）のときは、先が床から空の向き（z の上）へ立つ三次元の三角形（dim 3）
+ */
+export function effectFills(seg: Segment, el: ElementOf, t: number, tuning: EffectTuning, reach = 1, stand = false): Fill[] {
   if (el.element !== 'fire') return []
   const dx = seg.x2 - seg.x1
   const dy = seg.y2 - seg.y1
@@ -158,30 +179,29 @@ export function effectFills(seg: Segment, el: ElementOf, t: number, tuning: Effe
     if (h < 0.5) continue
     const mx = seg.x1 + dx * mid
     const my = seg.y1 + dy * mid
-    out.push({
-      tris: [seg.x1 + dx * u0, seg.y1 + dy * u0, seg.x1 + dx * u1, seg.y1 + dy * u1, mx, my - h],
-      alpha: seg.alpha * tuning.flameAlpha,
-      to: seg.to,
-    })
+    const tris = stand
+      ? [seg.x1 + dx * u0, seg.y1 + dy * u0, 0, seg.x1 + dx * u1, seg.y1 + dy * u1, 0, mx, my, h]
+      : [seg.x1 + dx * u0, seg.y1 + dy * u0, seg.x1 + dx * u1, seg.y1 + dy * u1, mx, my - h]
+    out.push({ tris, alpha: seg.alpha * tuning.flameAlpha, to: seg.to, ...(stand ? { dim: 3 as const } : {}) })
   }
   return out
 }
 
 /** 塗りつぶしを、行き先の語（to）と濃さごとにまとめる。tint は、行き先の語の属性の色（無ければ付けない） */
-export type TintedFill = { tris: Float32Array; alpha: number; tint?: Rgb }
+export type TintedFill = { tris: Float32Array; alpha: number; tint?: Rgb; dim?: 2 | 3 }
 export function tintedFills(fills: Fill[], colorOf: (word: string) => Rgb | null | undefined): TintedFill[] {
-  const groups = new Map<string, { tris: number[]; alpha: number; tint?: Rgb }>()
+  const groups = new Map<string, { tris: number[]; alpha: number; tint?: Rgb; dim?: 2 | 3 }>()
   for (const f of fills) {
     const tint = f.to ? (colorOf(f.to) ?? undefined) : undefined
-    const key = `${f.to ?? ''}|${f.alpha}`
+    const key = `${f.to ?? ''}|${f.alpha}|${f.dim ?? 2}`
     let g = groups.get(key)
     if (!g) {
-      g = { tris: [], alpha: f.alpha, tint }
+      g = { tris: [], alpha: f.alpha, tint, ...(f.dim ? { dim: f.dim } : {}) }
       groups.set(key, g)
     }
     for (const v of f.tris) g.tris.push(v)
   }
-  return [...groups.values()].map((g) => ({ tris: Float32Array.from(g.tris), alpha: g.alpha, tint: g.tint }))
+  return [...groups.values()].map((g) => ({ tris: Float32Array.from(g.tris), alpha: g.alpha, tint: g.tint, ...(g.dim ? { dim: g.dim } : {}) }))
 }
 
 /** 線分を、行き先の語（to）と太さ・濃さごとにまとめる。tint は、行き先の語の属性の色（無ければ付けない） */
@@ -204,7 +224,7 @@ export function tintedGroups(segments: Segment[], colorOf: (word: string) => Rgb
 // ---- 粒子 ----
 
 /** 粒子を舞わせる中心。画面の px。weight は、現在地が 1・前の語ほど小さい */
-export type ParticleCenter = { key: string; sx: number; sy: number; color: Rgb; season: string | null; weight: number }
+export type ParticleCenter = { key: string; sx: number; sy: number; color: Rgb; season: string | null; weight: number; scale?: number; alpha?: number }
 export type ParticleDraw = { sx: number; sy: number; size: number; alpha: number; color: Rgb }
 
 /** 文字列と番号から決まる 0〜1 の数（同じ入力なら同じ） */
@@ -229,14 +249,15 @@ export function particleColor(c: Rgb): Rgb {
 /** 粒子の数。現在地は particleCount、前の語は weight を掛けた数 */
 export const particleTotal = (weight: number, tuning: EffectTuning): number => Math.max(0, Math.round(tuning.particleCount * weight))
 
-/** 中心ごとの粒子を、時刻 t（秒）の位置・大きさ・濃さにする。季節で動き方が違う */
+/** 中心ごとの粒子を、時刻 t（秒）の位置・大きさ・濃さにする。季節で動き方が違う。中心の scale は、舞う範囲と大きさに、alpha は濃さに掛ける（一人称。省くと 1） */
 export function particleDraws(centers: ParticleCenter[], t: number, tuning: EffectTuning): ParticleDraw[] {
   const out: ParticleDraw[] = []
   const R = tuning.particleRange
   const v = t * tuning.particleSpeed
   for (const c of centers) {
     const n = particleTotal(c.weight, tuning)
-    const fade = 0.5 + 0.5 * c.weight
+    const fade = (0.5 + 0.5 * c.weight) * (c.alpha ?? 1)
+    const k = c.scale ?? 1
     for (let j = 0; j < n; j++) {
       const r1 = unit(c.key, j, 1)
       const r2 = unit(c.key, j, 2)
@@ -292,7 +313,7 @@ export function particleDraws(centers: ParticleCenter[], t: number, tuning: Effe
         }
       }
       if (alpha <= 0.01) continue
-      out.push({ sx: c.sx + x, sy: c.sy + y, size, alpha: Math.min(1, alpha * fade), color: c.color })
+      out.push({ sx: c.sx + x * k, sy: c.sy + y * k, size: size * k, alpha: Math.min(1, alpha * fade), color: c.color })
     }
   }
   return out

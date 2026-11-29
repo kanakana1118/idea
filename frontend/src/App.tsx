@@ -14,6 +14,7 @@ import { VialPanel } from './components/VialPanel'
 import { ResumeChoice } from './components/ResumeChoice'
 import { Snackbar } from './components/Snackbar'
 import { Status } from './components/Status'
+import { FlaskEntry } from './components/FlaskEntry'
 import { SealOverlay } from './components/SealOverlay'
 import { ZoomButtons } from './components/ZoomButtons'
 import { colorByWord } from './attrColor'
@@ -226,12 +227,15 @@ function App() {
           inputs={idea.inputs}
           candidates={idea.candidates}
           candidatesFailed={idea.candidatesFailed}
+          homeIndex={idea.homeIndex}
+          homeReady={idea.homeReady}
           level={idea.level}
           levels={LEVEL_COUNT}
           busy={idea.busy}
           onChange={idea.setInput}
           onAdd={idea.addInput}
           onRemove={idea.removeInput}
+          onHome={idea.setHome}
           onCandidate={idea.addCandidate}
           favorites={idea.favorites}
           onReroll={idea.rerollCandidates}
@@ -244,8 +248,10 @@ function App() {
           <PickList picks={idea.picks} onRemove={idea.removePick} onClear={() => void idea.clearPicks()} onCut={idea.goCut} />
           <ZoomButtons
             left
-            onIn={() => idea.zoom(1.5, undefined, true)}
-            onOut={() => idea.zoom(1 / 1.5, undefined, true)}
+            first={idea.viewMode === 'first'}
+            onToggleView={idea.toggleView}
+            onIn={() => (idea.viewMode === 'first' ? idea.dollyBy(1.5, true) : idea.zoom(1.5, undefined, true))}
+            onOut={() => (idea.viewMode === 'first' ? idea.dollyBy(1 / 1.5, true) : idea.zoom(1 / 1.5, undefined, true))}
             onAll={idea.showAll}
             onText={idea.showText}
           />
@@ -359,6 +365,7 @@ function App() {
       )}
       <ConfirmDialog confirm={idea.confirm} onAnswer={idea.answerConfirm} />
       <BottleDialog choice={idea.bottleChoice} tuning={tuning} colorsKey={colorsKey} onAnswer={idea.answerBottle} />
+      {idea.entry && <FlaskEntry entry={idea.entry} tuning={tuning} size={size} onDone={idea.finishEntry} />}
       {idea.seal && <SealOverlay seal={idea.seal} tuning={tuning} size={size} onClosed={idea.sealClosed} onEnd={idea.sealEnd} />}
       <Snackbar content={snack} />
     </main>

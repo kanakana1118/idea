@@ -20,6 +20,26 @@ export type StageColors = Partial<Record<ColorKey, string>>
 /** 網と星座の見た目（021）。style＝2.5D（facet）か今の見た目（flat）・shade＝面の明暗の差・tag＝お気に入りの印（013 の荷札か、Material Symbols の sell） */
 export type LookTuning = { style: 'facet' | 'flat'; shade: number; tag: 'tag' | 'symbol' }
 
+/** 一人称視点（017）の数（tuning.json の first。範囲と意味は TUNING_FIELDS） */
+export type FirstTuning = {
+  fade: number // 地平線のフェード距離（世界の座標。ここで消える。半分から薄くなる）
+  fov: number // 視野の角度（度。縦）
+  dist: number // 見る点からカメラまでの距離
+  pitch: number // 最初の見下ろす角度（度）
+  lead: number // 見る点の、現在地からの先
+  moveMs: number // 次の語へ進む時間（ms）
+  switchMs: number // 視点の切り替えの時間（ms）
+  roadWidth: number // 光の道の太さ（世界の座標）
+  roadTint: number // 光の道に混ぜる属性の色の強さ
+  fxSize: number // カテゴリの演出の形の大きさ（世界の座標）
+  fxSpeed: number // 演出の速さ
+  fxAlpha: number // 演出の濃さ
+  fxGap: number // つながる語の演出の、最初の3つの段のあとの間（秒）
+  entryMs: number // フラスコに入る演出の長さ（ms）
+  fanPerChild: number // 一人称の枝の扇の、1語あたりの角度（度）
+  fanHalf: number // 一人称の枝の扇の、片側の上限（度）
+}
+
 export type Tuning = {
   net: { branches: number; randomRates: number[]; nearScore: number }
   line: { length: number; widthMethod: WidthMethod; widthMin: number; widthMax: number }
@@ -31,6 +51,7 @@ export type Tuning = {
   vial: VialTuning
   shelf: ShelfTuning
   look: LookTuning
+  first: FirstTuning
   colors: { yellow: string; red: string; stages: Record<Stage, StageColors> }
 }
 
@@ -67,7 +88,7 @@ export type NumberField = { kind: 'number'; group: Group; path: Path; label: str
 export type ChoiceField = { kind: 'choice'; group: Group; path: Path; label: string; options: [string, string][]; now: boolean }
 export type Field = NumberField | ChoiceField
 /** now は「その場で効く」（false は、次の生成・作り直しで効く） */
-export type Group = '網' | '線' | '文字とカメラ' | '削る' | '属性の色' | 'エフェクト' | '小瓶' | '棚' | '網と星座の見た目'
+export type Group = '網' | '線' | '文字とカメラ' | '削る' | '属性の色' | 'エフェクト' | '小瓶' | '棚' | '網と星座の見た目' | '一人称'
 
 const num = (group: Group, path: Path, label: string, min: number, max: number, step: number, now = true): NumberField => ({
   kind: 'number', group, path, label, min, max, step, now,
@@ -119,6 +140,22 @@ export const TUNING_FIELDS: Field[] = [
   { kind: 'choice', group: '網と星座の見た目', path: ['look', 'style'], label: '描き方', options: [['facet', '2.5D'], ['flat', '今の見た目']], now: true },
   num('網と星座の見た目', ['look', 'shade'], '2.5D の明暗の差', 0, 0.6, 0.01),
   { kind: 'choice', group: '網と星座の見た目', path: ['look', 'tag'], label: 'お気に入りの印', options: [['tag', '荷札（013）'], ['symbol', 'sell（Material Symbols）']], now: true },
+  num('一人称', ['first', 'fade'], '地平線のフェード距離', 200, 4000, 50),
+  num('一人称', ['first', 'fov'], '視野の角度（度）', 30, 100, 1),
+  num('一人称', ['first', 'dist'], '見る点からカメラまでの距離', 60, 800, 10),
+  num('一人称', ['first', 'pitch'], '最初の見下ろす角度（度）', 5, 80, 1),
+  num('一人称', ['first', 'lead'], '見る点の、現在地からの先', 0, 400, 10),
+  num('一人称', ['first', 'moveMs'], '次の語へ進む時間（ms）', 200, 3000, 50),
+  num('一人称', ['first', 'switchMs'], '視点の切り替えの時間（ms）', 0, 3000, 50),
+  num('一人称', ['first', 'roadWidth'], '光の道の太さ（世界の座標）', 0.5, 20, 0.5),
+  num('一人称', ['first', 'roadTint'], '光の道に混ぜる属性の色の強さ', 0, 1, 0.05),
+  num('一人称', ['first', 'fxSize'], '演出の形の大きさ（世界の座標）', 10, 200, 5),
+  num('一人称', ['first', 'fxSpeed'], '演出の速さ', 0.25, 4, 0.05),
+  num('一人称', ['first', 'fxAlpha'], '演出の濃さ', 0, 1, 0.05),
+  num('一人称', ['first', 'fxGap'], '演出と演出の間（秒）', 0, 5, 0.1),
+  num('一人称', ['first', 'entryMs'], 'フラスコに入る演出の長さ（ms）', 800, 8000, 100),
+  num('一人称', ['first', 'fanPerChild'], '枝の扇の、1語あたりの角度（度）', 4, 30, 1),
+  num('一人称', ['first', 'fanHalf'], '枝の扇の、片側の上限（度）', 15, 180, 5),
 ]
 
 export function getPath(obj: unknown, path: Path): unknown {

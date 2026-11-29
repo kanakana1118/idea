@@ -19,7 +19,7 @@
 
 ### `src/icons.tsx` の SVG の形
 
-- Google の Material Symbols（Outlined・太さ 400・24px）から、download・content_copy・arrow_back・close・add・remove・search・shuffle・expand_more・expand_less・shelves・sell（線と塗り）の形（path）を、そのまま写した（形は変えていない）
+- Google の Material Symbols（Outlined・太さ 400・24px）から、download・content_copy・arrow_back・close・add・remove・search・shuffle・expand_more・expand_less・shelves・sell（線と塗り）・directions_walk（017。一人称の切り替えボタン）の形（path）を、そのまま写した（形は変えていない）
 - 出典: https://github.com/google/material-design-icons の `symbols/web/<名前>/materialsymbolsoutlined/<名前>_24px.svg`（2026-11-29 に取った）
 - ライセンス: Apache License 2.0（全文は [licenses/Apache-2.0.txt](licenses/Apache-2.0.txt)）。Google LLC の著作物
 

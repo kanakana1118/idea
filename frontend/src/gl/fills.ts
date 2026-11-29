@@ -1,4 +1,5 @@
 // 塗りつぶしの形（火の炎）。色と濃さが同じ三角形を、1つの Mesh にまとめる。世界の座標（y は下向き）。
+// 一人称では、頂点が (x, y, z) の三次元の三角形（z は床からの高さ）。霧（scene.fog）が効く。
 import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshBasicMaterial, SRGBColorSpace } from 'three'
 import type { TintedFill } from '../effects'
 import { toneColor, type Tone } from '../facets'
@@ -10,10 +11,12 @@ export type FillObject = { mesh: Mesh<BufferGeometry, MeshBasicMaterial>; batch:
 
 export function makeFillObject(batch: FillBatch, order: number): FillObject {
   const c = batch.tris
-  const pos = new Float32Array((c.length / 2) * 3) // 頂点 = [x, y, 0]。three の座標は y が上向きなので、符号を逆にする
-  for (let i = 0, o = 0; i < c.length; i += 2, o += 3) {
+  const stride = batch.dim === 3 ? 3 : 2 // 1頂点の座標の数
+  const pos = new Float32Array((c.length / stride) * 3) // 頂点 = [x, y, z]。three の座標は y が上向きなので、符号を逆にする
+  for (let i = 0, o = 0; i < c.length; i += stride, o += 3) {
     pos[o] = c[i]
     pos[o + 1] = -c[i + 1]
+    pos[o + 2] = stride === 3 ? c[i + 2] : 0
   }
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new BufferAttribute(pos, 3))

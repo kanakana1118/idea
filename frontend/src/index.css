@@ -118,7 +118,7 @@
   }
 }
 
-:root[data-switching] :is(body, button, input, textarea, .panel, .dot, .gl-probe, .seal-overlay) {
+:root[data-switching] :is(body, button, input, textarea, .panel, .dot, .gl-probe, .seal-overlay, .entry-overlay) {
   transition:
     background-color var(--dur-stage) var(--ease-standard),
     color var(--dur-stage) var(--ease-standard),
@@ -352,6 +352,11 @@ input:focus-visible {
   --md-outlined-text-field-hover-outline-color: var(--accent);
 }
 
+.input-row md-radio {
+  flex: none;
+  align-self: center;
+}
+
 .input-row md-icon-button {
   flex: none;
   align-self: center;
@@ -471,6 +476,12 @@ md-assist-chip {
   flex-direction: column;
   align-items: flex-end;
   gap: 8px;
+}
+
+/* 一人称の切り替え（toggle）。選んでいないときの色は、M3 の既定が surface-container-highest（ここでは割り当てていない。
+   md-slider の溝も使うので、全体には割り当てない）なので、このボタンだけ --panel にする。選んでいるとき（一人称）は secondary-container のまま */
+.zoom-buttons md-filled-tonal-icon-button {
+  --md-filled-tonal-icon-button-unselected-container-color: var(--panel);
 }
 
 /* 探索の網では、左下 */
@@ -1083,6 +1094,19 @@ md-dialog.bottle-dialog {
   background: var(--bg);
   opacity: 0;
   cursor: pointer;
+}
+
+.entry-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: var(--bg);
+  cursor: pointer;
+}
+
+.entry-overlay canvas {
+  position: absolute;
+  inset: 0 auto auto 0;
 }
 
 .seal-overlay canvas {

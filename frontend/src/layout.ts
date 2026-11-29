@@ -27,8 +27,11 @@ export type Marker = {
   /** 属性の色。ピックした語のまわりの光の色（文字は color の読みやすい色のまま） */
   glow?: Rgb | null
 }
-/** 線分（星座の線・始まりの言葉への線） */
-export type Segment = { x1: number; y1: number; x2: number; y2: number; width: number; alpha: number; to?: string }
+/**
+ * 線分（星座の線・始まりの言葉への線）。to は行き先の語、from は前の語（辿った線）。
+ * u1・u2 は、元の辿った線（前の語 → 次の語）の上の位置（0〜1。省くと 0〜1。形を変えた線の1つの部分が、元の線のどこかを表す。一人称の色のグラデーションに使う）
+ */
+export type Segment = { x1: number; y1: number; x2: number; y2: number; width: number; alpha: number; to?: string; from?: string; u1?: number; u2?: number }
 /** 文字の間引き方: N 個に1個（拡大率で決まる）／重ならないものだけ出す（画面の上で重なる文字を点にする） */
 export type LabelMode = 'step' | 'free' | 'all'
 
@@ -69,8 +72,14 @@ const MAX_EDGE_RATIO = 2.2
 /** 網の線の最大の長さ。これより長い線（別々に置いた言葉どうしの線）は描かない */
 export const maxEdge = (length: number = FIRST_LENGTH): number => length * MAX_EDGE_RATIO
 const DISPLAY_START_RING = 300 // 始まりの言葉が2語以上のときの、円の半径
-const FAN_HALF = Math.PI * 0.75 // 子を広げる扇の、片側の最大の角度
-const FAN_PER_CHILD = 0.35 // 子が少ないとき、1語あたりに使う扇の角度（片側は、語数 × この角度）
+/** 子を広げる扇の決め方（ラジアン） */
+export type Fan = {
+  perChild: number // 子が少ないとき、1語あたりに使う扇の角度（片側は、語数 × この角度）
+  half: number // 扇の片側の最大の角度
+  around: boolean // 来た向きが無いとき、周り 360° に並べるか（false なら、北へ扇を広げる）
+}
+/** 三人称（と完成品・棚の絵）の扇。省いたときはこれ */
+export const THIRD_FAN: Fan = { perChild: 0.35, half: Math.PI * 0.75, around: true }
 const LOCAL_RING_GAP = 26 // 子が多くて1本の輪に入りきらないとき、輪と輪の間
 const WORD_W = 70 // 子の言葉の幅の見積もり（輪に入る数を決めるため）
 
@@ -95,6 +104,7 @@ export function revealLayout(
   picks: PickItem[],
   length: number = FIRST_LENGTH,
   expandAll = false,
+  fan: Fan = THIRD_FAN,
 ): Map<string, Point> {
   const adj = new Map<string, string[]>()
   const link = (a: string, b: string) => {
@@ -127,8 +137,9 @@ export function revealLayout(
     } else if (starts.length > 1) {
       out = Math.atan2(p.y - gy, p.x - gx)
     }
+    if (out === null && !fan.around) out = -Math.PI / 2 // 周りに並べないときは、北（一人称の最初の向き）へ広げる
     const n = fresh.length
-    const half = out === null ? Math.PI : Math.min(FAN_HALF, n * FAN_PER_CHILD)
+    const half = out === null ? Math.PI : Math.min(fan.half, n * fan.perChild)
     const rings = Math.max(1, Math.ceil((n * WORD_W) / ((out === null ? 2 * Math.PI : 2 * half) * length)))
     // 真ん中の枠から先に使う（近い言葉が、扇の真ん中に来る）
     const slots = Array.from({ length: n }, (_, i) => i).sort(
@@ -163,8 +174,9 @@ export function visibleWords(
   picks: PickItem[],
   length: number = FIRST_LENGTH,
   expandAll = false,
+  fan: Fan = THIRD_FAN,
 ): Map<string, Point> {
-  const all = revealLayout(nodes, starts, picks, length, expandAll)
+  const all = revealLayout(nodes, starts, picks, length, expandAll, fan)
   const adj = new Map<string, string[]>()
   for (const n of nodes) {
     if (n.parent === null) continue
@@ -180,6 +192,20 @@ export function visibleWords(
     for (const t of startTexts) for (const u of adj.get(t) ?? []) keep.add(u)
   }
   return new Map([...all].filter(([text]) => keep.has(text)))
+}
+
+/**
+ * 2つの並べ方の間の座標（t = 0 で a、t = 1 で b）。両方にある言葉は座標を補間し、片方にしか無い言葉はその座標のまま。
+ * 三人称 ⇄ 一人称の切り替えの間、選択肢をすべらせるのに使う
+ */
+export function blendLayouts(a: Map<string, Point>, b: Map<string, Point>, t: number): Map<string, Point> {
+  const out = new Map<string, Point>()
+  for (const [text, p] of a) {
+    const q = b.get(text)
+    out.set(text, q ? { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t } : { x: p.x, y: p.y })
+  }
+  for (const [text, q] of b) if (!a.has(text)) out.set(text, { x: q.x, y: q.y })
+  return out
 }
 
 // ---- 線の太さ ----
@@ -311,6 +337,39 @@ export type NetSceneInput = {
 }
 export type NetScene = { markers: Marker[]; lines: LineGroup[]; trailLines: Segment[]; nearLines: Segment[] }
 
+/**
+ * 網の線として描く辺か（netScene の線と、connectedWords が同じものを使う）。両端が出ている木の線だけ。
+ * 始まりの言葉どうしの線はいつも出す。長い線は描かない（辿っても、1段目の長さを保つ）
+ */
+export function shownEdge(nodes: Work['nodes'], reveal: Map<string, Point>, lineLength: number): (e: WorkEdge) => boolean {
+  const edgeCap = maxEdge(lineLength)
+  const depthOf = new Map(nodes.map((n) => [n.text, n.depth]))
+  const firstParent = new Map(nodes.map((n) => [n.text, n.parent]))
+  return (e) => {
+    if (!reveal.has(e.parent) || !reveal.has(e.child)) return false
+    const dp = depthOf.get(e.parent) ?? 0
+    const dc = depthOf.get(e.child) ?? 0
+    if (dp === 0 && dc === 0) return true
+    const a = reveal.get(e.parent)
+    const b = reveal.get(e.child)
+    if (!a || !b || Math.hypot(a.x - b.x, a.y - b.y) > edgeCap) return false
+    return firstParent.get(e.child) === e.parent
+  }
+}
+
+/** 現在地から網の線が出ている語（両方向。補助線・辿った線だけでつながる語は入らない）。出てきた順で、同じ語は1つ */
+export function connectedWords(nodes: Work['nodes'], edges: Work['edges'], reveal: Map<string, Point>, current: string, lineLength: number): string[] {
+  const isShown = shownEdge(nodes, reveal, lineLength)
+  const out = new Set<string>()
+  for (const e of edges) {
+    if (e.parent !== current && e.child !== current) continue
+    if (!isShown(e)) continue
+    out.add(e.parent === current ? e.child : e.parent)
+  }
+  out.delete(current)
+  return [...out]
+}
+
 /** 網に描くもの（言葉・網の線・辿った線・始まりの言葉への補助線）を決める */
 export function netScene(i: NetSceneInput): NetScene {
   const { nodes, edges, picks, reveal, current, levels, startFont, wordFont, lineLength, widthMin, widthMax, chroma } = i
@@ -345,19 +404,7 @@ export function netScene(i: NetSceneInput): NetScene {
   const markers = ranked.map((r) => r.m)
 
   // 網の線: 両端が出ている木の線だけ。太さの段は、全部の線で数える
-  const edgeCap = maxEdge(lineLength)
-  const depthOf = new Map(nodes.map((n) => [n.text, n.depth]))
-  const firstParent = new Map(nodes.map((n) => [n.text, n.parent]))
-  const isShown = (e: WorkEdge) => {
-    if (!reveal.has(e.parent) || !reveal.has(e.child)) return false
-    const dp = depthOf.get(e.parent) ?? 0
-    const dc = depthOf.get(e.child) ?? 0
-    if (dp === 0 && dc === 0) return true // 始まりの言葉どうしの線は、いつも出す
-    const a = reveal.get(e.parent)
-    const b = reveal.get(e.child)
-    if (!a || !b || Math.hypot(a.x - b.x, a.y - b.y) > edgeCap) return false // 長い線は描かない（辿っても、1段目の長さを保つ）
-    return firstParent.get(e.child) === e.parent // 木の線だけ
-  }
+  const isShown = shownEdge(nodes, reveal, lineLength)
   const groups = new Map<number, number[]>()
   edges.forEach((e, idx) => {
     if (!isShown(e)) return
@@ -379,7 +426,7 @@ export function netScene(i: NetSceneInput): NetScene {
     const a = picks[k - 1]
     const b = picks[k]
     if (a.word === b.word) continue
-    trailLines.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, width: TRAIL_WIDTH, alpha: TRAIL_ALPHA, to: b.word })
+    trailLines.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, width: TRAIL_WIDTH, alpha: TRAIL_ALPHA, to: b.word, from: a.word })
   }
   // 始まりの言葉への線: 出ている言葉が、始まりの言葉と一定以上に近いとき、その始まりの言葉へ（戻りやすくする）
   const nearLines: Segment[] = []
@@ -417,24 +464,39 @@ export function segmentGroups(segments: Segment[]): LineGroup[] {
   return [...groups.values()].map((g) => ({ width: g.width, alpha: g.alpha, coords: Float32Array.from(g.coords) }))
 }
 
-/** 画面に描く文字（sx, sy は画面の px。中心） */
-export type LabelDraw = Pick<Marker, 'text' | 'font' | 'bold' | 'color' | 'alpha' | 'tint' | 'glow'> & { sx: number; sy: number }
+/** 写した点（画面の px・奥行き・大きさの倍率・濃さ）。三人称は、倍率 1・濃さ 1・奥行き 0 */
+export type Projected = { x: number; y: number; depth: number; scale: number; alpha: number }
+/** 世界の点を画面へ写す関数。画面に出せない（カメラの後ろなど）ときは null */
+export type Projector = (p: Point) => Projected | null
+
+/** 三人称（真上から見るカメラ）の写し方 */
+export function flatProjector(cam: Camera, size: Size): Projector {
+  return (p) => {
+    const s = toScreen(p, cam, size)
+    return { x: s.x, y: s.y, depth: 0, scale: 1, alpha: 1 }
+  }
+}
+
+/** 画面に描く文字（sx, sy は画面の px。中心）。scale は大きさの倍率・depth は奥行き（一人称。省くと 1・0） */
+export type LabelDraw = Pick<Marker, 'text' | 'font' | 'bold' | 'color' | 'alpha' | 'tint' | 'glow'> & { sx: number; sy: number; scale?: number; depth?: number }
 /** 画面に描く点（間引いた言葉） */
-export type DotDraw = { sx: number; sy: number; alpha: number; tint?: Rgb | null; glow?: Rgb | null }
-/** お気に入りの荷札（sx, sy は、紐の付け根。画面の px。形は gl/view.ts） */
-export type TagDraw = { sx: number; sy: number; alpha: number }
+export type DotDraw = { sx: number; sy: number; alpha: number; tint?: Rgb | null; glow?: Rgb | null; scale?: number; depth?: number }
+/** お気に入りの荷札（sx, sy は、紐の付け根。画面の px。形は gl/view.ts。scale は大きさの倍率） */
+export type TagDraw = { sx: number; sy: number; alpha: number; scale?: number }
 export const TAG_W = 9 // 荷札の幅（px）
 export const TAG_H = 12 // 荷札の高さ
 export const TAG_STRING = 6 // 紐の長さ（付け根から札の上まで）
 
 /** 文字の言葉の荷札の付け根: 文字の右下の角（文字の四角は余白を12px含むので、その分を引く） */
-export function labelTag(l: Pick<LabelDraw, 'text' | 'font' | 'sx' | 'sy' | 'alpha'>): TagDraw {
-  return { sx: l.sx + (wordSize(l.text, l.font).w - 12) / 2, sy: l.sy + l.font * 0.4, alpha: l.alpha }
+export function labelTag(l: Pick<LabelDraw, 'text' | 'font' | 'sx' | 'sy' | 'alpha' | 'scale'>): TagDraw {
+  const k = l.scale ?? 1
+  return { sx: l.sx + ((wordSize(l.text, l.font).w - 12) / 2) * k, sy: l.sy + l.font * 0.4 * k, alpha: l.alpha, scale: k }
 }
 
 /** 点の言葉の荷札の付け根: 点の右下 */
 export function dotTag(d: DotDraw): TagDraw {
-  return { sx: d.sx + DOT_RADIUS * 0.7, sy: d.sy + DOT_RADIUS * 0.7, alpha: d.alpha }
+  const k = d.scale ?? 1
+  return { sx: d.sx + DOT_RADIUS * 0.7 * k, sy: d.sy + DOT_RADIUS * 0.7 * k, alpha: d.alpha, scale: k }
 }
 
 /** 画面に描いた言葉（押したときの当たり判定に使う。x, y は中心、w, h は四角の大きさ。画面の px） */
@@ -471,6 +533,8 @@ function claim(grid: Map<number, Rect[]>, r: Rect): boolean {
  * 現在地・始まりの言葉は、重なっていてもなるべく出す。「N個に1個」は番号で決める。
  * 「重ならないものだけ」は、場所を取る順（markers の順）に、重ならなければ出す。「全部表示」は、重なっても全部を文字にする。
  * labels は markers の順（強い言葉が先）
+ * project を渡すと（一人称）、その写し方で位置・大きさの倍率・濃さを決める（写せない言葉は落とす）。文字の四角・荷札は倍率をかけ、
+ * 濃さは言葉の濃さに掛ける。labels は近い順（近い言葉が先＝上に重なる）に並べ、「N個に1個」は使わない。省くと三人称（今の真上のカメラ）
  */
 export function planLabels(
   markers: Marker[],
@@ -478,17 +542,24 @@ export function planLabels(
   size: Size,
   labelMode: LabelMode,
   favorites?: ReadonlySet<string>, // お気に入りの言葉には、荷札を付ける
+  project?: Projector,
 ): { labels: LabelDraw[]; dots: DotDraw[]; hits: Hit[]; tags: TagDraw[] } {
-  const step = labelStep(cam.scale)
+  const proj = project ?? flatProjector(cam, size)
+  const step = project ? 1 : labelStep(cam.scale)
   const taken = new Map<number, Rect[]>()
   const labels: LabelDraw[] = []
   const dots: DotDraw[] = []
   const hits: Hit[] = []
   const tags: TagDraw[] = []
   for (const m of markers) {
-    const { x: sx, y: sy } = toScreen(m, cam, size)
+    const at = proj(m)
+    if (!at) continue
+    const { x: sx, y: sy, scale, depth } = at
+    const alpha = m.alpha * at.alpha
+    if (alpha <= 0.004) continue
     if (sx < -100 || sx > size.w + 100 || sy < -30 || sy > size.h + 30) continue
-    const box = wordSize(m.text, m.font)
+    const base = wordSize(m.text, m.font)
+    const box = { w: base.w * scale, h: base.h * scale }
     const always = m.current || m.start
     const show =
       labelMode === 'all'
@@ -497,17 +568,26 @@ export function planLabels(
           ? claim(taken, { x: sx, y: sy, w: box.w, h: box.h }) || m.current
           : always || showsLabel(m, step)
     if (show) {
-      const label = { text: m.text, font: m.font, bold: m.bold, color: m.color, alpha: m.alpha, sx, sy, tint: m.tint, glow: m.glow }
+      const label: LabelDraw = { text: m.text, font: m.font, bold: m.bold, color: m.color, alpha, sx, sy, tint: m.tint, glow: m.glow }
+      if (project) {
+        label.scale = scale
+        label.depth = depth
+      }
       labels.push(label)
       hits.push({ text: m.text, x: sx, y: sy, w: box.w, h: box.h })
       if (favorites?.has(m.text)) tags.push(labelTag(label))
     } else {
-      const dot = { sx, sy, alpha: m.alpha, tint: m.tint, glow: m.glow }
+      const dot: DotDraw = { sx, sy, alpha, tint: m.tint, glow: m.glow }
+      if (project) {
+        dot.scale = scale
+        dot.depth = depth
+      }
       dots.push(dot)
-      hits.push({ text: m.text, x: sx, y: sy, w: DOT_HIT * 2, h: DOT_HIT * 2 })
+      hits.push({ text: m.text, x: sx, y: sy, w: DOT_HIT * 2 * scale, h: DOT_HIT * 2 * scale })
       if (favorites?.has(m.text)) tags.push(dotTag(dot))
     }
   }
+  if (project) labels.sort((a, b) => (a.depth ?? 0) - (b.depth ?? 0)) // 近い言葉を上に（先頭が上）
   return { labels, dots, hits, tags }
 }
 
@@ -546,12 +626,14 @@ export function toolAnchor(hits: Hit[], word: string | null): Point | null {
 /** 辿った線が1本増えたときの、その1本（前のピック → 新しいピック）。前が無いとき・同じ言葉のときは null（線は引かない） */
 export function grownSegment(prev: PickItem | undefined, next: PickItem): Segment | null {
   if (!prev || prev.word === next.word) return null
-  return { x1: prev.x, y1: prev.y, x2: next.x, y2: next.y, width: TRAIL_WIDTH, alpha: TRAIL_ALPHA, to: next.word }
+  return { x1: prev.x, y1: prev.y, x2: next.x, y2: next.y, width: TRAIL_WIDTH, alpha: TRAIL_ALPHA, to: next.word, from: prev.word }
 }
 
 /** 線を、始点から t（0〜1）の分だけ伸ばしたもの */
 export function partSegment(seg: Segment, t: number): Segment {
-  return { ...seg, x2: seg.x1 + (seg.x2 - seg.x1) * t, y2: seg.y1 + (seg.y2 - seg.y1) * t }
+  const u1 = seg.u1 ?? 0
+  const u2 = seg.u2 ?? 1
+  return { ...seg, x2: seg.x1 + (seg.x2 - seg.x1) * t, y2: seg.y1 + (seg.y2 - seg.y1) * t, u1, u2: u1 + (u2 - u1) * t }
 }
 
 // ---- 011 削る「黄」: 星座を大きく置き、重なる言葉を星ごと押し広げる ----

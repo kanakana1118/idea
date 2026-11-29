@@ -6,12 +6,15 @@ type Props = {
   inputs: string[]
   candidates: string[] | null // 候補（null は取ってくる途中）
   candidatesFailed: boolean
+  homeIndex: number // 歩き始める言葉の欄の番号
+  homeReady: boolean // 歩き始める欄に言葉が入っているか
   level: number
   levels: number
   busy: boolean
   onChange: (index: number, value: string) => void
   onAdd: () => void
   onRemove: (index: number) => void
+  onHome: (index: number) => void
   onCandidate: (word: string) => void
   favorites: string[] // お気に入り（新しい順。この画面からは外せない。誤タップを避けるため）
   onReroll: () => void
@@ -54,10 +57,18 @@ export function Prep(p: Props) {
   return (
     <section className="start">
       <h1>始まりの言葉</h1>
-      <p className="hint">言葉を入れてください（{MAX_START}つまで。Shift+Enter で足せます）</p>
+      <p className="hint">言葉を入れてください（{MAX_START}つまで。Shift+Enter で足せます）。選んだ言葉から歩き始めます</p>
       <div className="inputs">
         {p.inputs.map((value, i) => (
           <div className="input-row" key={i}>
+            <md-radio
+              name="home"
+              value={String(i)}
+              checked={i === p.homeIndex}
+              aria-label={`言葉 ${i + 1} から歩き始める`}
+              disabled={p.busy}
+              onchange={() => p.onHome(i)}
+            />
             <md-outlined-text-field
               ref={(el) => {
                 fields.current[i] = el
@@ -137,8 +148,9 @@ export function Prep(p: Props) {
         />
         <span>意外</span>
       </div>
+      {!p.homeReady && !p.busy && <p className="hint">歩き始める言葉の欄に、言葉を入れてください</p>}
       <div className="actions">
-        <md-filled-button disabled={typed.length === 0 || p.busy} onClick={p.onGenerate}>
+        <md-filled-button disabled={!p.homeReady || p.busy} onClick={p.onGenerate}>
           {p.busy ? '網を作っています…' : '生成する'}
         </md-filled-button>
       </div>

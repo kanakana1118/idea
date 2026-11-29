@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { attrRgb } from '../attrColor'
+import { firstView, project3, roadGroups } from '../first'
+import { fxElements, fxPolys, fxSchedule, type FxElement } from '../firstFx'
+import { mix, WHITE, type Poly } from '../facets'
 import { effectFills, effectSegments, elementOf, particleColor, particleDraws, tintedFills, tintedGroups, type Fill, type ParticleCenter } from '../effects'
 import {
+  TRAIL_WIDTH,
   hitTest,
   partSegment,
   planLabels,
@@ -9,10 +13,12 @@ import {
   toScreen,
   toolAnchor,
   type Point,
+  type Projector,
   type Segment,
 } from '../layout'
 import type { FillBatch } from '../gl/fills'
 import type { LineBatch } from '../gl/lines'
+import { readColor } from '../gl/color'
 import { useGlView } from '../gl/useGlView'
 import { EASE, GROW_MS, HOVER_LEAVE_MS, reducedMotion } from '../motion'
 import type { Size, useIdea } from '../useIdea'
@@ -29,15 +35,21 @@ const LIVE_TAIL = 3 // 動き続ける辿った線の本数（直近の3本。�
 const FROZEN_T = GROW_MS / 1000 // 止めた形の時刻（秒）。「伸びるときだけ」では、伸び終わった形がこれ
 
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
+const TEXT_INPUTS = /^(INPUT|TEXTAREA|SELECT|MD-.*-TEXT-FIELD|MD-SLIDER|MD-TABS)$/i // ←→ キーを、見回しに使わない部品
+const NO_TURN = '.debug-panel, [role="dialog"], md-dialog'
 
 /**
  * 網。Three.js で描く。ドラッグで移動、ホイールとピンチで拡大縮小。言葉を押すと、ピックになる（波紋が出る）。
- * 網の画面（screen が net）では、マウスを乗せた言葉（無ければ現在地）のそばに虫眼鏡を出し、ピックで辿った線が伸びる
+ * 網の画面（screen が net）では、マウスを乗せた言葉（無ければ現在地）のそばに虫眼鏡を出し、ピックで辿った線が伸びる。
+ * 一人称（017。探索の網で viewMode が first）では、奥行きのあるカメラで描く。ドラッグで見回し（左右＝向き・上下＝見下ろす角度）、
+ * ホイール・ピンチで寄る引く、←→ キーで 15° ずつ回る。三人称（今の真上のカメラ）は、そのまま
  */
 export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; colorsKey: string }) {
   const { camera, markers, lines, trailLines, nearLines, labelMode, current, grow, endGrow, pan, zoom, pickWord } = idea
   const { favoriteSet, toggleFavorite, attrTuning, lookTuning: look, effectTuning: fx, attrsByWord, picks } = idea
+  const { firstCam, firstTuning: ft, lookBy, dollyBy, turnBy, fxRuns, dropFxRun, vialTuning } = idea
   const explore = idea.screen === 'net' // 完成品のページは、読むだけ（虫眼鏡・波紋・伸びは無し）
+  const first = explore && idea.viewMode === 'first' // 一人称（探索の網だけ）
   const pointers = useRef(new Map<number, Point>())
   const travel = useRef(new Map<number, number>()) // ポインターごとの動いた距離（押したのか、動かしたのかを分ける）
   const [hover, setHover] = useState<string | null>(null) // マウスを乗せている言葉
@@ -45,8 +57,21 @@ export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; col
   const [ripples, setRipples] = useState<Ripple[]>([])
   const rippleId = useRef(0)
 
+  // 一人称の視点と、世界の点を画面へ写す関数（三人称は、省いて、今の真上のカメラ）
+  const view3 = useMemo(() => (first ? firstView(firstCam, size, ft.fov, ft.fade) : null), [first, firstCam, size, ft.fov, ft.fade])
+  const project = useMemo<Projector | undefined>(() => (view3 ? (p) => project3(view3, p) : undefined), [view3])
+  /** 波紋の位置: 世界の点 → 画面の位置と大きさの倍率 */
+  const rippleAt = useCallback(
+    (p: Point) => {
+      if (project) return project(p)
+      const q = toScreen(p, camera, size)
+      return { x: q.x, y: q.y, scale: 1 }
+    },
+    [project, camera, size],
+  )
+
   // 文字にする言葉・点にする言葉・押せる範囲（描くときも、押したときも、同じものを使う）
-  const plan = useMemo(() => planLabels(markers, camera, size, labelMode, favoriteSet), [markers, camera, size, labelMode, favoriteSet])
+  const plan = useMemo(() => planLabels(markers, camera, size, labelMode, favoriteSet, project), [markers, camera, size, labelMode, favoriteSet, project])
 
   // 伸びている間は、辿った線の最後の1本を、本体の線から外す（動いている線の層で描く）
   const growing = explore ? grow : null
@@ -67,9 +92,9 @@ export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; col
     (segs: Segment[], t: number): Fill[] =>
       segs.flatMap((s) => {
         const el = elementFor(s)
-        return el ? effectFills(s, el, t, fx) : []
+        return el ? effectFills(s, el, t, fx, 1, first) : [] // 一人称の炎は、床から空の向きへ立つ
       }),
-    [elementFor, fx],
+    [elementFor, fx, first],
   )
   const toFillBatches = useCallback(
     (fills: Fill[]): FillBatch[] =>
@@ -77,13 +102,20 @@ export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; col
     [attrsByWord, attrTuning.chroma, fx.lineTint],
   )
   const toBatches = useCallback(
-    (segs: Segment[]): LineBatch[] =>
-      tintedGroups(segs, (w) => attrRgb(attrsByWord.get(w), attrTuning.chroma)).map((g) => ({
-        ...g,
-        color: 'accent' as const,
-        tintMix: fx.lineTint,
-      })),
-    [attrsByWord, attrTuning.chroma, fx.lineTint],
+    (segs: Segment[]): LineBatch[] => {
+      const colorOf = (w: string) => attrRgb(attrsByWord.get(w), attrTuning.chroma)
+      if (first) {
+        // 一人称の光の道: 前の語 → 次の語の色のグラデーション。太さは世界の座標（奥ほど細く見える）
+        return roadGroups(segs, colorOf).map((g) => ({
+          ...g,
+          color: 'accent' as const,
+          tintMix: ft.roadTint,
+          worldWidth: (ft.roadWidth * g.width) / TRAIL_WIDTH,
+        }))
+      }
+      return tintedGroups(segs, colorOf).map((g) => ({ ...g, color: 'accent' as const, tintMix: fx.lineTint }))
+    },
+    [attrsByWord, attrTuning.chroma, fx.lineTint, first, ft.roadTint, ft.roadWidth],
   )
   // 動き続けるときは、直近の LIVE_TAIL 本（伸びている線も1本に数える）だけ毎回描き直す。それより古い線と、動かないときの線は、止めた形
   const liveFrom = explore && fx.motion === 'always' && !calm ? Math.max(0, trail.length - (LIVE_TAIL - (growing ? 1 : 0))) : trail.length
@@ -116,8 +148,9 @@ export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; col
       const attrs = attrsByWord.get(p.word)
       const rgb = attrRgb(attrs, attrTuning.chroma)
       if (!rgb || !attrs) continue
-      const at = toScreen(p, camera, size)
-      out.push({ key: p.word, sx: at.x, sy: at.y, color: particleColor(rgb), season: attrs.season, weight: rank === 0 ? 1 : Math.pow(0.5, rank) })
+      const at = project ? project(p) : { ...toScreen(p, camera, size), scale: 1, alpha: 1 }
+      if (!at) continue // カメラの後ろ
+      out.push({ key: p.word, sx: at.x, sy: at.y, color: particleColor(rgb), season: attrs.season, weight: rank === 0 ? 1 : Math.pow(0.5, rank), scale: at.scale, alpha: at.alpha })
     }
     return out
   }
@@ -143,7 +176,7 @@ export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; col
       if (el) {
         const at = fx.motion === 'always' ? t : p * FROZEN_T // 「伸びるときだけ」は、伸びる間だけ時間を進める
         live.push(...effectSegments(growing.seg, el, at, fx, EASE.decelerate(p)))
-        liveFills.push(...effectFills(growing.seg, el, at, fx, EASE.decelerate(p)))
+        liveFills.push(...effectFills(growing.seg, el, at, fx, EASE.decelerate(p), first))
       } else {
         live.push(partSegment(growing.seg, EASE.decelerate(p)))
       }
@@ -154,12 +187,36 @@ export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; col
     view.setLiveFills(toFillBatches(liveFills))
     const particles = particleDraws(particleCenters(), t, fx)
     if (particles.length > 0 && fx.particleSpeed > 0) more = true
-    view.render({ size, camera, labels: plan.labels, dots: plan.dots, tags: plan.tags, attr: attrTuning, particles })
+    // カテゴリの演出（一人称だけ）: 現在地ごとの流れ（fxSchedule）の、今出ている演出。色はその語の属性の色（小瓶の粒と同じ決め方。無ければ --accent）。
+    // 全部を1回の fxPolys にまとめる（奥行きの順に重ねるため）
+    let fxDraw: Poly[] | undefined
+    if (view3 && fxRuns.length > 0) {
+      const accent = readColor('--accent', '#aab0c8')
+      const elements: FxElement[] = []
+      for (const run of fxRuns) {
+        const sec = (now - run.start) / 1000
+        const at = new Map(run.targets.map((tg) => [tg.word, tg]))
+        let active = 0
+        for (const show of fxSchedule(run.targets, run.seed, sec, ft, true)) {
+          if (run.stopAt !== undefined && run.start + show.start * 1000 >= run.stopAt) continue // 進み始めたあとは、新しく出さない
+          const tg = at.get(show.word)
+          if (!tg) continue
+          active++
+          const rgb = attrRgb(attrsByWord.get(show.word), attrTuning.chroma)
+          const color = rgb ? mix(rgb, WHITE, vialTuning.pieceLighten) : { r: accent.r, g: accent.g, b: accent.b }
+          for (const e of fxElements(show.category, show.seed, sec - show.start, { x: tg.x, y: tg.y, yaw: run.yaw }, ft)) elements.push({ ...e, color })
+        }
+        if (run.stopAt !== undefined && active === 0) dropFxRun(run.id) // 進んだあとの流れは、出ている演出が全部終わったら外す
+      }
+      if (elements.length > 0) fxDraw = fxPolys(elements, view3, { r: 1, g: 1, b: 1 }, vialTuning.facetShade, ft.fxAlpha)
+      more = true
+    }
+    view.render({ size, camera, view3: view3 ?? undefined, labels: plan.labels, dots: plan.dots, tags: plan.tags, attr: attrTuning, particles, fx: fxDraw })
     return more
   })
 
   // カメラ・網・画面の大きさ・伸びる線・色・エフェクトの数が変わったら、次の描画の時に1回だけ描く
-  useEffect(() => redraw(), [redraw, camera, plan, batches, staticFills, size, growing, colorsKey, attrTuning, look, fx, attrsByWord, picks, liveTrail])
+  useEffect(() => redraw(), [redraw, camera, view3, plan, batches, staticFills, size, growing, colorsKey, attrTuning, look, fx, attrsByWord, picks, liveTrail, fxRuns])
 
   useEffect(() => {
     // ホイールは、ページのスクロールやブラウザの拡大を止めるため、passive にしない
@@ -168,11 +225,27 @@ export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; col
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
       const speed = e.ctrlKey ? WHEEL_SPEED_PINCH : WHEEL_SPEED
-      zoom(Math.exp(-e.deltaY * speed), { x: e.clientX, y: e.clientY })
+      const factor = Math.exp(-e.deltaY * speed)
+      if (first) dollyBy(factor)
+      else zoom(factor, { x: e.clientX, y: e.clientY })
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
-  }, [zoom, containerRef])
+  }, [zoom, dollyBy, first, containerRef])
+
+  // 一人称: ←→ キーで 15° ずつ見回す（入力欄・デバッグ画面・窓に焦点があるとき、修飾キーつきは効かない）
+  useEffect(() => {
+    if (!first) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
+      if (e.composedPath().some((n) => n instanceof HTMLElement && (TEXT_INPUTS.test(n.tagName) || n.isContentEditable || n.matches(NO_TURN)))) return
+      e.preventDefault()
+      turnBy(e.key === 'ArrowRight' ? 1 : -1)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [first, turnBy])
 
   // ---- 言葉に乗せたマウス（虫眼鏡を出す言葉） ----
   const cancelLeave = useCallback(() => {
@@ -221,15 +294,19 @@ export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; col
     pointers.current.set(e.pointerId, now)
     travel.current.set(e.pointerId, (travel.current.get(e.pointerId) ?? 0) + dist(prev, now))
     if (pointers.current.size === 1) {
-      pan(now.x - prev.x, now.y - prev.y)
+      if (first) lookBy(now.x - prev.x, now.y - prev.y) // 左右＝向き・上下＝見下ろす角度
+      else pan(now.x - prev.x, now.y - prev.y)
     } else if (pointers.current.size === 2) {
-      // 指2本: 真ん中の動きで移動し、間の長さの比で拡大縮小する
+      // 指2本: 真ん中の動きで移動（一人称は見回し）し、間の長さの比で拡大縮小（一人称は寄る引く）する。同時に使える
       const other = [...pointers.current.entries()].find(([id]) => id !== e.pointerId)?.[1]
       if (!other) return
       const before = dist(prev, other)
-      pan((now.x - prev.x) / 2, (now.y - prev.y) / 2)
+      if (first) lookBy((now.x - prev.x) / 2, (now.y - prev.y) / 2)
+      else pan((now.x - prev.x) / 2, (now.y - prev.y) / 2)
       if (before > 0) {
-        zoom(dist(now, other) / before, { x: (now.x + other.x) / 2, y: (now.y + other.y) / 2 })
+        const factor = dist(now, other) / before
+        if (first) dollyBy(factor)
+        else zoom(factor, { x: (now.x + other.x) / 2, y: (now.y + other.y) / 2 })
       }
     }
   }
@@ -262,7 +339,7 @@ export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; col
       >
         {failed && <p className="gl-failed">この環境では網を描けません（WebGL が使えません）</p>}
       </div>
-      {explore && <Ripples ripples={ripples} camera={camera} size={size} onDone={dropRipple} />}
+      {explore && <Ripples ripples={ripples} project={rippleAt} onDone={dropRipple} />}
       <WordTools
         word={toolWord}
         anchor={anchor}

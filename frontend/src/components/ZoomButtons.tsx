@@ -1,4 +1,4 @@
-import { AddIcon, RemoveIcon } from '../icons'
+import { AddIcon, RemoveIcon, WalkIcon } from '../icons'
 
 type Props = {
   left?: boolean // 左下に置く（省くと右下）
@@ -6,12 +6,34 @@ type Props = {
   onOut: () => void
   onAll: () => void
   onText: () => void
+  /** 一人称 ⇄ 三人称の切り替え（探索の網だけ。省くとボタンを出さない） */
+  onToggleView?: () => void
+  /** 一人称のとき true（切り替えのボタンが selected になり、「文字全部」「全体」は隠す） */
+  first?: boolean
 }
 
-/** 右下（探索の網は左下）: 拡大・縮小・全体・文字が全部見える所まで縮める */
-export function ZoomButtons({ left, onIn, onOut, onAll, onText }: Props) {
+/** 右下（探索の網は左下）: 一人称の切り替え（探索だけ）・拡大・縮小・全体・文字が全部見える所まで縮める */
+export function ZoomButtons({ left, onIn, onOut, onAll, onText, onToggleView, first }: Props) {
   return (
     <div className={`zoom-buttons${left ? ' left' : ''}`}>
+      {onToggleView && (
+        <md-filled-tonal-icon-button
+          toggle
+          selected={!!first}
+          onClick={onToggleView}
+          aria-label="一人称で見る"
+          ref={(el: (HTMLElement & { ariaLabelSelected?: string }) | null) => {
+            if (el) el.ariaLabelSelected = '一人称で見る' // 属性名が aria-* の形でないと React が警告するので、部品の property で渡す
+          }}
+        >
+          <md-icon>
+            <WalkIcon />
+          </md-icon>
+          <md-icon slot="selected">
+            <WalkIcon />
+          </md-icon>
+        </md-filled-tonal-icon-button>
+      )}
       <md-filled-tonal-icon-button onClick={onIn} aria-label="拡大">
         <md-icon>
           <AddIcon />
@@ -22,8 +44,8 @@ export function ZoomButtons({ left, onIn, onOut, onAll, onText }: Props) {
           <RemoveIcon />
         </md-icon>
       </md-filled-tonal-icon-button>
-      <md-filled-tonal-button onClick={onText}>文字全部</md-filled-tonal-button>
-      <md-filled-tonal-button onClick={onAll}>全体</md-filled-tonal-button>
+      {!first && <md-filled-tonal-button onClick={onText}>文字全部</md-filled-tonal-button>}
+      {!first && <md-filled-tonal-button onClick={onAll}>全体</md-filled-tonal-button>}
     </div>
   )
 }
