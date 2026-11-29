@@ -89,7 +89,7 @@ const linesOf = (fig: ReturnType<typeof figureShape>, w: number): FxLine[] => fi
 // ---- カテゴリごとの演出 ----
 
 /** 演出の形の下の高さ（fxSize の倍。語の文字にかからないよう、少し上に立たせる） */
-const BASE_LIFT = 0.4
+const BASE_LIFT = 0.2
 
 /**
  * 時刻 t（秒。出し始めから）の、カテゴリの演出を作る世界の板の並び（描く順。終わったあとは空）。
@@ -201,7 +201,7 @@ function fishes(s: number, u: number, a: FxAnchor, S: number, rnd: Rnd): FxEleme
   for (let i = 0; i < 7; i++) {
     const along = dir * (-L + 2 * L * u) + ((i % 3) - 1) * 0.3 * S + (rnd(1, i) - 0.5) * 0.2 * S
     const p = around(a, along, (rnd(2, i) - 0.5) * 1.4 * S)
-    const z = S * (1.3 + ((i * 3) % 5) * 0.3 - 0.4)
+    const z = S * (0.4 + ((i * 3) % 5) * 0.15)
     out.push(el(p.x, p.y, z, S * 0.4, fade(u, 0.15, 0.85), parts, [], { rot: 0.14 * Math.sin(s * 9 + i * 1.3) }))
   }
   return out
@@ -226,7 +226,7 @@ function clock(s: number, u: number, a: FxAnchor, S: number, rnd: Rnd): FxElemen
   const jolt = dt > 0 && dt < 0.25 ? 0.07 * Math.sin(dt * 45) * (1 - dt / 0.25) : 0 // 動く瞬間に、時計が少し揺れる
   const size = S * 0.8
   const p = around(a, 0, 0)
-  return [el(p.x, p.y, size * 1.6, size, fade(u, 0.15, 0.85), partsOf(fig), lines, { rot: jolt })]
+  return [el(p.x, p.y, size * 1.05, size, fade(u, 0.15, 0.85), partsOf(fig), lines, { rot: jolt })]
 }
 
 /**
@@ -279,7 +279,7 @@ function arrow(u: number, a: FxAnchor, S: number, rnd: Rnd): FxElement[] {
   const side = Math.sin(phi) * dist
   const p = around(a, side, 0)
   const size = S * 0.7
-  return [el(p.x, p.y, S * 2 + Math.cos(phi) * dist, size, fade(u, 0.08, 0.6), partsOf(fig), [], { rot: phi - Math.PI / 4 })] // 矢は右上（45°）向きの形
+  return [el(p.x, p.y, S * 1.2 + Math.cos(phi) * dist, size, fade(u, 0.08, 0.6), partsOf(fig), [], { rot: phi - Math.PI / 4 })] // 矢は右上（45°）向きの形
 }
 
 /** もの: りんごが、その語のまわりのランダムな点へ落ち、小さく跳ねて薄れる */
@@ -317,7 +317,7 @@ function prism(s: number, u: number, a: FxAnchor, S: number, rnd: Rnd): FxElemen
   const size = S * 0.7
   const p = around(a, 0, 0)
   // 筋の部品は、自分の lift（白に近い）。プリズムの面は、要素の lift（当たると明るい）
-  return [el(p.x, p.y, size * 1.2, size, fade(u, 0.1, 0.8), parts, [], { lift: 0.6 * hit })]
+  return [el(p.x, p.y, size * 0.75, size, fade(u, 0.1, 0.8), parts, [], { lift: 0.6 * hit })]
 }
 
 /** 概念: 1〜5個の光のマークが、道の先のまわりに、少しずつずれて現れ、大きく明るくなってから消える */
@@ -333,7 +333,7 @@ function lights(s: number, a: FxAnchor, S: number, rnd: Rnd, seed: string): FxEl
     const grow = smooth(v / peak) // 0.6→1.4 倍に大きくなって、明るくなる
     const fall = 1 - smooth((v - peak) / 0.3) // 山のあと、すぐ縮んで消える（大きな暗い形が残らないように）
     const size = S * 0.5 * (0.6 + 0.8 * grow) * (0.4 + 0.6 * fall)
-    out.push(el(p.x, p.y, S * (0.6 + rnd(3, i) * 1.2), size, Math.min(1, v / 0.15) * fall, partsOf(fig), [], { lift: 0.8 * grow, rot: v * 1.2 }))
+    out.push(el(p.x, p.y, S * (0.4 + rnd(3, i) * 0.8), size, Math.min(1, v / 0.15) * fall, partsOf(fig), [], { lift: 0.8 * grow, rot: v * 1.2 }))
   }
   return out
 }
