@@ -142,7 +142,7 @@ function doll(s: number, u: number, a: FxAnchor, S: number, rnd: Rnd): FxElement
     [0.3, -0.25, swing],
   ]
   const parts = partsOf(fig).map((p, i) => (i < 4 ? { ...p, pts: turnAt(p.pts, pivots[i][2], pivots[i][0], pivots[i][1]) } : p))
-  const size = S * 0.8
+  const size = S * 0.6
   const L = S * 2.6
   const p = around(a, dir * (-L + 2 * L * u), 0)
   const bob = 0.06 * size * Math.abs(Math.sin(phase))
