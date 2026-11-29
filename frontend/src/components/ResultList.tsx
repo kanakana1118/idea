@@ -64,7 +64,7 @@ export function ResultList({ results, tuning, size, colorsKey, onOpen, onBack }:
   const [seed] = useState(() => Math.floor(Math.random() * 2 ** 31))
   const decorOf = (row: number) => pickDecor(row, seededRandom(seed + row * 7919))
 
-  const { attr, effect, vial, cut } = tuning
+  const { attr, effect, vial, cut, look } = tuning
   useEffect(() => {
     if (!results || results.length === 0) return
     let cancelled = false
@@ -78,14 +78,14 @@ export function ResultList({ results, tuning, size, colorsKey, onOpen, onBack }:
         dpr,
       )
       if (v) setBottles(new Map(results.map((r, i) => [r.id, v[i]])))
-      const urls = renderThumbs(results.map((r) => thumbScene({ picks: r.picks, startWords: r.start_words, words: r.words, dotAlpha: cut.dotAlpha })))
+      const urls = renderThumbs(results.map((r) => thumbScene({ picks: r.picks, startWords: r.start_words, words: r.words, dotAlpha: cut.dotAlpha })), look)
       if (urls) setStars(new Map(results.map((r, i) => [r.id, urls[i]])))
     })
     return () => {
       cancelled = true
       stop()
     }
-  }, [results, attr, effect, vial, cut.dotAlpha, colorsKey])
+  }, [results, attr, effect, vial, cut.dotAlpha, look, colorsKey])
 
   useEffect(() => {
     if (!hover) return

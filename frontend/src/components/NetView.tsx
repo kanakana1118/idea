@@ -36,7 +36,7 @@ const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
  */
 export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; colorsKey: string }) {
   const { camera, markers, lines, trailLines, nearLines, labelMode, current, grow, endGrow, pan, zoom, pickWord } = idea
-  const { favoriteSet, toggleFavorite, attrTuning, effectTuning: fx, attrsByWord, picks } = idea
+  const { favoriteSet, toggleFavorite, attrTuning, lookTuning: look, effectTuning: fx, attrsByWord, picks } = idea
   const explore = idea.screen === 'net' // 完成品のページは、読むだけ（虫眼鏡・波紋・伸びは無し）
   const pointers = useRef(new Map<number, Point>())
   const travel = useRef(new Map<number, number>()) // ポインターごとの動いた距離（押したのか、動かしたのかを分ける）
@@ -123,6 +123,7 @@ export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; col
   }
 
   const { containerRef, redraw, failed } = useGlView((view) => {
+    view.setLook(look)
     view.setLines(batches)
     view.setFills(staticFills)
     const now = performance.now()
@@ -158,7 +159,7 @@ export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; col
   })
 
   // カメラ・網・画面の大きさ・伸びる線・色・エフェクトの数が変わったら、次の描画の時に1回だけ描く
-  useEffect(() => redraw(), [redraw, camera, plan, batches, staticFills, size, growing, colorsKey, attrTuning, fx, attrsByWord, picks, liveTrail])
+  useEffect(() => redraw(), [redraw, camera, plan, batches, staticFills, size, growing, colorsKey, attrTuning, look, fx, attrsByWord, picks, liveTrail])
 
   useEffect(() => {
     // ホイールは、ページのスクロールやブラウザの拡大を止めるため、passive にしない

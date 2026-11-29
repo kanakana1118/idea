@@ -7,6 +7,8 @@ import {
   CanvasTexture,
   CircleGeometry,
   Color,
+  DoubleSide,
+  Float32BufferAttribute,
   InstancedMesh,
   Matrix4,
   Mesh,
@@ -24,10 +26,13 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { needsHalo, type AttrTuning, type Rgb } from '../attrColor'
 import type { ParticleDraw } from '../effects'
+import { fanFaces, regularPolygon, splitFlames, toneColor, type Pt, type Tone } from '../facets'
+import { SELL_FILL_PATH } from '../icons'
+import type { LookTuning } from '../tuning'
 import { DOT_RADIUS, TAG_H, TAG_STRING, TAG_W, wordSize, type Camera, type DotDraw, type LabelDraw, type Size, type TagDraw } from '../layout'
 import { readColor, type Rgba } from './color'
 import { disposeFillObject, makeFillObject, styleFillObject, type FillBatch, type FillObject } from './fills'
-import { disposeLineObject, makeLineObject, styleLineObject, type LineBatch, type LineColor, type LineObject } from './lines'
+import { disposeLineObject, makeLineObject, makeShadow, styleLineObject, type LineBatch, type LineColor, type LineObject } from './lines'
 import { TextImages } from './text'
 
 /** 言葉の色の名前（CSS の変数に対応する） */
@@ -53,7 +58,7 @@ const ORDER_GLOW = 90000 // ピックした語のまわりの光は、点の下
 const ORDER_DOT_HALO = 99999 // 背景に沈む点の淡い輪
 const ORDER_DOTS = 100000
 const ORDER_PARTICLES = 120000 // 粒子は、点の上・荷札の下
-const ORDER_TAGS = 150000 // お気に入りの荷札は、点の上・文字の下
+const ORDER_TAGS = 150000 // お気に入りの荷札は、点の上・文字の下（2.5D の明るい面・暗い面は、その上に重ねる）
 const ORDER_TEXT = 200000
 
 export type Frame = {
@@ -97,6 +102,72 @@ function makeTagGeometry(): BufferGeometry {
   return merged
 }
 
+const FLAT_LOOK: LookTuning = { style: 'flat', shade: 0.25, tag: 'tag' }
+const SYMBOL_SIZE = 14 // お気に入りの印（sell）の大きさ（px）
+const SYMBOL_CENTER: Pt = [4, -12] // 印の中心の、言葉の右下の付け根からのずれ（px。three の y は上向き）
+
+/** 正八角形（2.5D の点の形。上の辺が水平） */
+const octagon = (r: number): Pt[] => regularPolygon(8, r, Math.PI / 8)
+
+/** 外形を中心から扇形の面に分け、濃さが tone の面だけを三角形にする（tone を省くと全部）。three の座標（y は上向き）。面が無ければ null */
+function fanGeometry(outline: Pt[], tone?: Tone): BufferGeometry | null {
+  const faces = fanFaces(outline, [0, 0]).filter((f) => tone === undefined || f.tone === tone)
+  if (faces.length === 0) return null
+  const pos: number[] = []
+  for (const f of faces) for (const p of f.pts) pos.push(p[0], -p[1], 0)
+  const g = new BufferGeometry()
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3))
+  return g
+}
+
+/** 荷札の札の半分（side が -1 なら左・1 なら右）。真ん中の穴は半円で欠く。2.5D で、左＝明るい面・右＝暗い面を重ねる */
+function makeTagHalf(side: 1 | -1): BufferGeometry {
+  const tx = 2
+  const w = TAG_W / 2
+  const top = -TAG_STRING
+  const holeY = top - 3.4
+  const half = new Shape()
+  half.moveTo(tx, top)
+  half.lineTo(tx + side * 2.5, top)
+  half.lineTo(tx + side * w, top - 3.5)
+  half.lineTo(tx + side * w, top - TAG_H)
+  half.lineTo(tx, top - TAG_H)
+  half.lineTo(tx, holeY - 1.1)
+  for (let i = 1; i <= 8; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 8 // 穴の下から上へ、札の中心側とは反対向きの半円
+    half.lineTo(tx + side * 1.1 * Math.cos(a), holeY + 1.1 * Math.sin(a))
+  }
+  half.closePath()
+  return new ShapeGeometry(half)
+}
+
+/** お気に入りの印（sell の塗り）の絵。白（色は、描くときに付ける） */
+function makeSymbolTexture(): CanvasTexture {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 64
+  const ctx = canvas.getContext('2d')
+  if (ctx) {
+    ctx.scale(64 / 960, 64 / 960)
+    ctx.translate(0, 960) // path は viewBox「0 -960 960 960」の座標
+    ctx.fillStyle = '#fff'
+    ctx.fill(new Path2D(SELL_FILL_PATH))
+  }
+  const texture = new CanvasTexture(canvas)
+  texture.colorSpace = SRGBColorSpace
+  return texture
+}
+
+/** 炎を、明るい面・暗い面の2つの塗りに分ける（2.5D） */
+function facetFills(batches: FillBatch[]): FillBatch[] {
+  return batches.flatMap((b) => {
+    const { bright, dark } = splitFlames(b.tris)
+    return [
+      { ...b, tris: bright, tone: 1 as Tone },
+      { ...b, tris: dark, tone: -1 as Tone },
+    ]
+  })
+}
+
 /** 同じ形を、位置と濃さだけ変えて、たくさん描く層（画面の層）。濃さごとに1つの InstancedMesh */
 class InstanceLayer {
   private meshes = new Map<number, InstancedMesh<BufferGeometry, MeshBasicMaterial>>()
@@ -107,11 +178,14 @@ class InstanceLayer {
   private scene: Scene
   private geometry: BufferGeometry
   private order: number
+  private map: CanvasTexture | null
 
-  constructor(scene: Scene, geometry: BufferGeometry, order: number) {
+  /** map は、貼る絵（省くと、色だけ。絵の形は、白い所が色になる） */
+  constructor(scene: Scene, geometry: BufferGeometry, order: number, map: CanvasTexture | null = null) {
     this.scene = scene
     this.geometry = geometry
     this.order = order
+    this.map = map
   }
 
   /** items は、位置・濃さ・（あれば）その1つだけの色。base は、色の無い item の色と、全体の濃さ（base.a） */
@@ -134,7 +208,7 @@ class InstanceLayer {
         const capacity = Math.max(256, list.length * 2)
         mesh = new InstancedMesh(
           this.geometry,
-          new MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false }),
+          new MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, side: DoubleSide, map: this.map }),
           capacity,
         )
         mesh.frustumCulled = false
@@ -164,6 +238,8 @@ class InstanceLayer {
   }
 }
 
+type GlowVariant = 'soft' | 'steps' | 'diamond'
+
 /** 属性の色の、やわらかいまわりの光（中心が濃く、外へ薄くなる丸い絵を、1つずつ色と大きさを変えて重ねる）。画面の層 */
 class GlowLayer {
   private mesh: InstancedMesh<PlaneGeometry, MeshBasicMaterial> | null = null
@@ -176,6 +252,7 @@ class GlowLayer {
   private scene: Scene
   private order: number
   private additive: boolean
+  private variant: GlowVariant = 'soft'
 
   /** additive が true なら、背景に足し合わせて描く（粒子。色に濃さを掛けておく）。false は、普通に重ねる（まわりの光） */
   constructor(scene: Scene, order = ORDER_GLOW, additive = false) {
@@ -184,17 +261,68 @@ class GlowLayer {
     this.additive = additive
   }
 
+  /** 絵の種類を替える（soft＝今の、やわらかい丸。steps＝入れ子の八角形の段。diamond＝菱形を明るい面・暗い面の2つに分けた形） */
+  setVariant(variant: GlowVariant) {
+    if (variant === this.variant) return
+    this.variant = variant
+    if (!this.texture) return
+    this.texture.dispose()
+    this.texture = this.makeTexture()
+    if (this.mesh) {
+      this.mesh.material.map = this.texture
+      this.mesh.material.needsUpdate = true
+    }
+  }
+
   private makeTexture(): CanvasTexture {
     const canvas = document.createElement('canvas')
     canvas.width = canvas.height = 64
     const ctx = canvas.getContext('2d')
     if (ctx) {
-      const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
-      g.addColorStop(0, 'rgba(255, 255, 255, 1)')
-      g.addColorStop(0.4, 'rgba(255, 255, 255, 0.45)')
-      g.addColorStop(1, 'rgba(255, 255, 255, 0)')
-      ctx.fillStyle = g
-      ctx.fillRect(0, 0, 64, 64)
+      if (this.variant === 'soft') {
+        const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
+        g.addColorStop(0, 'rgba(255, 255, 255, 1)')
+        g.addColorStop(0.4, 'rgba(255, 255, 255, 0.45)')
+        g.addColorStop(1, 'rgba(255, 255, 255, 0)')
+        ctx.fillStyle = g
+        ctx.fillRect(0, 0, 64, 64)
+      } else if (this.variant === 'steps') {
+        // 外から内へ、八角形を重ねる。濃さは、外 0.25・中 0.55・内 1（段で変える。滑らかにはしない）
+        const octagon = (r: number) => {
+          ctx.beginPath()
+          for (let i = 0; i < 8; i++) {
+            const a = Math.PI / 8 + (i * Math.PI) / 4
+            const x = 32 + r * Math.cos(a)
+            const y = 32 + r * Math.sin(a)
+            if (i === 0) ctx.moveTo(x, y)
+            else ctx.lineTo(x, y)
+          }
+          ctx.closePath()
+          ctx.fill()
+        }
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.25)'
+        octagon(31)
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.4)' // 重ねて 0.55
+        octagon(21)
+        ctx.fillStyle = 'rgba(255, 255, 255, 1)'
+        octagon(11)
+      } else {
+        // 菱形。光の側（左上）の面は白、反対側（右下）の面は灰（色に掛けるので、暗い面になる）
+        ctx.fillStyle = 'rgb(255, 255, 255)'
+        ctx.beginPath()
+        ctx.moveTo(32, 2)
+        ctx.lineTo(2, 32)
+        ctx.lineTo(32, 62)
+        ctx.lineTo(32, 2)
+        ctx.fill()
+        ctx.beginPath()
+        ctx.moveTo(32, 2)
+        ctx.lineTo(62, 32)
+        ctx.lineTo(32, 62)
+        ctx.lineTo(32, 2)
+        ctx.fillStyle = 'rgb(150, 150, 150)'
+        ctx.fill()
+      }
     }
     const texture = new CanvasTexture(canvas)
     texture.colorSpace = SRGBColorSpace
@@ -265,7 +393,8 @@ export class GlView {
   private lines: LineObject[] = []
   private batches: LineBatch[] | null = null
   private fills: FillObject[] = [] // 止めた炎（塗りつぶし）
-  private fillBatches: FillBatch[] | null = null
+  private fillSource: FillBatch[] | null = null // 置かれた炎（2.5D に分ける前）
+  private look: LookTuning = FLAT_LOOK // 見た目（2.5D か今の見た目か・明暗の差・お気に入りの印）。setLook で替える
   private liveFills: FillObject[] = [] // 動いている炎。毎回作り直す
   private live: LineObject[] = [] // 動いている線（伸びている途中の線・動いている辿った線）。毎回作り直す
   private texts = new TextImages()
@@ -279,6 +408,20 @@ export class GlView {
   private particleLayer = new GlowLayer(this.screen, ORDER_PARTICLES, true)
   private dotLayer = new InstanceLayer(this.screen, this.dotGeometry, ORDER_DOTS)
   private tagLayer = new InstanceLayer(this.screen, this.tagGeometry, ORDER_TAGS)
+  // 2.5D: 点は3段の面（八角形を扇形に分ける）・点の輪は八角形・荷札は左右の面を重ねる・お気に入りの印（sell）は絵
+  private dotTones = ([1, 0, -1] as Tone[]).flatMap((tone) => {
+    const geometry = fanGeometry(octagon(DOT_RADIUS), tone)
+    return geometry ? [{ tone, geometry, layer: new InstanceLayer(this.screen, geometry, ORDER_DOTS) }] : []
+  })
+  private dotHaloOctGeometry = fanGeometry(octagon(DOT_HALO_RADIUS)) ?? new BufferGeometry()
+  private dotHaloOctLayer = new InstanceLayer(this.screen, this.dotHaloOctGeometry, ORDER_DOT_HALO)
+  private tagBrightGeometry = makeTagHalf(-1)
+  private tagDarkGeometry = makeTagHalf(1)
+  private tagBrightLayer = new InstanceLayer(this.screen, this.tagBrightGeometry, ORDER_TAGS + 1)
+  private tagDarkLayer = new InstanceLayer(this.screen, this.tagDarkGeometry, ORDER_TAGS + 1)
+  private symbolTexture = makeSymbolTexture()
+  private symbolGeometry = new PlaneGeometry(SYMBOL_SIZE, SYMBOL_SIZE).translate(SYMBOL_CENTER[0], SYMBOL_CENTER[1], 0)
+  private symbolLayer = new InstanceLayer(this.screen, this.symbolGeometry, ORDER_TAGS, this.symbolTexture)
   private size: Size = { w: 0, h: 0 }
   private dpr = 0
 
@@ -309,15 +452,26 @@ export class GlView {
       })
   }
 
+  /** 見た目を決める（2.5D か今の見た目か・明暗の差・お気に入りの印）。描く前に、毎回渡してよい（変わったときだけ作り直す） */
+  setLook(look: LookTuning) {
+    const restyled = look.style !== this.look.style
+    this.look = look
+    if (restyled && this.fillSource) {
+      const source = this.fillSource
+      this.fillSource = null
+      this.setFills(source) // 炎の分け方が変わるので、作り直す
+    }
+  }
+
   /** 炎（塗りつぶし）を置き換える（前のは捨てる）。同じ配列（同じ入れ物）なら、何もしない */
   setFills(batches: FillBatch[]) {
-    if (batches === this.fillBatches) return
-    this.fillBatches = batches
+    if (batches === this.fillSource) return
+    this.fillSource = batches
     for (const o of this.fills) {
       this.world.remove(o.mesh)
       disposeFillObject(o)
     }
-    this.fills = batches
+    this.fills = (this.look.style === 'facet' ? facetFills(batches) : batches)
       .filter((b) => b.tris.length > 0)
       .map((b, i) => {
         const o = makeFillObject(b, ORDER_FILLS + i)
@@ -332,7 +486,7 @@ export class GlView {
       this.world.remove(o.mesh)
       disposeFillObject(o)
     }
-    this.liveFills = batches
+    this.liveFills = (this.look.style === 'facet' ? facetFills(batches) : batches)
       .filter((b) => b.tris.length > 0)
       .map((b, i) => {
         const o = makeFillObject(b, ORDER_GROW - 1 - i)
@@ -401,27 +555,48 @@ export class GlView {
     this.worldCam.position.y = -camera.cy
     this.worldCam.updateProjectionMatrix()
 
+    const facet = this.look.style === 'facet'
+    const shade = this.look.shade
     for (const o of [...this.lines, ...this.live]) {
-      styleLineObject(o, readColor(...LINE_VARS[o.batch.color]), size)
+      if (facet && !o.shadow) {
+        o.shadow = makeShadow(o, o.mesh.renderOrder - 0.5) // 影の線は、本体の線のすぐ下
+        this.world.add(o.shadow)
+      }
+      styleLineObject(o, readColor(...LINE_VARS[o.batch.color]), size, facet ? shade : null, camera.scale)
     }
     const fillColor = readColor(...LINE_VARS.accent)
-    for (const o of [...this.fills, ...this.liveFills]) styleFillObject(o, fillColor)
+    for (const o of [...this.fills, ...this.liveFills]) styleFillObject(o, fillColor, shade)
     const attr = frame.attr
     const bg = readColor('--bg', '#0b0d14')
     const sinks = (c: Rgb | null | undefined): c is Rgb => !!c && !!attr && attr.haloAlpha > 0 && needsHalo(c, bg, attr.haloContrast)
     const dotColor = readColor(...DOT_VAR)
+    // 点: 今の見た目は丸1つ。2.5D は、八角形を扇形に分けた面を、明るい・中・暗いの3段の濃さで塗る
     this.dotLayer.draw(
-      dots.map((d) => ({ sx: d.sx, sy: d.sy, alpha: d.alpha, color: d.tint })),
+      facet ? [] : dots.map((d) => ({ sx: d.sx, sy: d.sy, alpha: d.alpha, color: d.tint })),
       dotColor,
     )
-    // 背景に沈む色の点には、淡い輪を下に敷く
+    for (const t of this.dotTones) {
+      t.layer.draw(
+        facet ? dots.map((d) => ({ sx: d.sx, sy: d.sy, alpha: d.alpha, color: toneColor(d.tint ?? dotColor, t.tone, shade) })) : [],
+        dotColor,
+      )
+    }
+    // 背景に沈む色の点には、淡い輪を下に敷く（2.5D は八角形）
     const haloBase = readColor(...WORD_VARS.text)
-    this.dotHaloLayer.draw(
-      dots.filter((d) => sinks(d.tint)),
-      { ...haloBase, a: haloBase.a * (attr?.haloAlpha ?? 0) * DOT_HALO_ALPHA },
-    )
+    const haloColor = { ...haloBase, a: haloBase.a * (attr?.haloAlpha ?? 0) * DOT_HALO_ALPHA }
+    const sinking = dots.filter((d) => sinks(d.tint))
+    this.dotHaloLayer.draw(facet ? [] : sinking, haloColor)
+    this.dotHaloOctLayer.draw(facet ? sinking : [], haloColor)
+    // お気に入りの印: 荷札（2.5D は左＝明るい面・右＝暗い面を重ねる）か、sell
     const tagColor = readColor(...TAG_VAR)
-    this.tagLayer.draw(frame.tags ?? [], tagColor)
+    const tags = frame.tags ?? []
+    const symbol = this.look.tag === 'symbol'
+    this.tagLayer.draw(symbol ? [] : tags, tagColor)
+    this.symbolLayer.draw(symbol ? tags : [], tagColor)
+    const lit = toneColor(tagColor, 1, shade)
+    const shaded = toneColor(tagColor, -1, shade)
+    this.tagBrightLayer.draw(facet && !symbol ? tags : [], { ...lit, a: tagColor.a })
+    this.tagDarkLayer.draw(facet && !symbol ? tags : [], { ...shaded, a: tagColor.a })
     this.drawLabels(labels, attr, sinks)
     // ピックした語（文字・点）のまわりの光
     const glows: { sx: number; sy: number; w: number; h: number; color: Rgb }[] = []
@@ -434,8 +609,10 @@ export class GlView {
       }
       for (const d of dots) if (d.glow) glows.push({ sx: d.sx, sy: d.sy, w: r * 2, h: r * 2, color: d.glow })
     }
+    this.glowLayer.setVariant(facet ? 'steps' : 'soft')
     this.glowLayer.draw(glows, attr?.glowAlpha ?? 0)
-    // 粒子: 色に濃さを掛けて、足し合わせて描く
+    // 粒子: 色に濃さを掛けて、足し合わせて描く（2.5D は菱形の2面）
+    this.particleLayer.setVariant(facet ? 'diamond' : 'soft')
     this.particleLayer.draw(
       (frame.particles ?? []).map((p) => ({
         sx: p.sx,
@@ -511,6 +688,19 @@ export class GlView {
     this.glowLayer.dispose()
     this.particleLayer.dispose()
     this.tagLayer.dispose()
+    this.tagBrightLayer.dispose()
+    this.tagDarkLayer.dispose()
+    this.symbolLayer.dispose()
+    this.dotHaloOctLayer.dispose()
+    for (const t of this.dotTones) {
+      t.layer.dispose()
+      t.geometry.dispose()
+    }
+    this.dotHaloOctGeometry.dispose()
+    this.tagBrightGeometry.dispose()
+    this.tagDarkGeometry.dispose()
+    this.symbolGeometry.dispose()
+    this.symbolTexture.dispose()
     this.plane.dispose()
     this.dotGeometry.dispose()
     this.dotHaloGeometry.dispose()

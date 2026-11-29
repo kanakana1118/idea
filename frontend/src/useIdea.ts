@@ -892,6 +892,7 @@ export function useIdea(size: Size, tuning: Tuning) {
     camera,
     labelMode,
     attrTuning: tuning.attr,
+    lookTuning: tuning.look,
     effectTuning: tuning.effect,
     attrsByWord,
     pan,

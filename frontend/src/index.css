@@ -550,6 +550,32 @@ md-assist-chip {
   animation: ripple var(--dur-ripple) var(--ease-decelerate) forwards;
 }
 
+/* 2.5D（デバッグ画面の「網と星座の見た目」）のときは、波紋を八角形の輪にする */
+:root[data-look='facet'] .ripple {
+  border: none;
+  border-radius: 0;
+  background: var(--current);
+  clip-path: polygon(
+    evenodd,
+    29.29% 0,
+    70.71% 0,
+    100% 29.29%,
+    100% 70.71%,
+    70.71% 100%,
+    29.29% 100%,
+    0 70.71%,
+    0 29.29%,
+    30.53% 3%,
+    69.47% 3%,
+    97% 30.53%,
+    97% 69.47%,
+    69.47% 97%,
+    30.53% 97%,
+    3% 69.47%,
+    3% 30.53%
+  );
+}
+
 @keyframes ripple {
   from {
     opacity: 0.9;

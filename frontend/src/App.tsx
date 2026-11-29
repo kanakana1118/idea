@@ -292,6 +292,7 @@ function App() {
                 colorsKey={colorsKey}
                 glows={resultGlows}
                 attrTuning={tuning.attr}
+                look={tuning.look}
                 favorites={idea.favoriteSet}
               />
             )
@@ -336,6 +337,7 @@ function App() {
           colorsKey={colorsKey}
           glows={cutGlows}
           attrTuning={tuning.attr}
+          look={tuning.look}
           favorites={idea.favoriteSet}
           onToggle={idea.toggleCut}
         />
