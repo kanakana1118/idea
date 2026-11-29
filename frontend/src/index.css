@@ -118,7 +118,7 @@
   }
 }
 
-:root[data-switching] :is(body, button, input, textarea, .panel, .dot, .gl-probe, .seal-overlay) {
+:root[data-switching] :is(body, button, input, textarea, .panel, .dot, .gl-probe, .seal-overlay, .entry-overlay) {
   transition:
     background-color var(--dur-stage) var(--ease-standard),
     color var(--dur-stage) var(--ease-standard),
@@ -1089,6 +1089,19 @@ md-dialog.bottle-dialog {
   background: var(--bg);
   opacity: 0;
   cursor: pointer;
+}
+
+.entry-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: var(--bg);
+  cursor: pointer;
+}
+
+.entry-overlay canvas {
+  position: absolute;
+  inset: 0 auto auto 0;
 }
 
 .seal-overlay canvas {

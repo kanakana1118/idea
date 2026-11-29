@@ -14,6 +14,7 @@ import { VialPanel } from './components/VialPanel'
 import { ResumeChoice } from './components/ResumeChoice'
 import { Snackbar } from './components/Snackbar'
 import { Status } from './components/Status'
+import { FlaskEntry } from './components/FlaskEntry'
 import { SealOverlay } from './components/SealOverlay'
 import { ZoomButtons } from './components/ZoomButtons'
 import { colorByWord } from './attrColor'
@@ -361,6 +362,7 @@ function App() {
       )}
       <ConfirmDialog confirm={idea.confirm} onAnswer={idea.answerConfirm} />
       <BottleDialog choice={idea.bottleChoice} tuning={tuning} colorsKey={colorsKey} onAnswer={idea.answerBottle} />
+      {idea.entry && <FlaskEntry entry={idea.entry} tuning={tuning} size={size} onDone={idea.finishEntry} />}
       {idea.seal && <SealOverlay seal={idea.seal} tuning={tuning} size={size} onClosed={idea.sealClosed} onEnd={idea.sealEnd} />}
       <Snackbar content={snack} />
     </main>

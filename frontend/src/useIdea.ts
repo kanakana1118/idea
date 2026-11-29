@@ -64,6 +64,8 @@ export type BottleChoice = { items: VialItem[]; options: Bottle[] }
 export type Seal = { work: api.Work; items: VialItem[]; bottle: Bottle }
 /** 「全部外す」の前の状態（「元に戻す」で戻す） */
 type Undo = { picks: api.PickItem[]; cut: string[] }
+/** フラスコに入る演出（生成・続きから）。words は始まりの言葉（粒になる）、work は網（できたら入る。続きからは初めから）。work が null の間は、網を作っている */
+export type Entry = { words: string[]; work: api.Work | null; mode: 'generate' | 'continue' }
 /** 一人称のカテゴリの演出（今出ている1つ）。word は行き先の語、start は出し始めの時刻（performance.now） */
 export type Fx = FxStart & { word: string; start: number }
 /** ピックで伸びている途中の線（辿った線の最後の1本）と、伸び始めた時刻（performance.now） */
@@ -105,6 +107,7 @@ export function useIdea(size: Size, tuning: Tuning) {
   const [undo, setUndo] = useState<Undo | null>(null) // 「全部外す」の「元に戻す」
   const [grow, setGrow] = useState<Grow | null>(null) // ピックで伸びている途中の線
   const [fx, setFx] = useState<Fx | null>(null) // 一人称のカテゴリの演出
+  const [entry, setEntry] = useState<Entry | null>(null) // フラスコに入る演出
   const [net, setNet] = useState<Net | null>(null)
   const [busy, setBusy] = useState(false)
   const [camera, setCamera] = useState<Camera>(() => homeCamera([]))
@@ -401,6 +404,15 @@ export function useIdea(size: Size, tuning: Tuning) {
     [setViewMode, setFirstCamNow, firstPose],
   )
 
+  /** 網を開いたあとの、真上から一人称へ降りる動き（三人称 → 一人称の切り替えと同じ。三人称のカメラ＝網を開くときに置いたカメラ）。続きからは、現在地へ降りる */
+  const dive = useCallback(
+    (work: api.Work, walked: api.PickItem[]) => {
+      setFirstCamNow(overheadCamera(cameraRef.current, size, first.fov))
+      moveFirstTo(firstPose(work, walked), first.switchMs)
+    },
+    [setFirstCamNow, moveFirstTo, firstPose, size, first.fov, first.switchMs],
+  )
+
   // デバッグ画面で、見下ろす角度・距離・先を変えたら、今の一人称のカメラにも当てる（その場で効く）
   const lastLook = useRef(firstLook)
   useEffect(() => {
@@ -556,20 +568,28 @@ export function useIdea(size: Size, tuning: Tuning) {
     [showNotice, refreshHealth, setCameraNow, fitToReveal, openFirst],
   )
 
-  /** 「生成する」: 入れた札で網を作って、網の画面へ */
+  /**
+   * 「生成する」: フラスコに入る演出を出しながら、入れた札で網を作る。できたら演出の重ねに渡し、演出が終わって（飛ばして）から、網の画面へ
+   * （finishEntry）。動きを減らす設定のときは、演出なしで、できしだい網へ。作れなかったときは、演出を閉じて準備の画面のまま、知らせを出す
+   */
   const generate = useCallback(async () => {
     const words = typedWords(inputs)
-    if (words.length === 0 || busy) return
+    if (words.length === 0 || busy || entry) return
     setBusy(true)
+    const withEntry = !reducedMotion()
+    if (withEntry) setEntry({ words, work: null, mode: 'generate' })
     try {
-      openNewWork(await api.createWork({ words, level, ...netInput(level) }))
+      const work = await api.createWork({ words, level, ...netInput(level) })
+      if (withEntry) setEntry((cur) => (cur ? { ...cur, work } : cur))
+      else openNewWork(work)
     } catch (e) {
+      setEntry(null)
       showNotice(message(e))
       void refreshHealth()
     } finally {
       setBusy(false)
     }
-  }, [inputs, level, busy, showNotice, refreshHealth, openNewWork, netInput])
+  }, [inputs, level, busy, entry, showNotice, refreshHealth, openNewWork, netInput])
 
   /** デバッグ画面の「この数で作り直す」: 確認してから、同じ始まりの言葉・seed・意外さの段で、今の数で網を作り直す（ピックは消える） */
   const rebuild = useCallback(async () => {
@@ -603,9 +623,8 @@ export function useIdea(size: Size, tuning: Tuning) {
     setScreen('resume')
   }, [stopMove, stopFirstMove, net, resetCandidates])
 
-  /** 「続きから」: 作りかけの網を開く。現在地があれば、そこを中心にする */
-  const continueDraft = useCallback(() => {
-    if (!draft) return
+  /** 作りかけの網を開く。現在地があれば、そこを中心にする */
+  const openDraft = useCallback((draft: api.Work) => {
     workIdRef.current = draft.id
     picksRef.current = draft.picks
     cutRef.current = draft.cut
@@ -622,7 +641,30 @@ export function useIdea(size: Size, tuning: Tuning) {
     setCameraNow(at ? { cx: at.x, cy: at.y, scale: 1 } : fitToReveal(draft, []))
     openFirst(draft, draft.picks)
     setScreen('net')
-  }, [draft, setCameraNow, fitToReveal, lineLength, openFirst])
+  }, [setCameraNow, fitToReveal, lineLength, openFirst])
+
+  /** 「続きから」: フラスコに入る演出を出してから、作りかけの網を開く（動きを減らす設定のときは、すぐ） */
+  const continueDraft = useCallback(() => {
+    if (!draft || entry) return
+    if (reducedMotion()) openDraft(draft)
+    else setEntry({ words: draft.start_words, work: draft, mode: 'continue' })
+  }, [draft, entry, openDraft])
+
+  /** フラスコに入る演出が終わった（または飛ばした）: 網を一人称で開く。dive が true なら、真上から降りる（続きからは現在地へ）。飛ばしたときは降りない */
+  const finishEntry = useCallback(
+    (work: api.Work, diveDown: boolean) => {
+      if (!entry) return
+      setEntry(null)
+      if (entry.mode === 'continue') {
+        openDraft(work)
+        if (diveDown) dive(work, work.picks)
+      } else {
+        openNewWork(work)
+        if (diveDown) dive(work, [])
+      }
+    },
+    [entry, openDraft, openNewWork, dive],
+  )
 
   /** 「初めから」: 確認してから、作りかけを消して、準備へ */
   const discardDraft = useCallback(async () => {
@@ -1098,6 +1140,8 @@ export function useIdea(size: Size, tuning: Tuning) {
     firstCam,
     firstTuning: tuning.first,
     vialTuning: tuning.vial,
+    entry,
+    finishEntry,
     fx: screen === 'net' && viewMode === 'first' ? fx : null, // 一人称の網のときだけ（三人称・削る・準備では出さない。古いものは、戻ったとき、終わった扱いで消える）
     endFx,
     toggleView,
