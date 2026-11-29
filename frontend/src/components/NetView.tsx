@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { attrRgb } from '../attrColor'
 import { firstView, project3, roadGroups } from '../first'
+import { fxDone, fxElements, fxPolys } from '../firstFx'
+import { mix, WHITE, type Poly } from '../facets'
 import { effectFills, effectSegments, elementOf, particleColor, particleDraws, tintedFills, tintedGroups, type Fill, type ParticleCenter } from '../effects'
 import {
   TRAIL_WIDTH,
@@ -16,6 +18,7 @@ import {
 } from '../layout'
 import type { FillBatch } from '../gl/fills'
 import type { LineBatch } from '../gl/lines'
+import { readColor } from '../gl/color'
 import { useGlView } from '../gl/useGlView'
 import { EASE, GROW_MS, HOVER_LEAVE_MS, reducedMotion } from '../motion'
 import type { Size, useIdea } from '../useIdea'
@@ -44,7 +47,7 @@ const NO_TURN = '.debug-panel, [role="dialog"], md-dialog'
 export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; colorsKey: string }) {
   const { camera, markers, lines, trailLines, nearLines, labelMode, current, grow, endGrow, pan, zoom, pickWord } = idea
   const { favoriteSet, toggleFavorite, attrTuning, lookTuning: look, effectTuning: fx, attrsByWord, picks } = idea
-  const { firstCam, firstTuning: ft, lookBy, dollyBy, turnBy } = idea
+  const { firstCam, firstTuning: ft, lookBy, dollyBy, turnBy, fx: fxState, endFx, vialTuning } = idea
   const explore = idea.screen === 'net' // 完成品のページは、読むだけ（虫眼鏡・波紋・伸びは無し）
   const first = explore && idea.viewMode === 'first' // 一人称（探索の網だけ）
   const pointers = useRef(new Map<number, Point>())
@@ -184,12 +187,26 @@ export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; col
     view.setLiveFills(toFillBatches(liveFills))
     const particles = particleDraws(particleCenters(), t, fx)
     if (particles.length > 0 && fx.particleSpeed > 0) more = true
-    view.render({ size, camera, view3: view3 ?? undefined, labels: plan.labels, dots: plan.dots, tags: plan.tags, attr: attrTuning, particles })
+    // カテゴリの演出（一人称だけ）: 行き先の語の属性の色（小瓶の粒と同じ決め方。無ければ --accent）
+    let fxDraw: Poly[] | undefined
+    if (view3 && fxState) {
+      const sec = (now - fxState.start) / 1000
+      if (fxDone(fxState.category, sec, ft)) {
+        endFx()
+      } else {
+        const rgb = attrRgb(attrsByWord.get(fxState.word), attrTuning.chroma)
+        const accent = readColor('--accent', '#aab0c8')
+        const base = rgb ? mix(rgb, WHITE, vialTuning.pieceLighten) : { r: accent.r, g: accent.g, b: accent.b }
+        fxDraw = fxPolys(fxElements(fxState.category, fxState.seed, sec, fxState.anchor, ft, fxState.view), view3, base, vialTuning.facetShade, ft.fxAlpha)
+        more = true
+      }
+    }
+    view.render({ size, camera, view3: view3 ?? undefined, labels: plan.labels, dots: plan.dots, tags: plan.tags, attr: attrTuning, particles, fx: fxDraw })
     return more
   })
 
   // カメラ・網・画面の大きさ・伸びる線・色・エフェクトの数が変わったら、次の描画の時に1回だけ描く
-  useEffect(() => redraw(), [redraw, camera, view3, plan, batches, staticFills, size, growing, colorsKey, attrTuning, look, fx, attrsByWord, picks, liveTrail])
+  useEffect(() => redraw(), [redraw, camera, view3, plan, batches, staticFills, size, growing, colorsKey, attrTuning, look, fx, attrsByWord, picks, liveTrail, fxState])
 
   useEffect(() => {
     // ホイールは、ページのスクロールやブラウザの拡大を止めるため、passive にしない
