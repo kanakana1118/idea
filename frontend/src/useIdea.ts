@@ -2,6 +2,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as api from './api'
 import { EASE, MOVE_MS, reducedMotion } from './motion'
+import {
+  NORTH,
+  cameraAt,
+  dollyFirst,
+  lerpFirst,
+  lookAround,
+  overheadCamera,
+  startCamera,
+  wrapAngle,
+  type FirstCamera,
+  type FirstLook,
+} from './first'
 import { drawBottles, keptItems, type Bottle, type VialItem } from './vial'
 import type { Tuning } from './tuning'
 import {
@@ -27,6 +39,11 @@ import {
 export type { Size } from './layout'
 
 export type Screen = 'resume' | 'prep' | 'net' | 'cut' | 'results' | 'result'
+/** 探索の網の見方: 一人称（奥行きのあるカメラ）／三人称（真上から見る）。DB には保存しない */
+export type ViewMode = 'first' | 'third'
+const FIRST_DOLLY_MIN = 0.4 // 寄る・引くの範囲（tuning の dist の倍率）
+const FIRST_DOLLY_MAX = 3
+const TURN_STEP = (15 * Math.PI) / 180 // ←→ キーで見回す1回の角度
 /** 完成品のページの見せ方: 星座（削る直前の形）／当時の網 */
 export type ResultMode = 'stars' | 'net'
 export type { LabelMode, LineGroup, Marker, Segment } from './layout'
@@ -88,6 +105,14 @@ export function useIdea(size: Size, tuning: Tuning) {
   const [camera, setCamera] = useState<Camera>(() => homeCamera([]))
   const cameraRef = useRef(camera)
   const animFrame = useRef<number | undefined>(undefined)
+  // 一人称（017）: 見方・カメラ。カメラは、動かす途中でも最新の値を ref に持つ
+  const first = tuning.first
+  const [viewMode, setViewModeState] = useState<ViewMode>('first') // 網を開いたら一人称
+  const viewModeRef = useRef<ViewMode>('first')
+  const [firstCam, setFirstCamState] = useState<FirstCamera>({ ax: 0, ay: 0, yaw: NORTH, pitch: (first.pitch * Math.PI) / 180, dist: first.dist, lead: first.lead })
+  const firstCamRef = useRef(firstCam)
+  const firstFrame = useRef<number | undefined>(undefined) // 一人称のカメラを動かしている途中の requestAnimationFrame
+  const firstGoal = useRef<FirstCamera | null>(null) // 動かしている途中の、行き先
   const [health, setHealth] = useState<api.Health | null>(null)
   const [backendDown, setBackendDown] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
@@ -296,6 +321,91 @@ export function useIdea(size: Size, tuning: Tuning) {
 
   useEffect(() => stopMove, [stopMove])
 
+  // ---- 一人称のカメラ ----
+  const firstLook = useMemo((): FirstLook => ({ fov: first.fov, pitch: first.pitch, dist: first.dist, lead: first.lead }), [first.fov, first.pitch, first.dist, first.lead])
+
+  const stopFirstMove = useCallback(() => {
+    if (firstFrame.current !== undefined) cancelAnimationFrame(firstFrame.current)
+    firstFrame.current = undefined
+    firstGoal.current = null
+  }, [])
+
+  const setViewMode = useCallback((mode: ViewMode) => {
+    viewModeRef.current = mode
+    setViewModeState(mode)
+  }, [])
+
+  /** 一人称のカメラをすぐ動かす（動いている途中なら止める） */
+  const setFirstCamNow = useCallback(
+    (c: FirstCamera) => {
+      stopFirstMove()
+      firstCamRef.current = c
+      setFirstCamState(c)
+    },
+    [stopFirstMove],
+  )
+
+  /** 一人称のカメラを、ms かけて動かす（M3 の emphasized。動きを減らす設定のときと ms が 0 のときは、すぐ）。終わったら done を呼ぶ */
+  const moveFirstTo = useCallback(
+    (to: FirstCamera, ms: number, done?: () => void) => {
+      stopFirstMove()
+      if (reducedMotion() || ms <= 0) {
+        setFirstCamNow(to)
+        done?.()
+        return
+      }
+      const from = firstCamRef.current
+      const started = performance.now()
+      firstGoal.current = to
+      const step = (now: number) => {
+        const t = Math.min(1, (now - started) / ms)
+        const c = lerpFirst(from, to, EASE.emphasized(t))
+        firstCamRef.current = c
+        setFirstCamState(c)
+        if (t < 1) {
+          firstFrame.current = requestAnimationFrame(step)
+        } else {
+          firstFrame.current = undefined
+          firstGoal.current = null
+          done?.()
+        }
+      }
+      firstFrame.current = requestAnimationFrame(step)
+    },
+    [stopFirstMove, setFirstCamNow],
+  )
+
+  useEffect(() => stopFirstMove, [stopFirstMove])
+
+  /** 今の行き先（動かしている途中ならその行き先、止まっていれば今のカメラ）。ボタン・キーの動きを重ねるときの元 */
+  const firstBase = useCallback((): FirstCamera => firstGoal.current ?? firstCamRef.current, [])
+
+  /** 網を開いたときの、一人称のカメラ（現在地があればそこ、無ければ始まりの言葉たちの真ん中） */
+  const firstPose = useCallback(
+    (work: api.Work, walked: api.PickItem[]): FirstCamera =>
+      walked.length > 0 ? cameraAt(walked, firstLook) : startCamera(startPositions(work), size, firstLook, lineLength),
+    [firstLook, size, lineLength],
+  )
+
+  /** 一人称で網を開く（見方を一人称にして、カメラを置く。真上から降りる動きは、あとで足す） */
+  const openFirst = useCallback(
+    (work: api.Work, walked: api.PickItem[]) => {
+      setViewMode('first')
+      setFirstCamNow(firstPose(work, walked))
+    },
+    [setViewMode, setFirstCamNow, firstPose],
+  )
+
+  // デバッグ画面で、見下ろす角度・距離・先を変えたら、今の一人称のカメラにも当てる（その場で効く）
+  const lastLook = useRef(firstLook)
+  useEffect(() => {
+    const prev = lastLook.current
+    lastLook.current = firstLook
+    if (prev.pitch === firstLook.pitch && prev.dist === firstLook.dist && prev.lead === firstLook.lead) return
+    const cur = firstCamRef.current
+    setFirstCamNow({ ...cur, pitch: (firstLook.pitch * Math.PI) / 180, dist: firstLook.dist, lead: firstLook.lead })
+  }, [firstLook, setFirstCamNow])
+
   /** 出ている言葉が全部入るカメラ（拡大率は 1 まで） */
   const fitToReveal = useCallback(
     (work: api.Work, walked: api.PickItem[]): Camera => {
@@ -433,11 +543,12 @@ export function useIdea(size: Size, tuning: Tuning) {
       setUndo(null)
       setGrow(null)
       setCameraNow(fitToReveal(work, []))
+      openFirst(work, [])
       setScreen('net')
       if (work.notice) showNotice(work.notice)
       void refreshHealth()
     },
-    [showNotice, refreshHealth, setCameraNow, fitToReveal],
+    [showNotice, refreshHealth, setCameraNow, fitToReveal, openFirst],
   )
 
   /** 「生成する」: 入れた札で網を作って、網の画面へ */
@@ -476,6 +587,7 @@ export function useIdea(size: Size, tuning: Tuning) {
   /** 「始まりに戻る」: 網を閉じて、「続きから／初めから」へ（作りかけはそのまま残る） */
   const restart = useCallback(() => {
     stopMove()
+    stopFirstMove()
     if (net) setDraft({ ...net.work, picks: picksRef.current, cut: cutRef.current, memo: memoRef.current })
     setNet(null)
     setUndo(null)
@@ -484,7 +596,7 @@ export function useIdea(size: Size, tuning: Tuning) {
     setInputs([''])
     setLevel(0)
     setScreen('resume')
-  }, [stopMove, net, resetCandidates])
+  }, [stopMove, stopFirstMove, net, resetCandidates])
 
   /** 「続きから」: 作りかけの網を開く。現在地があれば、そこを中心にする */
   const continueDraft = useCallback(() => {
@@ -503,8 +615,9 @@ export function useIdea(size: Size, tuning: Tuning) {
     const pos = revealLayout(draft.nodes, startPositions(draft), draft.picks, lineLength)
     const at = last ? pos.get(last.word) : undefined
     setCameraNow(at ? { cx: at.x, cy: at.y, scale: 1 } : fitToReveal(draft, []))
+    openFirst(draft, draft.picks)
     setScreen('net')
-  }, [draft, setCameraNow, fitToReveal, lineLength])
+  }, [draft, setCameraNow, fitToReveal, lineLength, openFirst])
 
   /** 「初めから」: 確認してから、作りかけを消して、準備へ */
   const discardDraft = useCallback(async () => {
@@ -617,11 +730,31 @@ export function useIdea(size: Size, tuning: Tuning) {
       if (!p) return
       if (picksRef.current[picksRef.current.length - 1]?.word === text) return // 現在地は、何もしない
       const pick = { word: text, x: p.x, y: p.y }
-      const seg = reducedMotion() ? null : grownSegment(picksRef.current[picksRef.current.length - 1], pick)
+      const prevPick = picksRef.current[picksRef.current.length - 1]
+      const seg = reducedMotion() ? null : grownSegment(prevPick, pick)
       applyPicks([...picksRef.current, pick])
       setGrow(seg ? { seg, start: performance.now() } : null) // 辿った線が、前のピックから伸びる
       setUndo(null)
-      moveCameraTo({ cx: p.x, cy: p.y, scale: cameraRef.current.scale })
+      if (viewModeRef.current === 'first') {
+        // 一人称: 三人称のカメラは、その語を真ん中に合わせておく（切り替えたときに、そのままになるように）。一人称のカメラは、光の道に沿って進む
+        setCameraNow({ cx: p.x, cy: p.y, scale: cameraRef.current.scale })
+        const base = firstBase()
+        const from = prevPick ?? { x: base.ax, y: base.ay } // 最初のピックは、今の見る点から語へ
+        const moved = Math.hypot(p.x - from.x, p.y - from.y) > 1e-6
+        moveFirstTo(
+          {
+            ...base,
+            ax: p.x,
+            ay: p.y,
+            yaw: moved ? Math.atan2(p.y - from.y, p.x - from.x) : base.yaw,
+            // 始まりの言葉たちが全部入る所まで引いていたときは、最初のピックで、ふつうの距離に戻る
+            ...(prevPick ? {} : { dist: firstLook.dist, lead: firstLook.lead }),
+          },
+          first.moveMs,
+        )
+      } else {
+        moveCameraTo({ cx: p.x, cy: p.y, scale: cameraRef.current.scale })
+      }
       // まだ広げていない言葉は、次の段の言葉を作って、網に足す（作れたら、まわりに出る）
       const work = net?.work
       if (work && !work.nodes.some((n) => n.parent === text)) {
@@ -631,7 +764,56 @@ export function useIdea(size: Size, tuning: Tuning) {
           .catch((e) => showNotice(message(e)))
       }
     },
-    [net, reveal, applyPicks, moveCameraTo, showNotice],
+    [net, reveal, applyPicks, moveCameraTo, setCameraNow, firstBase, moveFirstTo, firstLook, first.moveMs, showNotice],
+  )
+
+  // ---- 一人称の操作 ----
+  /** 三人称 ⇄ 一人称（網の画面だけ）。三人称 → 一人称は、真上から見たカメラが現在地の後ろ上まで降りる。逆は、現在地を真ん中にした真上まで上がってから、三人称へ（拡大率は今のまま） */
+  const toggleView = useCallback(() => {
+    const work = net?.work
+    if (screenRef.current !== 'net' || !work) return
+    if (viewModeRef.current === 'third') {
+      setFirstCamNow(overheadCamera(cameraRef.current, size, first.fov))
+      setViewMode('first')
+      moveFirstTo(firstPose(work, picksRef.current), first.switchMs)
+    } else {
+      const last = picksRef.current[picksRef.current.length - 1]
+      const at = last ?? { x: firstCamRef.current.ax, y: firstCamRef.current.ay }
+      const cam2: Camera = { cx: at.x, cy: at.y, scale: cameraRef.current.scale }
+      moveFirstTo(overheadCamera(cam2, size, first.fov), first.switchMs, () => {
+        setCameraNow(cam2)
+        setViewMode('third')
+      })
+    }
+  }, [net, size, first.fov, first.switchMs, setFirstCamNow, setViewMode, moveFirstTo, firstPose, setCameraNow])
+
+  /** 見回す（一人称のドラッグ）。dx, dy は画面の動き（px）。右へ動かすと左を向き、下へ動かすと見下ろす角度が増える（つかんだ面が、指について来る向き） */
+  const lookBy = useCallback(
+    (dx: number, dy: number) => {
+      const k = (first.fov * Math.PI) / 180 / Math.max(1, size.h) // 1px あたりの角度
+      setFirstCamNow(lookAround(firstCamRef.current, -dx * k, dy * k))
+    },
+    [first.fov, size.h, setFirstCamNow],
+  )
+
+  /** ←→ キー: 向きを 15° ずつ回す（dir は 1＝右・-1＝左）。続けて押すと重なる */
+  const turnBy = useCallback(
+    (dir: 1 | -1) => {
+      const base = firstBase()
+      moveFirstTo({ ...base, yaw: wrapAngle(base.yaw + dir * TURN_STEP) }, MOVE_MS)
+    },
+    [firstBase, moveFirstTo],
+  )
+
+  /** 寄る・引く（一人称）。factor 倍に寄る（距離を 1/factor 倍。0.4〜3 倍の範囲）。animate はボタン、省くとホイール・指（すぐ） */
+  const dollyBy = useCallback(
+    (factor: number, animate = false) => {
+      const base = animate ? firstBase() : firstCamRef.current
+      const to = dollyFirst(base, factor, first.dist * FIRST_DOLLY_MIN, first.dist * FIRST_DOLLY_MAX)
+      if (animate) moveFirstTo(to, MOVE_MS)
+      else setFirstCamNow(to)
+    },
+    [first.dist, firstBase, moveFirstTo, setFirstCamNow],
   )
 
   /** 線が伸び終わった（または、伸ばさなくなった） */
@@ -890,6 +1072,13 @@ export function useIdea(size: Size, tuning: Tuning) {
     resultStars,
     backToResults,
     camera,
+    viewMode,
+    firstCam,
+    firstTuning: tuning.first,
+    toggleView,
+    lookBy,
+    turnBy,
+    dollyBy,
     labelMode,
     attrTuning: tuning.attr,
     lookTuning: tuning.look,

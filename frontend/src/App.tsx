@@ -244,8 +244,10 @@ function App() {
           <PickList picks={idea.picks} onRemove={idea.removePick} onClear={() => void idea.clearPicks()} onCut={idea.goCut} />
           <ZoomButtons
             left
-            onIn={() => idea.zoom(1.5, undefined, true)}
-            onOut={() => idea.zoom(1 / 1.5, undefined, true)}
+            first={idea.viewMode === 'first'}
+            onToggleView={idea.toggleView}
+            onIn={() => (idea.viewMode === 'first' ? idea.dollyBy(1.5, true) : idea.zoom(1.5, undefined, true))}
+            onOut={() => (idea.viewMode === 'first' ? idea.dollyBy(1 / 1.5, true) : idea.zoom(1 / 1.5, undefined, true))}
             onAll={idea.showAll}
             onText={idea.showText}
           />

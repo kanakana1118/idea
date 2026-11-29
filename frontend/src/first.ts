@@ -5,7 +5,7 @@
 // 中の計算は three の座標 P3 = (x, -y, z)（右手系）でする。向きの角度（yaw・pitch）はラジアン。
 //   yaw   = 床の上で向いている向き（世界の x, y の中の角度。atan2(dy, dx)。真上＝北は -π/2）
 //   pitch = 見下ろす角度（0 で水平・π/2 で真下）
-import type { Camera, Point, Size } from './layout'
+import type { Camera, LineGroup, Point, Segment, Size } from './layout'
 import type { Rgb } from './attrColor'
 
 /** 一人称のカメラ: 現在地 (ax, ay) のまわりを回る。見る点は、現在地から向きの先へ lead 進んだ床の点 */
@@ -38,6 +38,7 @@ export const SCALE_MAX = 1.3
 export const PITCH_MIN = (5 * Math.PI) / 180 // 見下ろす角度の範囲
 export const PITCH_MAX = (80 * Math.PI) / 180
 export const NORTH = -Math.PI / 2 // 世界の北（画面の上）の yaw
+const REF_MIN_RATIO = 0.3 // 大きさの倍率の基準の奥行きの下限（dist に対する割合）
 const FADE_PER_DIST = 2.2 // フェードの距離の下限（目から見る点までの距離の何倍か）。真上から見るときに、全体が薄くならないため
 
 const rad = (deg: number) => (deg * Math.PI) / 180
@@ -80,7 +81,8 @@ export function firstView(cam: FirstCamera, size: Size, fovDeg: number, fade: nu
     far: far * 1.3 + cam.dist,
     refDepth: 1,
   }
-  view.refDepth = Math.max(NEAR_DEPTH, dot([cam.ax - eye[0], -cam.ay - eye[1], -eye[2]], f))
+  // 現在地の奥行き。近く寄って、現在地がカメラの後ろ・すぐ手前に来たときも、全部が最小の大きさにならないよう、dist の 0.3 倍を下限にする
+  view.refDepth = Math.max(cam.dist * REF_MIN_RATIO, NEAR_DEPTH, dot([cam.ax - eye[0], -cam.ay - eye[1], -eye[2]], f))
   return view
 }
 
@@ -208,4 +210,31 @@ export function gradientTints(from: Rgb | null | undefined, to: Rgb | null | und
     ka + (kb - ka) * u,
   ]
   return [...at(u1), ...at(u2)]
+}
+
+/** 光の道の線（太さの px は、世界の座標の太さへの倍率に使う）。tints は、線ごとの両端の色（gradientTints の並び） */
+export type RoadGroup = LineGroup & { tints: Float32Array }
+
+/**
+ * 辿った線の部分（元の線の前の語 from → 次の語 to の上の u1〜u2）を、太さと濃さが同じものごとにまとめ、
+ * 部分ごとに、前の語の色 → 次の語の色のグラデーションの両端の色を付ける。colorOf は、語の属性の色（無ければ null）
+ */
+export function roadGroups(segments: Segment[], colorOf: (word: string) => Rgb | null | undefined): RoadGroup[] {
+  const groups = new Map<string, { width: number; alpha: number; coords: number[]; tints: number[] }>()
+  for (const s of segments) {
+    const key = `${s.width}|${s.alpha}`
+    let g = groups.get(key)
+    if (!g) {
+      g = { width: s.width, alpha: s.alpha, coords: [], tints: [] }
+      groups.set(key, g)
+    }
+    g.coords.push(s.x1, s.y1, s.x2, s.y2)
+    g.tints.push(...gradientTints(s.from ? colorOf(s.from) : null, s.to ? colorOf(s.to) : null, s.u1 ?? 0, s.u2 ?? 1))
+  }
+  return [...groups.values()].map((g) => ({
+    width: g.width,
+    alpha: g.alpha,
+    coords: Float32Array.from(g.coords),
+    tints: Float32Array.from(g.tints),
+  }))
 }
