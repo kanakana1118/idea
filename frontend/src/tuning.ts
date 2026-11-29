@@ -34,6 +34,7 @@ export type FirstTuning = {
   fxSize: number // カテゴリの演出の形の大きさ（世界の座標）
   fxSpeed: number // 演出の速さ
   fxAlpha: number // 演出の濃さ
+  fxGap: number // つながる語の演出の、最初の3つの段のあとの間（秒）
   entryMs: number // フラスコに入る演出の長さ（ms）
 }
 
@@ -149,6 +150,7 @@ export const TUNING_FIELDS: Field[] = [
   num('一人称', ['first', 'fxSize'], '演出の形の大きさ（世界の座標）', 10, 200, 5),
   num('一人称', ['first', 'fxSpeed'], '演出の速さ', 0.25, 4, 0.05),
   num('一人称', ['first', 'fxAlpha'], '演出の濃さ', 0, 1, 0.05),
+  num('一人称', ['first', 'fxGap'], '演出と演出の間（秒）', 0, 5, 0.1),
   num('一人称', ['first', 'entryMs'], 'フラスコに入る演出の長さ（ms）', 800, 8000, 100),
 ]
 

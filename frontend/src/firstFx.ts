@@ -1,5 +1,5 @@
 // 017 一人称のカテゴリの演出の計算。純粋な関数だけ（状態も DOM も three も触らない。入力が同じなら、いつも同じ答え）。
-// 一人称で言葉を押して進み始めたとき、行き先の語のカテゴリ（9種）の演出を1回出す。形は 016 の figures.ts（小瓶の粒と同じ）、
+// 一人称で、現在地とつながっている語に、その語のカテゴリ（9種）の演出を、決まった順番で出し続ける（fxSchedule）。形は 016 の figures.ts（小瓶の粒と同じ）、
 // 色は小瓶の粒と同じ決め方（呼ぶ側が base を渡す）、2.5D（明るい・中・暗い）の塗り分けは facets.ts。
 //
 // 流れ: fxElements（世界の空間に立つ板。位置 x, y, z・大きさ・画面の回転・面ごとの濃さ）→ fxPolys（画面の多角形にする）。
@@ -12,19 +12,17 @@ import { project3, type FirstView } from './first'
 import type { Rgb } from './attrColor'
 import type { FirstTuning } from './tuning'
 
-/** 演出の置き場所: anchor は、行き先の語の、道の先の床の点。yaw は道の向き（右の向きは、これから決める） */
+/** 演出の置き場所: x, y は、その語の位置（床の点）。yaw は、到着したときのカメラの向き（左右の向きの元） */
 export type FxAnchor = { x: number; y: number; yaw: number }
-/** 演出を1回出すための決まり（出し始めに決める） */
-export type FxStart = { category: string; seed: string; anchor: FxAnchor; view?: FirstView; fit?: FxFit }
-/** 置き場所の調整: k は全体（位置と大きさ）の縮め方、shift は anchor を手前（カメラ側。道の向きの逆）へ寄せる世界の長さ */
-export type FxFit = { k: number; shift: number }
+/** 出す演出の1つ。start は、現在地に着いてからの秒 */
+export type FxShow = { word: string; category: string; seed: string; start: number }
 
 /** 形の1つの面。tone は 1＝明るい・0＝中・-1＝暗い。shaded は扇形に3段で塗る。lift は白へ寄せる割合（省くと要素の lift）。a は濃さの倍率 */
 export type FxPart = { pts: Pt[]; tone: Tone; shaded?: boolean; lift?: number; a?: number; stroke?: boolean }
 /** 形の線（針・葉脈など）。w は単位の太さ */
 export type FxLine = { pts: Pt[]; w: number; tone?: Tone }
 /** 世界の空間に立つ板。x, y, z は形の原点（単位の (0, 0)）の世界の位置、size は単位 1 の世界の長さ、rot は画面の回転（ラジアン。時計回りが正） */
-export type FxElement = { x: number; y: number; z: number; size: number; rot: number; alpha: number; lift?: number; parts: FxPart[]; lines: FxLine[] }
+export type FxElement = { x: number; y: number; z: number; size: number; rot: number; alpha: number; lift?: number; color?: Rgb; parts: FxPart[]; lines: FxLine[] }
 
 /** カテゴリごとの長さ（秒。fxSpeed で割る前） */
 const DURATION: Record<string, number> = {
@@ -44,9 +42,6 @@ export const hasFx = (category: string | null | undefined): category is string =
 
 /** 演出の長さ（ms）。fxSpeed が大きいほど短い */
 export const fxDurationMs = (category: string, tuning: Pick<FirstTuning, 'fxSpeed'>): number => ((DURATION[category] ?? 0) / tuning.fxSpeed) * 1000
-
-/** 演出が終わったか。t は、出し始めからの秒 */
-export const fxDone = (category: string, t: number, tuning: Pick<FirstTuning, 'fxSpeed'>): boolean => t * 1000 >= fxDurationMs(category, tuning)
 
 // ---- 小さな道具 ----
 
@@ -93,18 +88,14 @@ const linesOf = (fig: ReturnType<typeof figureShape>, w: number): FxLine[] => fi
 
 // ---- カテゴリごとの演出 ----
 
+/** 演出の形の下の高さ（fxSize の倍。語の文字にかからないよう、少し上に立たせる） */
+const BASE_LIFT = 0.4
+
 /**
  * 時刻 t（秒。出し始めから）の、カテゴリの演出を作る世界の板の並び（描く順。終わったあとは空）。
- * seed は出し始めに決めた文字（同じ seed なら同じ演出）。view は、カメラが最後に着く先の視点（「もの」が必ず見える所に落ちるため。省くと見える範囲は調べない）
+ * seed は出し始めに決めた文字（同じ seed なら同じ演出）。形は、語の文字の少し上（BASE_LIFT）に立つ
  */
-export function fxElements(category: string, seed: string, t: number, anchor: FxAnchor, tuning: Pick<FirstTuning, 'fxSize' | 'fxSpeed'>, view?: FirstView, fit?: FxFit): FxElement[] {
-  if (!fit || (fit.k === 1 && fit.shift === 0)) return rawElements(category, seed, t, anchor, tuning, view)
-  // 置き場所の調整: anchor を手前へ寄せ、その床の点を中心に、位置（高さも）と大きさを k 倍にする
-  const a: FxAnchor = { ...anchor, x: anchor.x - Math.cos(anchor.yaw) * fit.shift, y: anchor.y - Math.sin(anchor.yaw) * fit.shift }
-  return rawElements(category, seed, t, a, tuning, view).map((e) => ({ ...e, x: a.x + (e.x - a.x) * fit.k, y: a.y + (e.y - a.y) * fit.k, z: e.z * fit.k, size: e.size * fit.k }))
-}
-
-function rawElements(category: string, seed: string, t: number, anchor: FxAnchor, tuning: Pick<FirstTuning, 'fxSize' | 'fxSpeed'>, view?: FirstView): FxElement[] {
+export function fxElements(category: string, seed: string, t: number, anchor: FxAnchor, tuning: Pick<FirstTuning, 'fxSize' | 'fxSpeed'>): FxElement[] {
   const D = DURATION[category]
   if (D === undefined || t < 0) return []
   const s = t * tuning.fxSpeed // 演出の中の秒（fxSpeed を掛けた）
@@ -112,27 +103,37 @@ function rawElements(category: string, seed: string, t: number, anchor: FxAnchor
   if (u >= 1) return []
   const S = tuning.fxSize
   const rnd = (i: number, j = 0) => unit(seed, i, j)
+  let out: FxElement[] = []
   switch (category) {
     case '人':
-      return doll(s, u, anchor, S, rnd)
+      out = doll(s, u, anchor, S, rnd)
+      break
     case '生物':
-      return leaves(u, anchor, S, rnd)
+      out = leaves(u, anchor, S, rnd)
+      break
     case '現象':
-      return fishes(s, u, anchor, S, rnd)
+      out = fishes(s, u, anchor, S, rnd)
+      break
     case '時間':
-      return clock(s, u, anchor, S, rnd)
+      out = clock(s, u, anchor, S, rnd)
+      break
     case '場所':
-      return house(u, anchor, S, rnd)
+      out = house(u, anchor, S, rnd)
+      break
     case '行動':
-      return arrow(u, anchor, S, rnd)
+      out = arrow(u, anchor, S, rnd)
+      break
     case 'もの':
-      return apple(u, anchor, S, rnd, view)
+      out = apple(u, anchor, S, rnd)
+      break
     case '性質':
-      return prism(s, u, anchor, S, rnd)
+      out = prism(s, u, anchor, S, rnd)
+      break
     case '概念':
-      return lights(s, anchor, S, rnd, seed)
+      out = lights(s, anchor, S, rnd, seed)
+      break
   }
-  return []
+  return out.map((e) => ({ ...e, z: e.z + BASE_LIFT * S }))
 }
 
 type Rnd = (i: number, j?: number) => number
@@ -167,7 +168,7 @@ function leaves(u: number, a: FxAnchor, S: number, rnd: Rnd): FxElement[] {
     const v = clamp01((u - delay) / 0.7) // この葉の落ちる進み
     if (v <= 0) continue
     const ph = rnd(2, i) * TAU
-    const p = around(a, (rnd(3, i) - 0.5) * 4 * S + Math.sin(v * TAU * 1.5 + ph) * 0.5 * S, (rnd(4, i) - 0.5) * 3 * S)
+    const p = around(a, (rnd(3, i) - 0.5) * 2 * S + Math.sin(v * TAU * 1.5 + ph) * 0.2 * S, (rnd(4, i) - 0.5) * 2.4 * S)
     const size = S * 0.5
     const z = size + 2.2 * S * (1 - v) // 根元の高さ（落ち切ると床の上）
     const fig = figureShape('leaf', (k) => unit(`${rnd(5, i)}`, k))
@@ -181,10 +182,10 @@ function fishes(s: number, u: number, a: FxAnchor, S: number, rnd: Rnd): FxEleme
   const dir = rnd(0) < 0.5 ? 1 : -1
   const fig = figureShape('fish', () => 0)
   const parts = partsOf(fig).map((p) => (dir < 0 ? { ...p, pts: mirror(p.pts) } : p)) // 魚は右向き。左へ進むときは鏡
-  const L = S * 3.2
+  const L = S * 0.9
   const out: FxElement[] = []
   for (let i = 0; i < 7; i++) {
-    const along = dir * (-L + 2 * L * u) + ((i % 3) - 1) * 0.55 * S + (rnd(1, i) - 0.5) * 0.3 * S
+    const along = dir * (-L + 2 * L * u) + ((i % 3) - 1) * 0.3 * S + (rnd(1, i) - 0.5) * 0.2 * S
     const p = around(a, along, (rnd(2, i) - 0.5) * 1.4 * S)
     const z = S * (1.3 + ((i * 3) % 5) * 0.3 - 0.4)
     out.push(el(p.x, p.y, z, S * 0.4, fade(u, 0.15, 0.85), parts, [], { rot: 0.14 * Math.sin(s * 9 + i * 1.3) }))
@@ -260,23 +261,9 @@ function arrow(u: number, a: FxAnchor, S: number, rnd: Rnd): FxElement[] {
   return [el(p.x, p.y, S * 1.2 + Math.cos(phi) * dist, size, fade(u, 0.08, 0.6), partsOf(fig), [], { rot: phi - Math.PI / 4 })] // 矢は右上（45°）向きの形
 }
 
-/** 一人称の画面で、点が見える範囲（余白 10%）に入るか */
-function visible(view: FirstView, p: { x: number; y: number; z?: number }): boolean {
-  const q = project3(view, p)
-  return !!q && q.x >= view.size.w * 0.1 && q.x <= view.size.w * 0.9 && q.y >= view.size.h * 0.1 && q.y <= view.size.h * 0.9
-}
-
-/** もの: りんごが、見える範囲の床のランダムな点へ落ち、小さく跳ねて薄れる */
-function apple(u: number, a: FxAnchor, S: number, rnd: Rnd, view?: FirstView): FxElement[] {
-  let r = (rnd(0) - 0.5) * 6 * S
-  let f = (rnd(1) - 0.5) * 4 * S
-  if (view) {
-    for (let k = 0; k < 10 && !visible(view, around(a, r, f)); k++) {
-      r *= 0.7 // 画面の外なら、道の先の点へ寄せる
-      f *= 0.7
-    }
-  }
-  const p = around(a, r, f)
+/** もの: りんごが、その語のまわりのランダムな点へ落ち、小さく跳ねて薄れる */
+function apple(u: number, a: FxAnchor, S: number, rnd: Rnd): FxElement[] {
+  const p = around(a, (rnd(0) - 0.5) * 2.4 * S, (rnd(1) - 0.5) * 2.4 * S)
   const size = S * 0.45
   const fall = 0.55
   const land = size * 0.9 // 床に着いたときの高さ
@@ -319,67 +306,73 @@ function lights(s: number, a: FxAnchor, S: number, rnd: Rnd, seed: string): FxEl
   for (let i = 0; i < n; i++) {
     const v = (s - i * 0.12) / 0.7
     if (v <= 0 || v >= 1) continue
-    const p = around(a, (rnd(1, i) - 0.5) * 4 * S, (rnd(2, i) - 0.5) * 2 * S)
+    const p = around(a, (rnd(1, i) - 0.5) * 2.4 * S, (rnd(2, i) - 0.5) * 1.6 * S)
     const fig = figureShape('light', (k) => unit(`${seed}|l${i}`, k))
     const peak = 0.35
     const grow = smooth(v / peak) // 0.6→1.4 倍に大きくなって、明るくなる
     const fall = 1 - smooth((v - peak) / 0.3) // 山のあと、すぐ縮んで消える（大きな暗い形が残らないように）
     const size = S * 0.5 * (0.6 + 0.8 * grow) * (0.4 + 0.6 * fall)
-    out.push(el(p.x, p.y, S * (0.8 + rnd(3, i) * 1.6), size, Math.min(1, v / 0.15) * fall, partsOf(fig), [], { lift: 0.8 * grow, rot: v * 1.2 }))
+    out.push(el(p.x, p.y, S * (0.6 + rnd(3, i) * 1.2), size, Math.min(1, v / 0.15) * fall, partsOf(fig), [], { lift: 0.8 * grow, rot: v * 1.2 }))
   }
   return out
 }
 
-// ---- 置き場所の調整 ----
+// ---- 出す順番 ----
 
-const FIT_KS = [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4]
-const FIT_SAMPLES = 16
+/** 演出の長さ（秒）。fxSpeed が大きいほど短い */
+const lengthOf = (category: string, tuning: Pick<FirstTuning, 'fxSpeed'>): number => fxDurationMs(category, tuning) / 1000
 
 /**
- * 最後に着くカメラの視点 view で、演出の全体（時間をずらして調べた、画面に写る範囲）が、画面の余白 10% の内側（下は、現在地の語の上）に収まる置き場所を探す。
- * 大きい k（縮め方が小さい）から調べ、収まるもののうち、帯（上の余白〜現在地の語）の真ん中に近い shift を選ぶ。矢は、飛んでいく最後は画面の外へ出てよい（出し始めの 40% まで調べる）。
- * 出し始めに1回だけ呼ぶ（毎コマ呼ばない）
+ * 現在地とつながっている語（targets）の演出を、いつ出すかの時間割。純粋で、同じ seed なら同じ並び。
+ * 語の並びは seed で混ぜる。
+ *  1. 到着（t = 0）と同時に ceil(N/2) 個、2. その演出が全部終わると同時に残りの ceil(残り/2) 個、3. また全部終わると同時に残り全部（空の段は飛ばす）
+ *  4. そのあとは fxGap 秒おいて 1〜2 個（乱数）。出した回数が一番少ない語から、乱数で選ぶ。全部終わって fxGap 秒おいて、次の 1〜2 個。ずっと続ける
+ * 段が「終わる」のは、その段の演出のうち一番長いものが終わったとき。
+ * t（到着からの秒）までに始まったものを返す。activeOnly が true なら、そのうち t でまだ出ているものだけ（毎コマ呼ぶ側が、長く経ったあとの配列を小さく保つため）
  */
-export function fxFit(category: string, seed: string, anchor: FxAnchor, tuning: Pick<FirstTuning, 'fxSize' | 'fxSpeed'>, view: FirstView): FxFit {
-  const D = DURATION[category]
-  if (D === undefined) return { k: 1, shift: 0 }
-  const { w, h } = view.size
-  const uMax = category === '行動' ? 0.4 : 1
-  const base = { r: 0.5, g: 0.5, b: 0.5 }
-  const extent = (fit: FxFit) => {
-    let x0 = Infinity
-    let y0 = Infinity
-    let x1 = -Infinity
-    let y1 = -Infinity
-    for (let i = 0; i < FIT_SAMPLES; i++) {
-      const t = (((i + 0.5) / FIT_SAMPLES) * uMax * D) / tuning.fxSpeed
-      const els = fxElements(category, seed, t, anchor, tuning, view, fit).filter((e) => e.alpha > 0.15) // 薄いときは数えない
-      for (const poly of fxPolys(els, view, base, 0.25, 1)) {
-        for (const [x, y] of poly.pts) {
-          x0 = Math.min(x0, x)
-          y0 = Math.min(y0, y)
-          x1 = Math.max(x1, x)
-          y1 = Math.max(y1, y)
-        }
-      }
+export function fxSchedule(
+  targets: { word: string; category: string }[],
+  seed: string,
+  t: number,
+  tuning: Pick<FirstTuning, 'fxSpeed' | 'fxGap'>,
+  activeOnly = false,
+): FxShow[] {
+  const N = targets.length
+  if (N === 0) return []
+  const order = targets.map((_, i) => i).sort((a, b) => unit(seed, a, 7) - unit(seed, b, 7)) // 混ぜた並び
+  const count = new Array<number>(N).fill(0) // 語ごとに出した回数
+  const out: FxShow[] = []
+  let at = 0 // 次に出す時刻
+  /** 語の並びの番号たち（targets の番号）を、時刻 at に出す。全部終わる時刻（一番長いものの終わり）を返す */
+  const emit = (ids: number[]): number => {
+    let end = at
+    for (const i of ids) {
+      const { word, category } = targets[i]
+      const len = lengthOf(category, tuning)
+      if (!activeOnly || at + len > t) out.push({ word, category, seed: `${seed}|${word}|${count[i]}`, start: at })
+      count[i]++
+      end = Math.max(end, at + len)
     }
-    return x0 <= x1 ? { x0, y0, x1, y1 } : null
+    return end
   }
-  const inside = (b: { x0: number; y0: number; x1: number; y1: number }) => b.x0 >= w * 0.1 && b.x1 <= w * 0.9 && b.y0 >= h * 0.1 && b.y1 <= h * 0.78
-  const shifts = [0, 0.4, 0.8, 1.2, 1.6].map((m) => m * tuning.fxSize)
-  const target = h * 0.45
-  for (const k of FIT_KS) {
-    let best: { fit: FxFit; off: number } | null = null
-    for (const shift of shifts) {
-      const fit = { k, shift }
-      const b = extent(fit)
-      if (!b || !inside(b)) continue
-      const off = Math.abs((b.y0 + b.y1) / 2 - target)
-      if (!best || off < best.off) best = { fit, off }
-    }
-    if (best) return best.fit
+  // 最初の3段（半分 → 残りの半分 → 残り）
+  const a = Math.ceil(N / 2)
+  const b = Math.ceil((N - a) / 2)
+  const waves = [order.slice(0, a), order.slice(a, a + b), order.slice(a + b)]
+  for (const ids of waves) {
+    if (ids.length === 0) continue
+    if (at > t) return out
+    at = emit(ids)
   }
-  return { k: FIT_KS[FIT_KS.length - 1], shift: shifts[shifts.length - 1] }
+  at += tuning.fxGap
+  // そのあと: 1〜2 個ずつ
+  for (let n = 0; at <= t; n++) {
+    const k = Math.min(N, unit(seed, n, 100) < 0.5 ? 1 : 2)
+    const key = (i: number) => count[i] + unit(`${seed}|c${n}`, i, 3) * 0.5 // 回数が少ない順。同じ回数は乱数で
+    const picked = targets.map((_, i) => i).sort((x, y) => key(x) - key(y)).slice(0, k)
+    at = emit(picked) + tuning.fxGap
+  }
+  return out
 }
 
 // ---- 画面の多角形にする ----
@@ -389,7 +382,7 @@ const centroid = (pts: Pt[]): Pt => [pts.reduce((sum, p) => sum + p[0], 0) / pts
 /**
  * 世界の板を、画面の多角形（Poly。画面の px・y は下向き）にする。遠い板から先（近い板が上）。
  * 大きさは、本当の遠近（世界の長さ × focal / depth。label の倍率の範囲には収めない）。
- * 濃さは、板の濃さ × 地平線のフェード × alpha（first.fxAlpha）。base は演出の色、shade は面の明暗の差（vial.facetShade）。カメラの後ろの板は出さない
+ * 濃さは、板の濃さ × 地平線のフェード × alpha（first.fxAlpha）。base は演出の色（板に color があればそちら）、shade は面の明暗の差（vial.facetShade）。カメラの後ろの板は出さない
  */
 export function fxPolys(elements: FxElement[], view: FirstView, base: Rgb, shade: number, alpha: number): Poly[] {
   const items = elements.flatMap((e) => {
@@ -406,9 +399,10 @@ export function fxPolys(elements: FxElement[], view: FirstView, base: Rgb, shade
     const s = Math.sin(e.rot)
     const place = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [p.x + (x * c - y * s) * k, p.y + (x * s + y * c) * k] as const)
     const lw = Math.min(2.2, Math.max(1, k * 0.03)) // 輪郭の太さ（px）
+    const own = e.color ?? base
     for (const part of e.parts) {
       const lift = part.lift ?? e.lift ?? 0
-      const col = lift > 0 ? mix(base, WHITE, lift) : base
+      const col = lift > 0 ? mix(own, WHITE, lift) : own
       const pa = a * (part.a ?? 1)
       const outline = place(part.pts)
       if (part.shaded) {
@@ -418,7 +412,7 @@ export function fxPolys(elements: FxElement[], view: FirstView, base: Rgb, shade
       }
       if (part.stroke !== false) out.push(...strokePolys(outline, lw, rgba(toneColor(col, -1, shade * 2), pa * 0.8), true))
     }
-    const lineBase = e.lift ? mix(base, WHITE, e.lift) : base
+    const lineBase = e.lift ? mix(own, WHITE, e.lift) : own
     for (const l of e.lines) out.push(...strokePolys(place(l.pts), Math.max(1, l.w * k), rgba(toneColor(lineBase, l.tone ?? -1, shade * 2), a)))
   }
   return out

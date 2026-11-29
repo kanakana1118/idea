@@ -6,7 +6,6 @@ import {
   NORTH,
   cameraAt,
   dollyFirst,
-  firstView,
   lerpFirst,
   lookAround,
   overheadCamera,
@@ -15,7 +14,7 @@ import {
   type FirstCamera,
   type FirstLook,
 } from './first'
-import { fxFit, hasFx, type FxAnchor, type FxStart } from './firstFx'
+import { hasFx } from './firstFx'
 import { drawBottles, keptItems, type Bottle, type VialItem } from './vial'
 import type { Tuning } from './tuning'
 import {
@@ -26,6 +25,7 @@ import {
   netScene,
   textCamera,
   homeCamera,
+  connectedWords,
   panBy,
   revealLayout,
   startPositions,
@@ -66,11 +66,17 @@ export type Seal = { work: api.Work; items: VialItem[]; bottle: Bottle }
 type Undo = { picks: api.PickItem[]; cut: string[] }
 /** フラスコに入る演出（生成・続きから）。words は始まりの言葉（粒になる）、work は網（できたら入る。続きからは初めから）。work が null の間は、網を作っている */
 export type Entry = { words: string[]; work: api.Work | null; mode: 'generate' | 'continue' }
-/** 一人称のカテゴリの演出（今出ている1つ）。word は行き先の語、start は出し始めの時刻（performance.now） */
-export type Fx = FxStart & { word: string; start: number }
+/** 演出を出す語（現在地とつながっている語）。x, y はその語の位置（世界の座標。次の語へ進んだあとも、出ている演出が置き場所を忘れないように持つ） */
+export type FxTarget = { word: string; category: string; x: number; y: number }
+/**
+ * 現在地ごとの、カテゴリの演出の流れ。start は到着した時刻（performance.now）、yaw は到着したときのカメラの向き、seed は並びの乱数の種。
+ * stopAt は、次の語へ進み始めた時刻（あとは新しく出さず、出ているものだけ最後まで出す）。前の流れが1つだけ、新しい流れと一緒に残る
+ */
+export type FxRun = { id: number; word: string; targets: FxTarget[]; seed: string; start: number; yaw: number; stopAt?: number }
 /** ピックで伸びている途中の線（辿った線の最後の1本）と、伸び始めた時刻（performance.now） */
 export type Grow = { seg: Segment; start: number }
 
+const NO_RUNS: FxRun[] = []
 const NO_SCENE: NetScene = { markers: [], lines: [], trailLines: [], nearLines: [] }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -107,9 +113,15 @@ export function useIdea(size: Size, tuning: Tuning) {
   const [draft, setDraft] = useState<api.Work | null>(null) // 続きから: 一時ストック（作りかけの作業）
   const [undo, setUndo] = useState<Undo | null>(null) // 「全部外す」の「元に戻す」
   const [grow, setGrow] = useState<Grow | null>(null) // ピックで伸びている途中の線
-  const [fx, setFx] = useState<Fx | null>(null) // 一人称のカテゴリの演出
+  const [fxRuns, setFxRuns] = useState<FxRun[]>([]) // 一人称のカテゴリの演出の流れ（新しいものが後ろ）
   const [entry, setEntry] = useState<Entry | null>(null) // フラスコに入る演出
   const [net, setNet] = useState<Net | null>(null)
+  const netRef = useRef<Net | null>(null) // 最新の網（描き直しを待たずに読みたい、到着の演出の処理が使う）
+  /** 網を置き換える（state と ref の両方） */
+  const setNetBoth = useCallback((n: Net | null) => {
+    netRef.current = n
+    setNet(n)
+  }, [])
   const [busy, setBusy] = useState(false)
   const [camera, setCamera] = useState<Camera>(() => homeCamera([]))
   const cameraRef = useRef(camera)
@@ -122,6 +134,10 @@ export function useIdea(size: Size, tuning: Tuning) {
   const firstCamRef = useRef(firstCam)
   const firstFrame = useRef<number | undefined>(undefined) // 一人称のカメラを動かしている途中の requestAnimationFrame
   const firstGoal = useRef<FirstCamera | null>(null) // 動かしている途中の、行き先
+  const firstStop = useRef<(() => void) | null>(null) // 動かしている途中で止められたときに呼ぶもの（moveFirstTo の onStop）
+  const fxToken = useRef(0) // 演出の「到着」の世代。進み始めたり網を替えたりすると上げて、前の到着の待ち合わせを無かったことにする
+  const fxId = useRef(0)
+  const expanding = useRef(new Map<string, Promise<api.Work | null>>()) // 広げている途中の語（expandWork が返るまで）
   const [health, setHealth] = useState<api.Health | null>(null)
   const [backendDown, setBackendDown] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
@@ -334,9 +350,13 @@ export function useIdea(size: Size, tuning: Tuning) {
   const firstLook = useMemo((): FirstLook => ({ fov: first.fov, pitch: first.pitch, dist: first.dist, lead: first.lead }), [first.fov, first.pitch, first.dist, first.lead])
 
   const stopFirstMove = useCallback(() => {
+    const moving = firstFrame.current !== undefined
     if (firstFrame.current !== undefined) cancelAnimationFrame(firstFrame.current)
     firstFrame.current = undefined
     firstGoal.current = null
+    const onStop = firstStop.current
+    firstStop.current = null
+    if (moving) onStop?.() // 動きの途中で止められた（見回し・次の動き）
   }, [])
 
   const setViewMode = useCallback((mode: ViewMode) => {
@@ -354,9 +374,9 @@ export function useIdea(size: Size, tuning: Tuning) {
     [stopFirstMove],
   )
 
-  /** 一人称のカメラを、ms かけて動かす（M3 の emphasized。動きを減らす設定のときと ms が 0 のときは、すぐ）。終わったら done を呼ぶ */
+  /** 一人称のカメラを、ms かけて動かす（M3 の emphasized。動きを減らす設定のときと ms が 0 のときは、すぐ）。終わったら done を呼ぶ。途中で止められたら onStop を呼ぶ */
   const moveFirstTo = useCallback(
-    (to: FirstCamera, ms: number, done?: () => void) => {
+    (to: FirstCamera, ms: number, done?: () => void, onStop?: () => void) => {
       stopFirstMove()
       if (reducedMotion() || ms <= 0) {
         setFirstCamNow(to)
@@ -366,6 +386,7 @@ export function useIdea(size: Size, tuning: Tuning) {
       const from = firstCamRef.current
       const started = performance.now()
       firstGoal.current = to
+      firstStop.current = onStop ?? null
       const step = (now: number) => {
         const t = Math.min(1, (now - started) / ms)
         const c = lerpFirst(from, to, EASE.emphasized(t))
@@ -376,6 +397,7 @@ export function useIdea(size: Size, tuning: Tuning) {
         } else {
           firstFrame.current = undefined
           firstGoal.current = null
+          firstStop.current = null
           done?.()
         }
       }
@@ -388,6 +410,68 @@ export function useIdea(size: Size, tuning: Tuning) {
 
   /** 今の行き先（動かしている途中ならその行き先、止まっていれば今のカメラ）。ボタン・キーの動きを重ねるときの元 */
   const firstBase = useCallback((): FirstCamera => firstGoal.current ?? firstCamRef.current, [])
+
+  // ---- 一人称のカテゴリの演出の流れ ----
+  /** 今の現在地の流れを「出ているものだけ最後まで」にする（次の語へ進み始めた・現在地が変わった）。世代も上げる */
+  const stopFx = useCallback(() => {
+    fxToken.current++
+    const now = performance.now()
+    setFxRuns((cur) => (cur.some((r) => r.stopAt === undefined) ? cur.map((r) => (r.stopAt === undefined ? { ...r, stopAt: now } : r)) : cur))
+  }, [])
+
+  /** 演出を全部止める（網を替える・三人称へ切り替える・始まりに戻る） */
+  const clearFx = useCallback(() => {
+    fxToken.current++
+    setFxRuns([])
+  }, [])
+
+  /** 現在地（ピックの最後）に着いた: つながっている語（カテゴリのあるもの）で、演出の流れを始める。動きを減らす設定・一人称でないとき・つながる語が無いときは、何もしない */
+  const startFx = useCallback(
+    (work: api.Work, walked: api.PickItem[]) => {
+      const last = walked[walked.length - 1]
+      if (!last || reducedMotion() || viewModeRef.current !== 'first') return
+      const reveal = visibleWords(work.nodes, startPositions(work), walked, lineLength)
+      const categoryOf = new Map(work.nodes.map((n) => [n.text, n.attrs?.category]))
+      const targets = connectedWords(work.nodes, work.edges, reveal, last.word, lineLength).flatMap((word): FxTarget[] => {
+        const category = categoryOf.get(word)
+        const at = reveal.get(word)
+        return hasFx(category) && at ? [{ word, category, x: at.x, y: at.y }] : []
+      })
+      if (targets.length === 0) return
+      const start = performance.now()
+      const run: FxRun = { id: ++fxId.current, word: last.word, targets, seed: Math.random().toString(36).slice(2), start, yaw: firstCamRef.current.yaw }
+      // 出ている前の流れは、最後のものだけ残して「終わりまで」にする（残すのは、新しい流れと合わせて2つまで）
+      setFxRuns((cur) => [...cur.map((r) => (r.stopAt === undefined ? { ...r, stopAt: start } : r)).slice(-1), run])
+    },
+    [lineLength],
+  )
+
+  /**
+   * 到着（現在地へのカメラの動きが終わった・動かずに現在地が変わった）。tk は、到着を待ち始めたときの世代（その間に進み始めたら、何もしない）。
+   * 現在地の語がまだ広げている途中なら、網が返る（失敗する）のを待ってから始める
+   */
+  const arrive = useCallback(
+    (tk: number) => {
+      if (tk !== fxToken.current) return
+      const walked = picksRef.current
+      const word = walked[walked.length - 1]?.word
+      const work = netRef.current?.work
+      if (!word || !work) return
+      const go = (w: api.Work) => {
+        if (tk === fxToken.current) startFx(w, picksRef.current)
+      }
+      const wait = expanding.current.get(word)
+      if (wait) void wait.then((grown) => go(grown ?? netRef.current?.work ?? work))
+      else go(work)
+    },
+    [startFx],
+  )
+
+  /** 今の世代で、カメラの動きの終わり（止められたときも）に到着するための、done と onStop に渡す関数 */
+  const arrivalOf = useCallback(() => {
+    const tk = fxToken.current
+    return () => arrive(tk)
+  }, [arrive])
 
   /** 網を開いたときの、一人称のカメラ（現在地があればそこ、無ければ始まりの言葉たちの真ん中） */
   const firstPose = useCallback(
@@ -409,9 +493,10 @@ export function useIdea(size: Size, tuning: Tuning) {
   const dive = useCallback(
     (work: api.Work, walked: api.PickItem[]) => {
       setFirstCamNow(overheadCamera(cameraRef.current, size, first.fov))
-      moveFirstTo(firstPose(work, walked), first.switchMs)
+      const arrived = arrivalOf() // 降り終わったら、現在地の演出を始める
+      moveFirstTo(firstPose(work, walked), first.switchMs, arrived, arrived)
     },
-    [setFirstCamNow, moveFirstTo, firstPose, size, first.fov, first.switchMs],
+    [setFirstCamNow, moveFirstTo, firstPose, size, first.fov, first.switchMs, arrivalOf],
   )
 
   // デバッグ画面で、見下ろす角度・距離・先を変えたら、今の一人称のカメラにも当てる（その場で効く）
@@ -561,11 +646,12 @@ export function useIdea(size: Size, tuning: Tuning) {
    */
   const openNewWork = useCallback(
     (work: api.Work): api.PickItem[] => {
+      clearFx()
       workIdRef.current = work.id
       picksRef.current = []
       cutRef.current = []
       memoRef.current = ''
-      setNet({ work })
+      setNetBoth({ work })
       setPicksState([])
       setCutState([])
       setMemoState('')
@@ -584,7 +670,7 @@ export function useIdea(size: Size, tuning: Tuning) {
       void refreshHealth()
       return initial
     },
-    [showNotice, refreshHealth, setCameraNow, fitToReveal, openFirst, applyPicks],
+    [showNotice, refreshHealth, setCameraNow, fitToReveal, openFirst, applyPicks, setNetBoth, clearFx],
   )
 
   /**
@@ -601,7 +687,10 @@ export function useIdea(size: Size, tuning: Tuning) {
     try {
       const work = await api.createWork({ words, level, ...netInput(level) })
       if (withEntry) setEntry((cur) => (cur ? { ...cur, work } : cur))
-      else openNewWork(work)
+      else {
+        openNewWork(work)
+        arrive(fxToken.current) // 動きを減らす設定のときは、演出は出ない
+      }
     } catch (e) {
       setEntry(null)
       showNotice(message(e))
@@ -609,7 +698,7 @@ export function useIdea(size: Size, tuning: Tuning) {
     } finally {
       setBusy(false)
     }
-  }, [inputs, homeIndex, level, busy, entry, showNotice, refreshHealth, openNewWork, netInput])
+  }, [inputs, homeIndex, level, busy, entry, showNotice, refreshHealth, openNewWork, netInput, arrive])
 
   /** デバッグ画面の「この数で作り直す」: 確認してから、同じ始まりの言葉・seed・意外さの段で、今の数で網を作り直す（ピックは消える） */
   const rebuild = useCallback(async () => {
@@ -622,19 +711,21 @@ export function useIdea(size: Size, tuning: Tuning) {
       openNewWork(
         await api.createWork({ words: old.start_words, level: old.settings.level, seed: old.seed, ...netInput(old.settings.level) }),
       )
+      arrive(fxToken.current) // 降りる動きは無いので、すぐ現在地の演出を始める
     } catch (e) {
       showNotice(message(e))
     } finally {
       setBusy(false)
     }
-  }, [net, busy, ask, openNewWork, netInput, showNotice])
+  }, [net, busy, ask, openNewWork, netInput, showNotice, arrive])
 
   /** 「始まりに戻る」: 網を閉じて、「続きから／初めから」へ（作りかけはそのまま残る） */
   const restart = useCallback(() => {
+    clearFx()
     stopMove()
     stopFirstMove()
     if (net) setDraft({ ...net.work, picks: picksRef.current, cut: cutRef.current, memo: memoRef.current })
-    setNet(null)
+    setNetBoth(null)
     setUndo(null)
     setGrow(null)
     resetCandidates()
@@ -642,15 +733,16 @@ export function useIdea(size: Size, tuning: Tuning) {
     setHomeIndex(0)
     setLevel(0)
     setScreen('resume')
-  }, [stopMove, stopFirstMove, net, resetCandidates])
+  }, [clearFx, stopMove, stopFirstMove, net, resetCandidates, setNetBoth])
 
   /** 作りかけの網を開く。現在地があれば、そこを中心にする */
   const openDraft = useCallback((draft: api.Work) => {
+    clearFx()
     workIdRef.current = draft.id
     picksRef.current = draft.picks
     cutRef.current = draft.cut
     memoRef.current = draft.memo
-    setNet({ work: draft })
+    setNetBoth({ work: draft })
     setPicksState(draft.picks)
     setCutState(draft.cut)
     setMemoState(draft.memo)
@@ -662,7 +754,7 @@ export function useIdea(size: Size, tuning: Tuning) {
     setCameraNow(at ? { cx: at.x, cy: at.y, scale: 1 } : fitToReveal(draft, []))
     openFirst(draft, draft.picks)
     setScreen('net')
-  }, [setCameraNow, fitToReveal, lineLength, openFirst])
+  }, [setCameraNow, fitToReveal, lineLength, openFirst, setNetBoth, clearFx])
 
   /** 「続きから」: フラスコに入る演出を出してから、作りかけの網を開く（動きを減らす設定のときは、すぐ） */
   const continueDraft = useCallback(() => {
@@ -679,12 +771,14 @@ export function useIdea(size: Size, tuning: Tuning) {
       if (entry.mode === 'continue') {
         openDraft(work)
         if (diveDown) dive(work, work.picks)
+        else arrive(fxToken.current) // 降りる動きを飛ばしたときは、すぐ演出を始める
       } else {
         const walked = openNewWork(work)
         if (diveDown) dive(work, walked)
+        else arrive(fxToken.current)
       }
     },
-    [entry, openDraft, openNewWork, dive],
+    [entry, openDraft, openNewWork, dive, arrive],
   )
 
   /** 「初めから」: 確認してから、作りかけを消して、準備へ */
@@ -804,6 +898,7 @@ export function useIdea(size: Size, tuning: Tuning) {
       applyPicks([...picksRef.current, pick])
       setGrow(seg ? { seg, start: performance.now() } : null) // 辿った線が、前のピックから伸びる
       setUndo(null)
+      stopFx() // 前の現在地の演出は、新しく出さない（出ているものは最後まで）
       if (viewModeRef.current === 'first') {
         // 一人称: 三人称のカメラは、その語を真ん中に合わせておく（切り替えたときに、そのままになるように）。一人称のカメラは、光の道に沿って進む
         setCameraNow({ cx: p.x, cy: p.y, scale: cameraRef.current.scale })
@@ -818,35 +913,34 @@ export function useIdea(size: Size, tuning: Tuning) {
           // 始まりの言葉たちが全部入る所まで引いていたときは、最初のピックで、ふつうの距離に戻る
           ...(prevPick ? {} : { dist: firstLook.dist, lead: firstLook.lead }),
         }
-        moveFirstTo(to, first.moveMs)
-        // カテゴリの演出: 行き先の語のカテゴリ（9種）があるとき、道の先の空間に1回出す（動きを減らす設定では出さない）
-        const category = net?.work.nodes.find((n) => n.text === text)?.attrs?.category
-        if (!reducedMotion() && hasFx(category)) {
-          const anchor: FxAnchor = {
-            x: p.x + Math.cos(to.yaw) * 0.6 * lineLength,
-            y: p.y + Math.sin(to.yaw) * 0.6 * lineLength,
-            yaw: to.yaw,
-          }
-          const seed = Math.random().toString(36).slice(2)
-          const view = firstView(to, size, first.fov, first.fade)
-          // 最後に着くカメラの画面に、全体が収まる置き場所（出し始めに1回だけ探す）
-          setFx({ word: text, category, seed, start: performance.now(), anchor, view, fit: fxFit(category, seed, anchor, first, view) })
-        } else {
-          setFx(null)
-        }
+        // 着いたら（動きの途中で止められたときも）、その語の演出を始める。広げている途中の語は、網が返ってから
+        const arrived = arrivalOf()
+        moveFirstTo(to, first.moveMs, arrived, arrived)
       } else {
         moveCameraTo({ cx: p.x, cy: p.y, scale: cameraRef.current.scale })
       }
       // まだ広げていない言葉は、次の段の言葉を作って、網に足す（作れたら、まわりに出る）
       const work = net?.work
-      if (work && !work.nodes.some((n) => n.parent === text)) {
-        api
+      if (work && !work.nodes.some((n) => n.parent === text) && !expanding.current.has(text)) {
+        const job = api
           .expandWork(work.id, text)
-          .then((grown) => setNet((cur) => (cur && cur.work.id === grown.id ? { ...cur, work: grown } : cur)))
-          .catch((e) => showNotice(message(e)))
+          .then((grown) => {
+            const cur = netRef.current
+            if (cur && cur.work.id === grown.id) setNetBoth({ ...cur, work: grown })
+            return grown
+          })
+          .catch((e) => {
+            showNotice(message(e))
+            return null
+          })
+          .then((grown) => {
+            expanding.current.delete(text)
+            return grown
+          })
+        expanding.current.set(text, job)
       }
     },
-    [net, reveal, applyPicks, moveCameraTo, setCameraNow, firstBase, moveFirstTo, firstLook, first, lineLength, size, showNotice],
+    [net, reveal, applyPicks, moveCameraTo, setCameraNow, firstBase, moveFirstTo, firstLook, first, showNotice, stopFx, arrivalOf, setNetBoth],
   )
 
   // ---- 一人称の操作 ----
@@ -854,11 +948,12 @@ export function useIdea(size: Size, tuning: Tuning) {
   const toggleView = useCallback(() => {
     const work = net?.work
     if (screenRef.current !== 'net' || !work) return
-    setFx(null)
+    clearFx() // 切り替えで演出は止める。三人称 → 一人称は、降り終わったら始める
     if (viewModeRef.current === 'third') {
       setFirstCamNow(overheadCamera(cameraRef.current, size, first.fov))
       setViewMode('first')
-      moveFirstTo(firstPose(work, picksRef.current), first.switchMs)
+      const arrived = arrivalOf()
+      moveFirstTo(firstPose(work, picksRef.current), first.switchMs, arrived, arrived)
     } else {
       const last = picksRef.current[picksRef.current.length - 1]
       const at = last ?? { x: firstCamRef.current.ax, y: firstCamRef.current.ay }
@@ -868,7 +963,7 @@ export function useIdea(size: Size, tuning: Tuning) {
         setViewMode('third')
       })
     }
-  }, [net, size, first.fov, first.switchMs, setFirstCamNow, setViewMode, moveFirstTo, firstPose, setCameraNow])
+  }, [net, size, first.fov, first.switchMs, setFirstCamNow, setViewMode, moveFirstTo, firstPose, setCameraNow, clearFx, arrivalOf])
 
   /** 見回す（一人称のドラッグ）。dx, dy は画面の動き（px）。右へ動かすと左を向き、下へ動かすと見下ろす角度が増える（つかんだ面が、指について来る向き） */
   const lookBy = useCallback(
@@ -899,19 +994,31 @@ export function useIdea(size: Size, tuning: Tuning) {
     [first.dist, firstBase, moveFirstTo, setFirstCamNow],
   )
 
-  /** カテゴリの演出が終わった */
-  const endFx = useCallback(() => setFx(null), [])
+  /** 終わった演出の流れを外す */
+  const dropFxRun = useCallback((id: number) => setFxRuns((cur) => (cur.some((r) => r.id === id) ? cur.filter((r) => r.id !== id) : cur)), [])
 
   /** 線が伸び終わった（または、伸ばさなくなった） */
   const endGrow = useCallback(() => setGrow(null), [])
 
+  /** ピックを（カメラを動かさずに）入れ替えたあと: 現在地の語が変わっていたら、前の演出は新しく出さず、新しい現在地の演出をすぐ始める（before は入れ替える前の現在地） */
+  const changedCurrent = useCallback(
+    (before: string | undefined) => {
+      if (picksRef.current[picksRef.current.length - 1]?.word === before) return
+      stopFx()
+      arrive(fxToken.current)
+    },
+    [stopFx, arrive],
+  )
+
   /** ピックの一覧の ×: その1回分のピックだけ外す（前後がつながる。カメラは動かさない） */
   const removePick = useCallback(
     (index: number) => {
+      const before = picksRef.current[picksRef.current.length - 1]?.word
       applyPicks(picksRef.current.filter((_, i) => i !== index))
       setUndo(null)
+      changedCurrent(before)
     },
-    [applyPicks],
+    [applyPicks, changedCurrent],
   )
 
   /** 「全部外す」: 確認してから、全部外す（「元に戻す」を出す） */
@@ -921,15 +1028,18 @@ export function useIdea(size: Size, tuning: Tuning) {
     const before = { picks: picksRef.current, cut: cutRef.current }
     applyPicks([])
     setUndo(before)
-  }, [applyPicks, ask])
+    changedCurrent(before.picks[before.picks.length - 1]?.word)
+  }, [applyPicks, ask, changedCurrent])
 
   /** 「元に戻す」: 全部外す前のピックと外した語に戻す */
   const undoClear = useCallback(() => {
     if (!undo) return
+    const before = picksRef.current[picksRef.current.length - 1]?.word
     applyPicks(undo.picks)
     applyCut(undo.cut)
     setUndo(null)
-  }, [undo, applyPicks, applyCut])
+    changedCurrent(before)
+  }, [undo, applyPicks, applyCut, changedCurrent])
 
   // ---- 削る ----
   /** 削る対象: ピックの言葉を、同じ言葉は1つにして、最初にピックした順に並べたもの */
@@ -1032,11 +1142,12 @@ export function useIdea(size: Size, tuning: Tuning) {
   /** 完成した作業を、完成品のページに移す（作りかけは片付ける） */
   const finishComplete = useCallback(
     (work: api.Work) => {
+      clearFx()
       workIdRef.current = null
       picksRef.current = []
       cutRef.current = []
       memoRef.current = ''
-      setNet(null)
+      setNetBoth(null)
       setDraft(null)
       setPicksState([])
       setCutState([])
@@ -1050,7 +1161,7 @@ export function useIdea(size: Size, tuning: Tuning) {
       returnTo.current = 'prep'
       showResult(work)
     },
-    [showResult, resetCandidates],
+    [showResult, resetCandidates, setNetBoth, clearFx],
   )
 
   /** 削る画面の「完成」: 瓶を選ぶ窓（確認つき）→ 保存の順番待ちが終わるのを待って、完成品にする → 密閉の演出 */
@@ -1168,8 +1279,8 @@ export function useIdea(size: Size, tuning: Tuning) {
     vialTuning: tuning.vial,
     entry,
     finishEntry,
-    fx: screen === 'net' && viewMode === 'first' ? fx : null, // 一人称の網のときだけ（三人称・削る・準備では出さない。古いものは、戻ったとき、終わった扱いで消える）
-    endFx,
+    fxRuns: screen === 'net' && viewMode === 'first' && !reducedMotion() ? fxRuns : NO_RUNS, // 一人称の網のときだけ（三人称・削る・準備では出さない。動きを減らす設定でも出さない）
+    dropFxRun,
     toggleView,
     lookBy,
     turnBy,

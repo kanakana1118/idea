@@ -314,6 +314,39 @@ export type NetSceneInput = {
 }
 export type NetScene = { markers: Marker[]; lines: LineGroup[]; trailLines: Segment[]; nearLines: Segment[] }
 
+/**
+ * 網の線として描く辺か（netScene の線と、connectedWords が同じものを使う）。両端が出ている木の線だけ。
+ * 始まりの言葉どうしの線はいつも出す。長い線は描かない（辿っても、1段目の長さを保つ）
+ */
+export function shownEdge(nodes: Work['nodes'], reveal: Map<string, Point>, lineLength: number): (e: WorkEdge) => boolean {
+  const edgeCap = maxEdge(lineLength)
+  const depthOf = new Map(nodes.map((n) => [n.text, n.depth]))
+  const firstParent = new Map(nodes.map((n) => [n.text, n.parent]))
+  return (e) => {
+    if (!reveal.has(e.parent) || !reveal.has(e.child)) return false
+    const dp = depthOf.get(e.parent) ?? 0
+    const dc = depthOf.get(e.child) ?? 0
+    if (dp === 0 && dc === 0) return true
+    const a = reveal.get(e.parent)
+    const b = reveal.get(e.child)
+    if (!a || !b || Math.hypot(a.x - b.x, a.y - b.y) > edgeCap) return false
+    return firstParent.get(e.child) === e.parent
+  }
+}
+
+/** 現在地から網の線が出ている語（両方向。補助線・辿った線だけでつながる語は入らない）。出てきた順で、同じ語は1つ */
+export function connectedWords(nodes: Work['nodes'], edges: Work['edges'], reveal: Map<string, Point>, current: string, lineLength: number): string[] {
+  const isShown = shownEdge(nodes, reveal, lineLength)
+  const out = new Set<string>()
+  for (const e of edges) {
+    if (e.parent !== current && e.child !== current) continue
+    if (!isShown(e)) continue
+    out.add(e.parent === current ? e.child : e.parent)
+  }
+  out.delete(current)
+  return [...out]
+}
+
 /** 網に描くもの（言葉・網の線・辿った線・始まりの言葉への補助線）を決める */
 export function netScene(i: NetSceneInput): NetScene {
   const { nodes, edges, picks, reveal, current, levels, startFont, wordFont, lineLength, widthMin, widthMax, chroma } = i
@@ -348,19 +381,7 @@ export function netScene(i: NetSceneInput): NetScene {
   const markers = ranked.map((r) => r.m)
 
   // 網の線: 両端が出ている木の線だけ。太さの段は、全部の線で数える
-  const edgeCap = maxEdge(lineLength)
-  const depthOf = new Map(nodes.map((n) => [n.text, n.depth]))
-  const firstParent = new Map(nodes.map((n) => [n.text, n.parent]))
-  const isShown = (e: WorkEdge) => {
-    if (!reveal.has(e.parent) || !reveal.has(e.child)) return false
-    const dp = depthOf.get(e.parent) ?? 0
-    const dc = depthOf.get(e.child) ?? 0
-    if (dp === 0 && dc === 0) return true // 始まりの言葉どうしの線は、いつも出す
-    const a = reveal.get(e.parent)
-    const b = reveal.get(e.child)
-    if (!a || !b || Math.hypot(a.x - b.x, a.y - b.y) > edgeCap) return false // 長い線は描かない（辿っても、1段目の長さを保つ）
-    return firstParent.get(e.child) === e.parent // 木の線だけ
-  }
+  const isShown = shownEdge(nodes, reveal, lineLength)
   const groups = new Map<number, number[]>()
   edges.forEach((e, idx) => {
     if (!isShown(e)) return
