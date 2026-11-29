@@ -7,7 +7,7 @@
 
 ---
 
-## 2026-11-29 18:55〜20:10　kanakana1118（kanakana1118 の PC・Claude Code。実装は Sonnet 5.5）
+## 2026-11-29 18:55〜20:10　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code。実装は Sonnet 5.5）
 
 - やったこと: 018 準備画面の絞り込み。バックエンドは `filters.py`・`POST /api/works` の `filter`・`POST /api/words/count`。画面は準備のたためる欄（filter chip・見出しの行に残る語数・0語は生成不可）。仕様書 [docs/specs/018-prep-filter.md](specs/018-prep-filter.md)・計画 `docs/plan/20261129-1855_018-prep-filter.md`
 - 決まったこと（ユーザーの指示）: 今の200語のまま作る・属性の無い語は外す・絞れるのはカテゴリ（9）・4元素・色相・感情・たためる欄に chip・0語は生成不可・残る語数は欄を閉じても見える
