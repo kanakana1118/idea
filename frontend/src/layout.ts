@@ -27,8 +27,11 @@ export type Marker = {
   /** 属性の色。ピックした語のまわりの光の色（文字は color の読みやすい色のまま） */
   glow?: Rgb | null
 }
-/** 線分（星座の線・始まりの言葉への線） */
-export type Segment = { x1: number; y1: number; x2: number; y2: number; width: number; alpha: number; to?: string }
+/**
+ * 線分（星座の線・始まりの言葉への線）。to は行き先の語、from は前の語（辿った線）。
+ * u1・u2 は、元の辿った線（前の語 → 次の語）の上の位置（0〜1。省くと 0〜1。形を変えた線の1つの部分が、元の線のどこかを表す。一人称の色のグラデーションに使う）
+ */
+export type Segment = { x1: number; y1: number; x2: number; y2: number; width: number; alpha: number; to?: string; from?: string; u1?: number; u2?: number }
 /** 文字の間引き方: N 個に1個（拡大率で決まる）／重ならないものだけ出す（画面の上で重なる文字を点にする） */
 export type LabelMode = 'step' | 'free' | 'all'
 
@@ -379,7 +382,7 @@ export function netScene(i: NetSceneInput): NetScene {
     const a = picks[k - 1]
     const b = picks[k]
     if (a.word === b.word) continue
-    trailLines.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, width: TRAIL_WIDTH, alpha: TRAIL_ALPHA, to: b.word })
+    trailLines.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, width: TRAIL_WIDTH, alpha: TRAIL_ALPHA, to: b.word, from: a.word })
   }
   // 始まりの言葉への線: 出ている言葉が、始まりの言葉と一定以上に近いとき、その始まりの言葉へ（戻りやすくする）
   const nearLines: Segment[] = []
@@ -417,24 +420,39 @@ export function segmentGroups(segments: Segment[]): LineGroup[] {
   return [...groups.values()].map((g) => ({ width: g.width, alpha: g.alpha, coords: Float32Array.from(g.coords) }))
 }
 
-/** 画面に描く文字（sx, sy は画面の px。中心） */
-export type LabelDraw = Pick<Marker, 'text' | 'font' | 'bold' | 'color' | 'alpha' | 'tint' | 'glow'> & { sx: number; sy: number }
+/** 写した点（画面の px・奥行き・大きさの倍率・濃さ）。三人称は、倍率 1・濃さ 1・奥行き 0 */
+export type Projected = { x: number; y: number; depth: number; scale: number; alpha: number }
+/** 世界の点を画面へ写す関数。画面に出せない（カメラの後ろなど）ときは null */
+export type Projector = (p: Point) => Projected | null
+
+/** 三人称（真上から見るカメラ）の写し方 */
+export function flatProjector(cam: Camera, size: Size): Projector {
+  return (p) => {
+    const s = toScreen(p, cam, size)
+    return { x: s.x, y: s.y, depth: 0, scale: 1, alpha: 1 }
+  }
+}
+
+/** 画面に描く文字（sx, sy は画面の px。中心）。scale は大きさの倍率・depth は奥行き（一人称。省くと 1・0） */
+export type LabelDraw = Pick<Marker, 'text' | 'font' | 'bold' | 'color' | 'alpha' | 'tint' | 'glow'> & { sx: number; sy: number; scale?: number; depth?: number }
 /** 画面に描く点（間引いた言葉） */
-export type DotDraw = { sx: number; sy: number; alpha: number; tint?: Rgb | null; glow?: Rgb | null }
-/** お気に入りの荷札（sx, sy は、紐の付け根。画面の px。形は gl/view.ts） */
-export type TagDraw = { sx: number; sy: number; alpha: number }
+export type DotDraw = { sx: number; sy: number; alpha: number; tint?: Rgb | null; glow?: Rgb | null; scale?: number; depth?: number }
+/** お気に入りの荷札（sx, sy は、紐の付け根。画面の px。形は gl/view.ts。scale は大きさの倍率） */
+export type TagDraw = { sx: number; sy: number; alpha: number; scale?: number }
 export const TAG_W = 9 // 荷札の幅（px）
 export const TAG_H = 12 // 荷札の高さ
 export const TAG_STRING = 6 // 紐の長さ（付け根から札の上まで）
 
 /** 文字の言葉の荷札の付け根: 文字の右下の角（文字の四角は余白を12px含むので、その分を引く） */
-export function labelTag(l: Pick<LabelDraw, 'text' | 'font' | 'sx' | 'sy' | 'alpha'>): TagDraw {
-  return { sx: l.sx + (wordSize(l.text, l.font).w - 12) / 2, sy: l.sy + l.font * 0.4, alpha: l.alpha }
+export function labelTag(l: Pick<LabelDraw, 'text' | 'font' | 'sx' | 'sy' | 'alpha' | 'scale'>): TagDraw {
+  const k = l.scale ?? 1
+  return { sx: l.sx + ((wordSize(l.text, l.font).w - 12) / 2) * k, sy: l.sy + l.font * 0.4 * k, alpha: l.alpha, scale: k }
 }
 
 /** 点の言葉の荷札の付け根: 点の右下 */
 export function dotTag(d: DotDraw): TagDraw {
-  return { sx: d.sx + DOT_RADIUS * 0.7, sy: d.sy + DOT_RADIUS * 0.7, alpha: d.alpha }
+  const k = d.scale ?? 1
+  return { sx: d.sx + DOT_RADIUS * 0.7 * k, sy: d.sy + DOT_RADIUS * 0.7 * k, alpha: d.alpha, scale: k }
 }
 
 /** 画面に描いた言葉（押したときの当たり判定に使う。x, y は中心、w, h は四角の大きさ。画面の px） */
@@ -471,6 +489,8 @@ function claim(grid: Map<number, Rect[]>, r: Rect): boolean {
  * 現在地・始まりの言葉は、重なっていてもなるべく出す。「N個に1個」は番号で決める。
  * 「重ならないものだけ」は、場所を取る順（markers の順）に、重ならなければ出す。「全部表示」は、重なっても全部を文字にする。
  * labels は markers の順（強い言葉が先）
+ * project を渡すと（一人称）、その写し方で位置・大きさの倍率・濃さを決める（写せない言葉は落とす）。文字の四角・荷札は倍率をかけ、
+ * 濃さは言葉の濃さに掛ける。labels は近い順（近い言葉が先＝上に重なる）に並べ、「N個に1個」は使わない。省くと三人称（今の真上のカメラ）
  */
 export function planLabels(
   markers: Marker[],
@@ -478,17 +498,24 @@ export function planLabels(
   size: Size,
   labelMode: LabelMode,
   favorites?: ReadonlySet<string>, // お気に入りの言葉には、荷札を付ける
+  project?: Projector,
 ): { labels: LabelDraw[]; dots: DotDraw[]; hits: Hit[]; tags: TagDraw[] } {
-  const step = labelStep(cam.scale)
+  const proj = project ?? flatProjector(cam, size)
+  const step = project ? 1 : labelStep(cam.scale)
   const taken = new Map<number, Rect[]>()
   const labels: LabelDraw[] = []
   const dots: DotDraw[] = []
   const hits: Hit[] = []
   const tags: TagDraw[] = []
   for (const m of markers) {
-    const { x: sx, y: sy } = toScreen(m, cam, size)
+    const at = proj(m)
+    if (!at) continue
+    const { x: sx, y: sy, scale, depth } = at
+    const alpha = m.alpha * at.alpha
+    if (alpha <= 0.004) continue
     if (sx < -100 || sx > size.w + 100 || sy < -30 || sy > size.h + 30) continue
-    const box = wordSize(m.text, m.font)
+    const base = wordSize(m.text, m.font)
+    const box = { w: base.w * scale, h: base.h * scale }
     const always = m.current || m.start
     const show =
       labelMode === 'all'
@@ -497,17 +524,26 @@ export function planLabels(
           ? claim(taken, { x: sx, y: sy, w: box.w, h: box.h }) || m.current
           : always || showsLabel(m, step)
     if (show) {
-      const label = { text: m.text, font: m.font, bold: m.bold, color: m.color, alpha: m.alpha, sx, sy, tint: m.tint, glow: m.glow }
+      const label: LabelDraw = { text: m.text, font: m.font, bold: m.bold, color: m.color, alpha, sx, sy, tint: m.tint, glow: m.glow }
+      if (project) {
+        label.scale = scale
+        label.depth = depth
+      }
       labels.push(label)
       hits.push({ text: m.text, x: sx, y: sy, w: box.w, h: box.h })
       if (favorites?.has(m.text)) tags.push(labelTag(label))
     } else {
-      const dot = { sx, sy, alpha: m.alpha, tint: m.tint, glow: m.glow }
+      const dot: DotDraw = { sx, sy, alpha, tint: m.tint, glow: m.glow }
+      if (project) {
+        dot.scale = scale
+        dot.depth = depth
+      }
       dots.push(dot)
-      hits.push({ text: m.text, x: sx, y: sy, w: DOT_HIT * 2, h: DOT_HIT * 2 })
+      hits.push({ text: m.text, x: sx, y: sy, w: DOT_HIT * 2 * scale, h: DOT_HIT * 2 * scale })
       if (favorites?.has(m.text)) tags.push(dotTag(dot))
     }
   }
+  if (project) labels.sort((a, b) => (a.depth ?? 0) - (b.depth ?? 0)) // 近い言葉を上に（先頭が上）
   return { labels, dots, hits, tags }
 }
 
@@ -546,12 +582,14 @@ export function toolAnchor(hits: Hit[], word: string | null): Point | null {
 /** 辿った線が1本増えたときの、その1本（前のピック → 新しいピック）。前が無いとき・同じ言葉のときは null（線は引かない） */
 export function grownSegment(prev: PickItem | undefined, next: PickItem): Segment | null {
   if (!prev || prev.word === next.word) return null
-  return { x1: prev.x, y1: prev.y, x2: next.x, y2: next.y, width: TRAIL_WIDTH, alpha: TRAIL_ALPHA, to: next.word }
+  return { x1: prev.x, y1: prev.y, x2: next.x, y2: next.y, width: TRAIL_WIDTH, alpha: TRAIL_ALPHA, to: next.word, from: prev.word }
 }
 
 /** 線を、始点から t（0〜1）の分だけ伸ばしたもの */
 export function partSegment(seg: Segment, t: number): Segment {
-  return { ...seg, x2: seg.x1 + (seg.x2 - seg.x1) * t, y2: seg.y1 + (seg.y2 - seg.y1) * t }
+  const u1 = seg.u1 ?? 0
+  const u2 = seg.u2 ?? 1
+  return { ...seg, x2: seg.x1 + (seg.x2 - seg.x1) * t, y2: seg.y1 + (seg.y2 - seg.y1) * t, u1, u2: u1 + (u2 - u1) * t }
 }
 
 // ---- 011 削る「黄」: 星座を大きく置き、重なる言葉を星ごと押し広げる ----

@@ -1,5 +1,5 @@
 // 線。太さ（画面の px）・濃さが同じ線を、1つの LineSegments2 にまとめる。
-import { SRGBColorSpace } from 'three'
+import { Color, SRGBColorSpace } from 'three'
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js'
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js'
@@ -10,11 +10,19 @@ import type { Rgba } from './color'
 
 /** 線の色の名前（CSS の変数に対応する） */
 export type LineColor = 'line' | 'accent'
-/** tint は、混ぜる属性の色。tintMix（0〜1）は、その混ぜる強さ（省くと、色は変えない） */
-export type LineBatch = LineGroup & { color: LineColor; tint?: Rgb; tintMix?: number }
+/**
+ * tint は、混ぜる属性の色。tintMix（0〜1）は、その混ぜる強さ（省くと、色は変えない）。
+ * worldWidth は、太さを世界の座標の長さで決める（省くと、width を画面の px で。一人称の光の道は、奥ほど細く見える）。
+ * tints は、線ごとの両端の色（1本につき [r, g, b, k, r, g, b, k]。r, g, b は sRGB の 0〜1、k は混ぜるか 0〜1。
+ * 基本の色に、k × tintMix だけ混ぜる。端から端へのグラデーションになる）。tint とは一緒に使わない
+ */
+export type LineBatch = LineGroup & { color: LineColor; tint?: Rgb; tintMix?: number; worldWidth?: number; tints?: Float32Array }
 
-/** shadow は 2.5D の影の線（同じ形の線を、右下に 1px ずらして、暗い色で下に敷く。作るのは、2.5D にしたときだけ） */
-export type LineObject = { mesh: LineSegments2; batch: LineBatch; shadow?: LineSegments2 }
+/**
+ * shadow は 2.5D の影の線（同じ形の線を、右下に 1px ずらして、暗い色で下に敷く。作るのは、2.5D にしたときだけ）。
+ * colorKey は、頂点の色を作ったときの基本の色（tints のある線だけ。変わったときだけ作り直す）
+ */
+export type LineObject = { mesh: LineSegments2; batch: LineBatch; shadow?: LineSegments2; colorKey?: string }
 
 const SHADOW_ALPHA = 0.6 // 影の線の濃さ（線の濃さに掛ける）
 
@@ -30,28 +38,30 @@ export function makeLineObject(batch: LineBatch, order: number): LineObject {
   }
   const geometry = new LineSegmentsGeometry()
   geometry.setPositions(pos)
-  const material = new LineMaterial({
-    linewidth: batch.width,
-    worldUnits: false,
-    transparent: true,
-    depthTest: false,
-    depthWrite: false,
-  })
+  const material = lineMaterial(batch, batch.worldWidth !== undefined)
   const mesh = new LineSegments2(geometry, material)
   mesh.frustumCulled = false
   mesh.renderOrder = order
   return { mesh, batch }
 }
 
-/** 影の線を作る（形は、本体の線と同じものを使い回す） */
-export function makeShadow(obj: LineObject, order: number): LineSegments2 {
+/** 線の素材。fog は、一人称で scene.fog があるときに、遠くを背景の色へ消す（三人称は scene.fog が無いので、何も起きない） */
+function lineMaterial(batch: LineBatch, worldUnits: boolean): LineMaterial {
   const material = new LineMaterial({
-    linewidth: obj.batch.width,
-    worldUnits: false,
+    linewidth: batch.worldWidth ?? batch.width,
+    worldUnits,
     transparent: true,
     depthTest: false,
     depthWrite: false,
+    vertexColors: batch.tints !== undefined, // グラデーション（頂点ごとの色）
   })
+  material.fog = true
+  return material
+}
+
+/** 影の線を作る（形は、本体の線と同じものを使い回す） */
+export function makeShadow(obj: LineObject, order: number): LineSegments2 {
+  const material = lineMaterial(obj.batch, obj.batch.worldWidth !== undefined)
   const mesh = new LineSegments2(obj.mesh.geometry, material)
   mesh.frustumCulled = false
   mesh.renderOrder = order
@@ -64,25 +74,65 @@ export function makeShadow(obj: LineObject, order: number): LineSegments2 {
  */
 export function styleLineObject(obj: LineObject, rgba: Rgba, resolution: { w: number; h: number }, shade: number | null = null, scale = 1) {
   const m = obj.mesh.material
-  const { tint, tintMix } = obj.batch
+  const { tint, tintMix, tints } = obj.batch
   const k = tint && tintMix ? Math.min(1, Math.max(0, tintMix)) : 0
   const color = {
     r: rgba.r + ((tint?.r ?? 0) - rgba.r) * k,
     g: rgba.g + ((tint?.g ?? 0) - rgba.g) * k,
     b: rgba.b + ((tint?.b ?? 0) - rgba.b) * k,
   }
-  m.color.setRGB(color.r, color.g, color.b, SRGBColorSpace)
+  if (tints) {
+    // 頂点ごとの色（基本の色に、属性の色を混ぜたもの）。素材の色は白にして、頂点の色をそのまま出す。基本の色か線が変わったときだけ作る
+    const mix = Math.min(1, Math.max(0, tintMix ?? 1))
+    const key = `${rgba.r}|${rgba.g}|${rgba.b}|${mix}`
+    if (obj.colorKey !== key) {
+      obj.colorKey = key
+      obj.mesh.geometry.setColors(vertexColors(tints, rgba, mix))
+    }
+    m.color.setRGB(1, 1, 1)
+  } else {
+    m.color.setRGB(color.r, color.g, color.b, SRGBColorSpace)
+  }
   m.opacity = rgba.a * obj.batch.alpha
   m.resolution.set(resolution.w, resolution.h)
   const sh = obj.shadow
   if (!sh) return
   sh.visible = shade !== null
   if (shade === null) return
-  const dark = toneColor(color, -1, shade)
-  sh.material.color.setRGB(dark.r, dark.g, dark.b, SRGBColorSpace)
+  if (tints) {
+    // 影の線は、同じ頂点の色に、暗さを掛ける（toneColor の暗い面は、黒へ寄せる＝色を (1 - shade × 1.1) 倍にするのと同じ）
+    const dark = 1 - Math.min(1, shade * 1.1)
+    sh.material.color.setRGB(dark, dark, dark, SRGBColorSpace)
+  } else {
+    const dark = toneColor(color, -1, shade)
+    sh.material.color.setRGB(dark.r, dark.g, dark.b, SRGBColorSpace)
+  }
   sh.material.opacity = m.opacity * SHADOW_ALPHA
   sh.material.resolution.set(resolution.w, resolution.h)
   sh.position.set(1 / scale, -1 / scale, 0) // 画面の右下へ 1px（three の y は上向き）
+}
+
+const tmpColor = new Color()
+
+/** tints（線ごとに [r, g, b, k, r, g, b, k]）から、頂点の色（線ごとに rgb, rgb。three の作業用の色空間）を作る */
+function vertexColors(tints: Float32Array, base: Rgba, mix: number): Float32Array {
+  const out = new Float32Array((tints.length / 8) * 6)
+  for (let i = 0, o = 0; i < tints.length; i += 8, o += 6) {
+    for (let end = 0; end < 2; end++) {
+      const t = i + end * 4
+      const w = tints[t + 3] * mix // 属性の色を混ぜる強さ
+      tmpColor.setRGB(
+        base.r + (tints[t] - base.r) * w,
+        base.g + (tints[t + 1] - base.g) * w,
+        base.b + (tints[t + 2] - base.b) * w,
+        SRGBColorSpace,
+      )
+      out[o + end * 3] = tmpColor.r
+      out[o + end * 3 + 1] = tmpColor.g
+      out[o + end * 3 + 2] = tmpColor.b
+    }
+  }
+  return out
 }
 
 export function disposeLineObject(obj: LineObject) {

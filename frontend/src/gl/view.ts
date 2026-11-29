@@ -1,6 +1,7 @@
 // Three.js の描画の入れ物。React は知らない（描くだけ）。
 // 2つの層を重ねて描く: 世界の層（線。カメラの拡大縮小・移動に従う）と、画面の層（文字と点。拡大率によらず同じ大きさ）。
-// どちらも真上から見る OrthographicCamera。座標は、世界も画面も y が下向き。three の y は上向きなので、符号を逆にして置く。
+// 画面の層は、いつも OrthographicCamera。世界の層は、三人称では真上から見る OrthographicCamera、一人称（Frame の view3）では
+// PerspectiveCamera と霧（Fog）。座標は、世界も画面も y が下向き。three の y は上向きなので、符号を逆にして置く。
 import {
   AdditiveBlending,
   BufferGeometry,
@@ -9,6 +10,7 @@ import {
   Color,
   DoubleSide,
   Float32BufferAttribute,
+  Fog,
   InstancedMesh,
   Matrix4,
   Mesh,
@@ -16,6 +18,7 @@ import {
   NormalBlending,
   OrthographicCamera,
   Path,
+  PerspectiveCamera,
   PlaneGeometry,
   SRGBColorSpace,
   Scene,
@@ -27,6 +30,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { needsHalo, type AttrTuning, type Rgb } from '../attrColor'
 import type { ParticleDraw } from '../effects'
 import { fanFaces, regularPolygon, splitFlames, toneColor, type Pt, type Tone } from '../facets'
+import { pixelsPerUnit, type FirstView } from '../first'
 import { SELL_FILL_PATH } from '../icons'
 import type { LookTuning } from '../tuning'
 import { DOT_RADIUS, TAG_H, TAG_STRING, TAG_W, wordSize, type Camera, type DotDraw, type LabelDraw, type Size, type TagDraw } from '../layout'
@@ -63,7 +67,8 @@ const ORDER_TEXT = 200000
 
 export type Frame = {
   size: Size
-  camera: Camera // 世界の層のカメラ（線）
+  camera: Camera // 世界の層のカメラ（線）。三人称。view3 があるときは使わない
+  view3?: FirstView // 一人称の視点（省くと、camera の真上のカメラ）。あれば、世界の層を PerspectiveCamera と霧で描く
   labels: LabelDraw[] // 強い言葉が先。弱い言葉を先に描いて、強い言葉を上にする
   dots: DotDraw[]
   tags?: TagDraw[] // お気に入りの荷札（省くと無し）
@@ -71,6 +76,7 @@ export type Frame = {
   particles?: ParticleDraw[] // 粒子（省くと無し）
 }
 
+const ALPHA_STEPS = 20 // 点・荷札の濃さを、1/20 の刻みにそろえる（InstanceLayer）
 const DOT_HALO_RADIUS = DOT_RADIUS * 2.4 // 背景に沈む点の淡い輪の半径（px）
 const DOT_HALO_ALPHA = 0.6 // 輪の濃さ（輪郭光の濃さに掛ける）
 
@@ -160,7 +166,7 @@ function makeSymbolTexture(): CanvasTexture {
 /** 炎を、明るい面・暗い面の2つの塗りに分ける（2.5D） */
 function facetFills(batches: FillBatch[]): FillBatch[] {
   return batches.flatMap((b) => {
-    const { bright, dark } = splitFlames(b.tris)
+    const { bright, dark } = splitFlames(b.tris, b.dim === 3 ? 3 : 2)
     return [
       { ...b, tris: bright, tone: 1 as Tone },
       { ...b, tris: dark, tone: -1 as Tone },
@@ -188,13 +194,18 @@ class InstanceLayer {
     this.map = map
   }
 
-  /** items は、位置・濃さ・（あれば）その1つだけの色。base は、色の無い item の色と、全体の濃さ（base.a） */
-  draw(items: { sx: number; sy: number; alpha: number; color?: Rgb | null }[], base: Rgba) {
+  /**
+   * items は、位置・濃さ・（あれば）大きさの倍率・（あれば）その1つだけの色。base は、色の無い item の色と、全体の濃さ（base.a）。
+   * 濃さは 1/ALPHA_STEPS の刻みにそろえて、同じ濃さのものを1つの InstancedMesh にまとめる（一人称で、濃さがばらばらでも、数が増えすぎないように）
+   */
+  draw(items: { sx: number; sy: number; alpha: number; scale?: number; color?: Rgb | null }[], base: Rgba) {
     const byAlpha = new Map<number, typeof items>()
     for (const d of items) {
-      const list = byAlpha.get(d.alpha)
+      const alpha = Math.round(d.alpha * ALPHA_STEPS) / ALPHA_STEPS
+      if (alpha <= 0) continue
+      const list = byAlpha.get(alpha)
       if (list) list.push(d)
-      else byAlpha.set(d.alpha, [d])
+      else byAlpha.set(alpha, [d])
     }
     for (const [alpha, mesh] of this.meshes) if (!byAlpha.has(alpha)) mesh.count = 0
     for (const [alpha, list] of byAlpha) {
@@ -219,7 +230,8 @@ class InstanceLayer {
       }
       list.forEach((d, i) => {
         const c = d.color ?? base
-        mesh.setMatrixAt(i, this.matrix.makeTranslation(d.sx, -d.sy, 0))
+        const k = d.scale ?? 1
+        mesh.setMatrixAt(i, this.matrix.makeScale(k, k, 1).setPosition(d.sx, -d.sy, 0))
         mesh.setColorAt(i, this.color.setRGB(c.r, c.g, c.b, SRGBColorSpace)) // 色は1つずつ（素材の色は白のまま）
       })
       mesh.count = list.length
@@ -389,6 +401,8 @@ export class GlView {
   private world = new Scene()
   private screen = new Scene()
   private worldCam = new OrthographicCamera(-1, 1, 1, -1, 0.1, 100)
+  private perspCam = new PerspectiveCamera(60, 1, 1, 1000) // 一人称の世界のカメラ
+  private fog = new Fog(0x000000, 1, 2) // 一人称の霧（色は背景）
   private screenCam = new OrthographicCamera(0, 1, 0, -1, 0.1, 100)
   private lines: LineObject[] = []
   private batches: LineBatch[] | null = null
@@ -545,15 +559,35 @@ export class GlView {
 
   /** 1回描く */
   render(frame: Frame) {
-    const { size, camera, labels, dots } = frame
+    const { size, camera, labels, dots, view3 } = frame
     this.fit(size)
-    // 世界のカメラ: 見える範囲を、カメラの中心と拡大率から決める
-    const hw = size.w / 2 / camera.scale
-    const hh = size.h / 2 / camera.scale
-    Object.assign(this.worldCam, { left: -hw, right: hw, top: hh, bottom: -hh })
-    this.worldCam.position.x = camera.cx
-    this.worldCam.position.y = -camera.cy
-    this.worldCam.updateProjectionMatrix()
+    const bg = readColor('--bg', '#0b0d14')
+    if (view3) {
+      // 一人称: 世界のカメラは、目の位置から前を見る PerspectiveCamera（向きの上は view3.u）。遠くは霧で背景の色へ消す
+      const cam = this.perspCam
+      cam.fov = view3.fovDeg
+      cam.aspect = size.w / Math.max(1, size.h)
+      cam.near = view3.near
+      cam.far = view3.far
+      cam.position.set(...view3.eye)
+      cam.up.set(...view3.u)
+      cam.lookAt(view3.eye[0] + view3.f[0], view3.eye[1] + view3.f[1], view3.eye[2] + view3.f[2])
+      cam.updateProjectionMatrix()
+      this.fog.color.setRGB(bg.r, bg.g, bg.b, SRGBColorSpace)
+      this.fog.near = view3.fogNear
+      this.fog.far = view3.fogFar
+      this.world.fog = this.fog
+    } else {
+      // 世界のカメラ: 見える範囲を、カメラの中心と拡大率から決める
+      const hw = size.w / 2 / camera.scale
+      const hh = size.h / 2 / camera.scale
+      Object.assign(this.worldCam, { left: -hw, right: hw, top: hh, bottom: -hh })
+      this.worldCam.position.x = camera.cx
+      this.worldCam.position.y = -camera.cy
+      this.worldCam.updateProjectionMatrix()
+      this.world.fog = null
+    }
+    const worldScale = view3 ? pixelsPerUnit(view3) : camera.scale // 世界の座標 1 あたりの画面の px（現在地の奥行きで）
 
     const facet = this.look.style === 'facet'
     const shade = this.look.shade
@@ -562,22 +596,21 @@ export class GlView {
         o.shadow = makeShadow(o, o.mesh.renderOrder - 0.5) // 影の線は、本体の線のすぐ下
         this.world.add(o.shadow)
       }
-      styleLineObject(o, readColor(...LINE_VARS[o.batch.color]), size, facet ? shade : null, camera.scale)
+      styleLineObject(o, readColor(...LINE_VARS[o.batch.color]), size, facet ? shade : null, worldScale)
     }
     const fillColor = readColor(...LINE_VARS.accent)
     for (const o of [...this.fills, ...this.liveFills]) styleFillObject(o, fillColor, shade)
     const attr = frame.attr
-    const bg = readColor('--bg', '#0b0d14')
     const sinks = (c: Rgb | null | undefined): c is Rgb => !!c && !!attr && attr.haloAlpha > 0 && needsHalo(c, bg, attr.haloContrast)
     const dotColor = readColor(...DOT_VAR)
     // 点: 今の見た目は丸1つ。2.5D は、八角形を扇形に分けた面を、明るい・中・暗いの3段の濃さで塗る
     this.dotLayer.draw(
-      facet ? [] : dots.map((d) => ({ sx: d.sx, sy: d.sy, alpha: d.alpha, color: d.tint })),
+      facet ? [] : dots.map((d) => ({ sx: d.sx, sy: d.sy, alpha: d.alpha, scale: d.scale, color: d.tint })),
       dotColor,
     )
     for (const t of this.dotTones) {
       t.layer.draw(
-        facet ? dots.map((d) => ({ sx: d.sx, sy: d.sy, alpha: d.alpha, color: toneColor(d.tint ?? dotColor, t.tone, shade) })) : [],
+        facet ? dots.map((d) => ({ sx: d.sx, sy: d.sy, alpha: d.alpha, scale: d.scale, color: toneColor(d.tint ?? dotColor, t.tone, shade) })) : [],
         dotColor,
       )
     }
@@ -602,12 +635,20 @@ export class GlView {
     const glows: { sx: number; sy: number; w: number; h: number; color: Rgb }[] = []
     if (attr && attr.glowRadius > 0) {
       const r = attr.glowRadius
+      // 一人称では、倍率をかけ、濃さ（地平線のフェード）の分だけ背景の色へ寄せる（普通に重ねる層なので、色で薄くする）
+      const faded = (c: Rgb, alpha: number): Rgb =>
+        alpha >= 1 ? c : { r: bg.r + (c.r - bg.r) * alpha, g: bg.g + (c.g - bg.g) * alpha, b: bg.b + (c.b - bg.b) * alpha }
       for (const l of labels) {
         if (!l.glow) continue
         const box = wordSize(l.text, l.font)
-        glows.push({ sx: l.sx, sy: l.sy, w: box.w + r * 2, h: box.h + r * 2, color: l.glow })
+        const k = l.scale ?? 1
+        glows.push({ sx: l.sx, sy: l.sy, w: (box.w + r * 2) * k, h: (box.h + r * 2) * k, color: view3 ? faded(l.glow, l.alpha) : l.glow })
       }
-      for (const d of dots) if (d.glow) glows.push({ sx: d.sx, sy: d.sy, w: r * 2, h: r * 2, color: d.glow })
+      for (const d of dots) {
+        if (!d.glow) continue
+        const k = d.scale ?? 1
+        glows.push({ sx: d.sx, sy: d.sy, w: r * 2 * k, h: r * 2 * k, color: view3 ? faded(d.glow, d.alpha) : d.glow })
+      }
     }
     this.glowLayer.setVariant(facet ? 'steps' : 'soft')
     this.glowLayer.draw(glows, attr?.glowAlpha ?? 0)
@@ -625,7 +666,7 @@ export class GlView {
     )
 
     this.renderer.clear()
-    this.renderer.render(this.world, this.worldCam)
+    this.renderer.render(this.world, view3 ? this.perspCam : this.worldCam)
     this.renderer.render(this.screen, this.screenCam)
   }
 
@@ -643,12 +684,15 @@ export class GlView {
       const dark = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b < 0.5
       const x = Math.round(l.sx * this.dpr) / this.dpr // 画面の画素に合わせる（文字がにじまないように）
       const y = -Math.round(l.sy * this.dpr) / this.dpr
+      const k = l.scale ?? 1 // 大きさの倍率（一人称）
       // 背景に沈む色の文字には、細い輪郭光を後ろに付ける
       if (attr && sinks(l.tint)) {
-        const mesh = this.textMesh(`h|${l.bold ? 'b' : 'n'}|${l.font}|${l.text}`, this.texts.get(l.text, l.font, l.bold, this.dpr, false, true))
+        const halo = this.texts.get(l.text, l.font, l.bold, this.dpr, false, true)
+        const mesh = this.textMesh(`h|${l.bold ? 'b' : 'n'}|${l.font}|${l.text}`, halo)
         mesh.visible = true
         mesh.renderOrder = ORDER_TEXT + (n - i) * 2 - 1
         mesh.position.set(x, y, 0)
+        mesh.scale.set(halo.w * k, halo.h * k, 1)
         this.setColor(mesh.material, haloColor, l.alpha * attr.haloAlpha)
       }
       const image = this.texts.get(l.text, l.font, l.bold, this.dpr, dark)
@@ -656,6 +700,7 @@ export class GlView {
       mesh.visible = true
       mesh.renderOrder = ORDER_TEXT + (n - i) * 2 // 強い言葉（先頭）を上に
       mesh.position.set(x, y, 0)
+      mesh.scale.set(image.w * k, image.h * k, 1)
       this.setColor(mesh.material, c, l.alpha)
     })
   }
