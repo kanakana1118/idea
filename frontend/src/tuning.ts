@@ -83,7 +83,7 @@ export const TUNING_FIELDS: Field[] = [
   { kind: 'choice', group: '線', path: ['line', 'widthMethod'], label: '太さの方式', options: [['minmax', 'minmax'], ['rank', 'rank']], now: true },
   num('線', ['line', 'widthMin'], '太さの最小（px）', 0.5, 10, 0.5),
   num('線', ['line', 'widthMax'], '太さの最大（px）', 1, 20, 0.5),
-  { kind: 'choice', group: '文字とカメラ', path: ['text', 'labelMode'], label: '文字の間引き方式', options: [['step', 'N個に1個'], ['free', '重ならないものだけ']], now: true },
+  { kind: 'choice', group: '文字とカメラ', path: ['text', 'labelMode'], label: '文字の間引き方式', options: [['step', 'N個に1個'], ['free', '重ならないものだけ'], ['all', '全部表示']], now: true },
   num('文字とカメラ', ['text', 'startFont'], '始まりの言葉のフォント（px）', 8, 48, 1),
   num('文字とカメラ', ['text', 'wordFont'], '言葉のフォント（px）', 8, 40, 1),
   num('文字とカメラ', ['camera', 'minScale'], 'ズームの最小', 0.01, 0.9, 0.01),

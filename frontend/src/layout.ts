@@ -30,7 +30,7 @@ export type Marker = {
 /** 線分（星座の線・始まりの言葉への線） */
 export type Segment = { x1: number; y1: number; x2: number; y2: number; width: number; alpha: number; to?: string }
 /** 文字の間引き方: N 個に1個（拡大率で決まる）／重ならないものだけ出す（画面の上で重なる文字を点にする） */
-export type LabelMode = 'step' | 'free'
+export type LabelMode = 'step' | 'free' | 'all'
 
 // ---- 数の定数 ----
 // 数の初期値は tuning.json の1か所（デバッグ画面で変えて、書き込む）
@@ -469,7 +469,7 @@ function claim(grid: Map<number, Rect[]>, r: Rect): boolean {
 /**
  * 画面に出す言葉を、文字にするか点にするかに分ける。画面の外の言葉は落とす。
  * 現在地・始まりの言葉は、重なっていてもなるべく出す。「N個に1個」は番号で決める。
- * 「重ならないものだけ」は、場所を取る順（markers の順）に、重ならなければ出す。
+ * 「重ならないものだけ」は、場所を取る順（markers の順）に、重ならなければ出す。「全部表示」は、重なっても全部を文字にする。
  * labels は markers の順（強い言葉が先）
  */
 export function planLabels(
@@ -491,9 +491,11 @@ export function planLabels(
     const box = wordSize(m.text, m.font)
     const always = m.current || m.start
     const show =
-      labelMode === 'free'
-        ? claim(taken, { x: sx, y: sy, w: box.w, h: box.h }) || m.current
-        : always || showsLabel(m, step)
+      labelMode === 'all'
+        ? true // 全部表示（重なっても出す）
+        : labelMode === 'free'
+          ? claim(taken, { x: sx, y: sy, w: box.w, h: box.h }) || m.current
+          : always || showsLabel(m, step)
     if (show) {
       const label = { text: m.text, font: m.font, bold: m.bold, color: m.color, alpha: m.alpha, sx, sy, tint: m.tint, glow: m.glow }
       labels.push(label)
