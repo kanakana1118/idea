@@ -37,6 +37,7 @@
 - **スナックバー（Snackbar）** [21]: 「実行した・これから実行する処理」の短い知らせを、画面の下に一時的に出す。邪魔をしない・同時に1つだけ・操作は1つまで（「やめる」は任意）。**ラベルは1行・絵や飾りの文字・リンクは付けない**。地は不透明な灰色の箱に影。ボタンは text button（filled・elevated は目立ちすぎるので使わない）で、ラベルと同じ色にしない。**Web では、自動で消える知らせは、見えにくい人や読むのに時間がかかる人に届かない**ので、同じ内容を操作した場所の近くにも出す（例: ボタンのラベルを「保存」→「保存しました」に変える）か、操作のあるスナックバーにして、押されるまで消さない。このアプリでは、知らせを `role="status"` で読み上げさせる（操作したボタンの近くにも同じ内容を出すのは、まだ。これからの課題）
 - **ジェスチャー（Gestures）** [22]: 押す（Tap）＝行き先へ移る・要素を操作する。ダブルタップ＝拡大縮小。長押し＝ほかの機能。スクロールとパン（Scroll and pan）＝面をどの向きにも動かして中身を進む。ドラッグ（Drag）＝要素を動かす・面を出し入れする。ピンチ（Pinch）＝面の大きさを変える。続けて使う（Compound gestures）＝地図のパンとピンチのように、ジェスチャーを途切れずに続けて使える。**3D の見回しそのものの決まりは無い**（017 の一人称の操作は、これを当てはめた。押す＝進む・ドラッグ＝見回す・ピンチ＝寄る引く）
 - **入力（Inputs）** [23]: マウス・トラックパッド・キーボードでも、ふだんの約束どおりに動かす。マウスで押してもタッチと同じ反応（押したときの波紋など）。カーソルを乗せた要素は見た目を変える（hover）。マウスのホイールとトラックパッドの指2本はスクロール、トラックパッドのピンチは拡大縮小。カーソルは、ふだんは矢印・リンクや押せる絵は手の形。Tab の焦点は読む順（左から右・上から下）に動き、焦点の枠を出す。Esc は窓などを閉じる・焦点を外す
+- **ラジオボタン（Radio button）** [24]: いくつかの中から1つだけを選ぶ（5つ以下のとき）。縦に並べ、**1つはいつも選んでおく**。選ぶものごとに、近くに説明の文を付ける。押したらすぐ効く（保存の要る窓の中を除く）。このアプリでは、準備の画面の「歩き始める言葉」（017。各入力欄の左。最初は言葉 1。`aria-label`「言葉 N から歩き始める」）
 - **ラベル（Labeling elements）** [11]: 絵だけのボタンには、目的を表すラベル（「ボタン」などの役割の名前は入れない）。飾りの絵は支援技術から隠す（`aria-hidden`）
 - **動き（Easing and duration）** [12][13]: 画面の中で動く＝emphasized（500ms）、入る＝emphasized decelerate `cubic-bezier(0.05, 0.7, 0.1, 1)`（400ms）、出る＝emphasized accelerate `cubic-bezier(0.3, 0, 0.8, 0.15)`（200ms）、小さな動き＝standard `cubic-bezier(0.2, 0, 0, 1)`（300ms）。Web に emphasized の曲線そのものは無いので、入る・出るの2つを組み合わせる。M3 Expressive のばねは使わない。**動きを減らす設定では動かさない**（このアプリの決まり）
 - **角の丸み（Corner radius scale）** [14]: 10段階（none 0・extra-small 4・small 8・medium 12・large 16・large-increased 20・extra-large 28・extra-large-increased 32・extra-extra-large 48・full）。段階の大きさを変える、部品の段階を差し替える、丸い角を「角を切る（cut）」に替える、のどれも認められている。入れ子は「外の丸み − 余白 ＝ 中の丸み」（optical roundness）
@@ -88,5 +89,6 @@
 21. Snackbar: https://m3.material.io/components/snackbar/guidelines （2026-11-29）
 22. Gestures: https://m3.material.io/foundations/interaction/gestures （2026-11-29）
 23. Inputs: https://m3.material.io/foundations/interaction/inputs （2026-11-29）
+24. Radio button: https://m3.material.io/components/radio-button/guidelines （2026-11-29）
 
 M3 のサイトは、普通の取得では題名しか取れない（JavaScript で描くため）。ヘッドレス Chrome で描かせて、本文を読んだ。
