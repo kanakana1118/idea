@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { CloseIcon } from '../icons'
 import {
   ALPHA_KEYS,
   COLOR_LABELS,
@@ -52,32 +53,31 @@ export function DebugPanel({ tuning, stage, dirty, canRebuild, busy, onChange, o
     const id = `debug-${f.path.join('-')}`
     if (f.kind === 'choice') {
       return (
-        <div key={id} className="debug-row" role="group" aria-label={f.label}>
+        <div key={id} className="debug-row debug-choice-row" role="group" aria-label={f.label}>
           <span>{f.label}</span>
-          <span className="debug-choice">
+          <md-chip-set className="debug-choice">
             {f.options.map(([key, label]) => (
-              <button key={key} type="button" className={value === key ? 'on' : undefined} onClick={() => onChange(setPath(tuning, f.path, key))}>
-                {label}
-              </button>
+              <md-filter-chip key={key} label={label} selected={value === key} onClick={() => onChange(setPath(tuning, f.path, key))} />
             ))}
-          </span>
+          </md-chip-set>
         </div>
       )
     }
     return (
-      <label key={id} className="debug-row" htmlFor={id}>
+      <div key={id} className="debug-row">
         <span>{f.label}</span>
-        <input
+        <md-slider
           id={id}
-          type="range"
           min={f.min}
           max={f.max}
           step={f.step}
           value={value as number}
-          onChange={(e) => onChange(setPath(tuning, f.path, Number(e.target.value)))}
+          labeled
+          aria-label={f.label}
+          oninput={(e) => onChange(setPath(tuning, f.path, (e.currentTarget as unknown as { value: number }).value))}
         />
         <output>{value as number}</output>
-      </label>
+      </div>
     )
   }
 
@@ -90,14 +90,13 @@ export function DebugPanel({ tuning, stage, dirty, canRebuild, busy, onChange, o
       <label htmlFor={id}>{label}</label>
       <input id={id} type="color" value={hexRgb(hex)} onChange={(e) => onHex(joinHex(e.target.value, hexAlpha(hex)))} />
       {alpha ? (
-        <input
-          type="range"
+        <md-slider
           min={0}
           max={1}
           step={0.01}
           value={hexAlpha(hex)}
           aria-label={`${label}の濃さ`}
-          onChange={(e) => onHex(joinHex(hexRgb(hex), Number(e.target.value)))}
+          oninput={(e) => onHex(joinHex(hexRgb(hex), (e.currentTarget as unknown as { value: number }).value))}
         />
       ) : (
         <span />
@@ -110,9 +109,11 @@ export function DebugPanel({ tuning, stage, dirty, canRebuild, busy, onChange, o
     <aside className="debug-panel panel" role="dialog" aria-label="デバッグ画面">
       <header>
         <h2>デバッグ画面</h2>
-        <button type="button" className="icon" onClick={onClose} aria-label="閉じる">
-          ×
-        </button>
+        <md-icon-button onClick={onClose} aria-label="閉じる">
+          <md-icon>
+            <CloseIcon />
+          </md-icon>
+        </md-icon-button>
       </header>
       <div className="debug-body">
         {GROUPS.map((g) => (
@@ -123,9 +124,9 @@ export function DebugPanel({ tuning, stage, dirty, canRebuild, busy, onChange, o
             </h3>
             {TUNING_FIELDS.filter((f) => f.group === g.name).map(row)}
             {g.name === '網' && (
-              <button type="button" disabled={!canRebuild || busy} onClick={onRebuild}>
+              <md-outlined-button disabled={!canRebuild || busy} onClick={onRebuild}>
                 この数で作り直す
-              </button>
+              </md-outlined-button>
             )}
           </section>
         ))}
@@ -133,13 +134,16 @@ export function DebugPanel({ tuning, stage, dirty, canRebuild, busy, onChange, o
           <h3>
             色<small>（その場で効く）</small>
           </h3>
-          <div className="debug-choice debug-stages" role="group" aria-label="画面モード">
+          <md-tabs
+            className="debug-stages"
+            aria-label="画面モード"
+            activeTabIndex={STAGES.indexOf(colorStage)}
+            onchange={(e) => setColorStage(STAGES[(e.currentTarget as unknown as { activeTabIndex: number }).activeTabIndex] ?? colorStage)}
+          >
             {STAGES.map((s) => (
-              <button key={s} type="button" className={colorStage === s ? 'on' : undefined} onClick={() => setColorStage(s)}>
-                {STAGE_LABELS[s]}
-              </button>
+              <md-secondary-tab key={s}>{STAGE_LABELS[s]}</md-secondary-tab>
             ))}
-          </div>
+          </md-tabs>
           {STAGE_COLOR_KEYS[colorStage].map((key) =>
             swatch(COLOR_LABELS[key], stageColors[key] ?? '#000000', (hex) => setStageColor(key, hex), ALPHA_KEYS.includes(key), `debug-color-${colorStage}-${key}`),
           )}
@@ -150,12 +154,10 @@ export function DebugPanel({ tuning, stage, dirty, canRebuild, busy, onChange, o
       <footer>
         {dirty && <p className="debug-dirty">書き込んでいない変更があります</p>}
         <div className="actions">
-          <button type="button" onClick={onReset} disabled={!dirty}>
+          <md-outlined-button onClick={onReset} disabled={!dirty}>
             ファイルの値に戻す
-          </button>
-          <button type="button" className="primary" onClick={onSave}>
-            コードに書き込む
-          </button>
+          </md-outlined-button>
+          <md-filled-button onClick={onSave}>コードに書き込む</md-filled-button>
         </div>
       </footer>
     </aside>
