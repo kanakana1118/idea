@@ -1,16 +1,17 @@
 import { AddIcon, RemoveIcon } from '../icons'
 
 type Props = {
+  left?: boolean // 左下に置く（省くと右下）
   onIn: () => void
   onOut: () => void
   onAll: () => void
   onText: () => void
 }
 
-/** 右下: 拡大・縮小・全体・文字が全部見える所まで縮める */
-export function ZoomButtons({ onIn, onOut, onAll, onText }: Props) {
+/** 右下（探索の網は左下）: 拡大・縮小・全体・文字が全部見える所まで縮める */
+export function ZoomButtons({ left, onIn, onOut, onAll, onText }: Props) {
   return (
-    <div className="zoom-buttons">
+    <div className={`zoom-buttons${left ? ' left' : ''}`}>
       <md-filled-tonal-icon-button onClick={onIn} aria-label="拡大">
         <md-icon>
           <AddIcon />

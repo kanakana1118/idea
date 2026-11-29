@@ -473,6 +473,13 @@ md-assist-chip {
   gap: 8px;
 }
 
+/* 探索の網では、左下 */
+.zoom-buttons.left {
+  right: auto;
+  left: 16px;
+  align-items: flex-start;
+}
+
 .net.on-word {
   cursor: pointer;
 }
@@ -603,7 +610,7 @@ button.on {
   position: fixed;
   top: 64px;
   left: 16px;
-  bottom: 16px;
+  bottom: 216px; /* 左下の拡大・縮小のボタンの上まで */
   z-index: 20;
   width: 180px;
   display: flex;
@@ -661,13 +668,16 @@ button.on {
   color: var(--trail);
 }
 
-.pick-list > md-text-button,
-.pick-list > md-filled-button {
+.pick-list > md-text-button {
   align-self: flex-start;
 }
 
-.pick-list > md-filled-button {
-  margin-top: 4px;
+/* 削るへ進む: 右下 */
+.go-cut {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 20;
 }
 
 /* ---- 削る ---- */
