@@ -7,6 +7,13 @@
 
 ---
 
+## 2026-11-29 12:24〜12:57　kanakana1118（kanakana1118 の PC・Claude Code）
+
+- やったこと: kanakana1118 の論文サーベイ（凍結埋め込みの上の判定役。32本＋境界8本）をもとに、属性の推定の手法を比べて全部の語に付ける方法を決める仕様書 `docs/specs/020-attr-methods.md` を書いた。論文の手法と今の方法（A〜E）の対応表（済み・試す・試さない）、段1〜6 の進め方、手法ごとの実装の決まり、測り方（κ・相関で選ぶ。種1で選び種2で点を出す）、全部の語に振る形、SetFit に進む条件の案、完成の条件、出典。`docs/references.md`・`docs/tasks.md`・README・進め方の図・ファインチューニングの調査に1行ずつ足した。計画は `docs/plan/20261129-1224_attr-methods-spec.md`
+- 決まったこと: 正解は 200語と段1の317語を同じ扱いにする。まず ruri 固定の手法で比べ、どうしても線に届かない属性だけ SetFit を試す
+- 分かったこと: 段1a の150語は、色相・彩度・明度・季節・熱冷・湿乾・感情が Claude の下書きのまま（変更 0/150。変わったのはカテゴリ9語・五感3語）。020 では、元の200語だけの点も参考に並べる
+- 次: 2人で仕様書を見てから、020 の段1（`stage1.csv` を `vocab.csv` に統合して測り直す）から進める。線と SetFit に進む条件、DB に入れるかを2人で決める
+
 ## 2026-11-29 00:09〜02:19　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code。実装は Sonnet 5.5）
 
 - やったこと: 016 小瓶と書き出し（ver4）。Google の Material Web（`@material/web` 2.5.0）と Material Design 3 のガイドラインを使う作り方にした。先にライセンスを調べ（Apache-2.0・BSD-3-Clause・0BSD・M3 の文章は Apache 2.0 か CC BY 4.0。保守モード）、`docs/material-design.md`・`frontend/NOTICE.md`・`frontend/licenses/`・`build.license` に残した。仕様書 `docs/specs/016-vial-export.md`、計画 `docs/plan/20261129-0009_016-vial-export-v4.md`
