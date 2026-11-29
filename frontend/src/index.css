@@ -473,6 +473,12 @@ md-assist-chip {
   gap: 8px;
 }
 
+/* 一人称の切り替え（toggle）。選んでいないときの色は、M3 の既定が surface-container-highest（ここでは割り当てていない。
+   md-slider の溝も使うので、全体には割り当てない）なので、このボタンだけ --panel にする。選んでいるとき（一人称）は secondary-container のまま */
+.zoom-buttons md-filled-tonal-icon-button {
+  --md-filled-tonal-icon-button-unselected-container-color: var(--panel);
+}
+
 /* 探索の網では、左下 */
 .zoom-buttons.left {
   right: auto;

@@ -26,24 +26,22 @@ export type FirstView = {
   fogFar: number // ここで消える
   near: number // 描く範囲の手前・奥（three のカメラ用）
   far: number
-  refDepth: number // 現在地 (ax, ay) の奥行き（ここで倍率 1）
+  refDepth: number // 見る点の奥行き（＝dist。ここで倍率 1）
 }
 
 /** 写した点（x, y は画面の px。depth は奥行き。scale は文字などの大きさの倍率。alpha は地平線のフェードの濃さ） */
 export type Projected3 = { x: number; y: number; depth: number; scale: number; alpha: number }
 
 export const NEAR_DEPTH = 2 // これより手前（カメラの後ろ）の点は写さない
-export const SCALE_MIN = 0.35 // 大きさの倍率の範囲
+export const SCALE_MIN = 0.5 // 大きさの倍率の範囲
 export const SCALE_MAX = 1.3
 export const PITCH_MIN = (5 * Math.PI) / 180 // 見下ろす角度の範囲
 export const PITCH_MAX = (80 * Math.PI) / 180
 export const NORTH = -Math.PI / 2 // 世界の北（画面の上）の yaw
-const REF_MIN_RATIO = 0.3 // 大きさの倍率の基準の奥行きの下限（dist に対する割合）
 const FADE_PER_DIST = 2.2 // フェードの距離の下限（目から見る点までの距離の何倍か）。真上から見るときに、全体が薄くならないため
 
 const rad = (deg: number) => (deg * Math.PI) / 180
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
-const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
 /** 角度を -π〜π にする */
 export function wrapAngle(a: number): number {
@@ -79,10 +77,8 @@ export function firstView(cam: FirstCamera, size: Size, fovDeg: number, fade: nu
     fogFar: far,
     near: NEAR_DEPTH,
     far: far * 1.3 + cam.dist,
-    refDepth: 1,
+    refDepth: Math.max(NEAR_DEPTH, cam.dist), // 大きさの倍率の基準の奥行き: 見る点（画面の真ん中の床の点）の奥行き＝dist。真上から見ると、床の全部がこの奥行き＝倍率 1
   }
-  // 現在地の奥行き。近く寄って、現在地がカメラの後ろ・すぐ手前に来たときも、全部が最小の大きさにならないよう、dist の 0.3 倍を下限にする
-  view.refDepth = Math.max(cam.dist * REF_MIN_RATIO, NEAR_DEPTH, dot([cam.ax - eye[0], -cam.ay - eye[1], -eye[2]], f))
   return view
 }
 
@@ -111,7 +107,7 @@ export function project3(view: FirstView, p: { x: number; y: number; z?: number 
   }
 }
 
-/** 画面の 1px あたり、現在地の奥行きでの世界の長さの逆数（現在地での、世界の座標 1 あたりの px） */
+/** 見る点の奥行きでの、世界の座標 1 あたりの px */
 export const pixelsPerUnit = (view: FirstView): number => view.focal / view.refDepth
 
 // ---- 真上から見たカメラ・補間 ----

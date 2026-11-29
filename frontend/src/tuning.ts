@@ -144,7 +144,7 @@ export const TUNING_FIELDS: Field[] = [
   num('一人称', ['first', 'lead'], '見る点の、現在地からの先', 0, 400, 10),
   num('一人称', ['first', 'moveMs'], '次の語へ進む時間（ms）', 200, 3000, 50),
   num('一人称', ['first', 'switchMs'], '視点の切り替えの時間（ms）', 0, 3000, 50),
-  num('一人称', ['first', 'roadWidth'], '光の道の太さ（世界の座標）', 1, 30, 0.5),
+  num('一人称', ['first', 'roadWidth'], '光の道の太さ（世界の座標）', 0.5, 20, 0.5),
   num('一人称', ['first', 'roadTint'], '光の道に混ぜる属性の色の強さ', 0, 1, 0.05),
   num('一人称', ['first', 'fxSize'], '演出の形の大きさ（世界の座標）', 10, 200, 5),
   num('一人称', ['first', 'fxSpeed'], '演出の速さ', 0.25, 4, 0.05),

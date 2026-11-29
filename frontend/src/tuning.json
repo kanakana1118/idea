@@ -70,7 +70,7 @@
     "lead": 120,
     "moveMs": 900,
     "switchMs": 800,
-    "roadWidth": 5,
+    "roadWidth": 1.5,
     "roadTint": 0.8,
     "fxSize": 60,
     "fxSpeed": 1,
