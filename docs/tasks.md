@@ -13,7 +13,7 @@
 - [x] アプリケーションの現在の想定と、具体化するべきところの候補出し（`docs/decisions.md`）
 - [ ] 誰が・どんな場面で使うか（想定ユーザーと使う場面）を決める
 - [ ] 言葉の定義をそろえる（用語集。ツリー・類似度・属性・エフェクト・イメージ・ピック など。言葉の入れ物は `docs/decisions.md` の「2.」）
-- [ ] 001 の試作（「言葉の中を歩く」）をどう扱うかを決める（置き換える・組み合わせる・一部を残す。sii-nph が案を考える）
+- [x] 001 の試作（「言葉の中を歩く」）をどう扱うかを決める → 引き継がない（2026-11-29。017 で決めた。試作は `prototypes/001-ui-proposal/` に記録として残す）
 - [x] 「整理して作品の構想につなげる」部分を MVP に入れるかを決める（ピックした言葉の、その先。フラスコの成果物は MVP の後）
 - [ ] アプリケーションの具体化＋簡易的な UI/UX
 - [x] アプリケーションのデザインのテーマの決定（2026-11-23。占星術 × 錬金術、4段階の画面モード。`docs/decisions.md` の「11.」）
@@ -64,6 +64,7 @@
 - [x] JMdict から選んだ200語（`backend/data/vocab.csv`）に属性を付ける（2026-11-15。彩度の列も足した）（[docs/labeling-200.md](labeling-200.md)。エフェクトとフラスコを試すため。MVP の実装と並行で）
 - [ ] 属性ごとのエフェクトのデザイン（占星術と錬金術も踏まえて。三人称の成長する線・一人称のフラスコ内演出・小瓶の密閉の案は [docs/ideas/20261123-ui-design.md](ideas/20261123-ui-design.md)）
 - [ ] 決まった各画面の UI/UX の主軸のブラッシュアップ
+- [ ] 017 の一人称を触って直す（デバッグ画面の「一人称」の数・カテゴリの演出の形・フラスコに入る演出。口へ寄る絵は仮）
 - [ ] 文字の間引き方（「N個に1個」か「重ならないものだけ」か）を、sii-nph と決める（003 は2つとも残してある。デバッグ画面の「文字の間引き方式」で切り替えられる。`tuning.json` の `text.labelMode`）
 - [x] 現在地（003 で作った。辿った言葉と線を残す・選ばれなかった選択肢は消す）と、004 のピックの関係を決める（ピックした言葉が現在地になるか。現在地は1つ、ピックは複数）→ 同じものにする。辿った言葉がピック、現在地はピックの最後（2026-11-15。`docs/decisions.md` の「2.」）
 - [ ] 始まりの言葉への線の近さの閾値（今は 0.9。線が少ない）と、始まりの言葉が複数のときの枝の割り振り（7本のうち、その言葉以外の始まりの言葉の数だけを、双方に近い言葉にする）を、触って決める
@@ -99,7 +100,7 @@
 ### フロントエンド
 
 - [ ] 画面のテストを足すか決める（今は画面の自動テストが無い）
-- [ ] 最終調整済みの UI/UX デザインの実装（[docs/ui-plan.md](ui-plan.md) の 006〜021 の順。段ごとに仕様書を書いて進める。担当は段ごとに2人で決める）。006 見た目の土台（[docs/specs/006-look-base.md](specs/006-look-base.md)）・007 Three.js への描き替え（[docs/specs/007-threejs.md](specs/007-threejs.md)）・008 準備「黒」（[docs/specs/008-prep.md](specs/008-prep.md)）・009 探索「白」（[docs/specs/009-explore.md](specs/009-explore.md)）・010 デバッグ画面（[docs/specs/010-debug.md](specs/010-debug.md)）・011 削る「黄」（[docs/specs/011-cut.md](specs/011-cut.md)）・012 完成「赤」の棚と詳細（[docs/specs/012-shelf.md](specs/012-shelf.md)）・013 お気に入り（[docs/specs/013-favorites.md](specs/013-favorites.md)）・014 属性の色（[docs/specs/014-attr-color.md](specs/014-attr-color.md)）・015 成長する線と粒子（[docs/specs/015-grow-effects.md](specs/015-grow-effects.md)）・016 小瓶と書き出し（[docs/specs/016-vial-export.md](specs/016-vial-export.md)）は済み。次は 017 一人称視点
+- [ ] 最終調整済みの UI/UX デザインの実装（[docs/ui-plan.md](ui-plan.md) の 006〜021 の順。段ごとに仕様書を書いて進める。担当は段ごとに2人で決める）。006 見た目の土台（[docs/specs/006-look-base.md](specs/006-look-base.md)）・007 Three.js への描き替え（[docs/specs/007-threejs.md](specs/007-threejs.md)）・008 準備「黒」（[docs/specs/008-prep.md](specs/008-prep.md)）・009 探索「白」（[docs/specs/009-explore.md](specs/009-explore.md)）・010 デバッグ画面（[docs/specs/010-debug.md](specs/010-debug.md)）・011 削る「黄」（[docs/specs/011-cut.md](specs/011-cut.md)）・012 完成「赤」の棚と詳細（[docs/specs/012-shelf.md](specs/012-shelf.md)）・013 お気に入り（[docs/specs/013-favorites.md](specs/013-favorites.md)）・014 属性の色（[docs/specs/014-attr-color.md](specs/014-attr-color.md)）・015 成長する線と粒子（[docs/specs/015-grow-effects.md](specs/015-grow-effects.md)）・016 小瓶と書き出し（[docs/specs/016-vial-export.md](specs/016-vial-export.md)）・017 一人称視点（[docs/specs/017-first-person.md](specs/017-first-person.md)）は済み。次は 018 準備画面の絞り込み
 
 ### モデル（ファインチューニング）
 
