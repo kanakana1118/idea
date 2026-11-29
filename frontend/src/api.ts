@@ -33,7 +33,29 @@ export type WorkNode = {
 }
 export type WorkEdge = { parent: string; child: string; score: number; random: boolean }
 /** near_score は、補助線の閾値（010 より前に作った作業には無い） */
-export type WorkSettings = { depth: number; branches: number; level: number; random_rate: number; near_score?: number }
+export type WorkSettings = {
+  depth: number
+  branches: number
+  level: number
+  random_rate: number
+  near_score?: number
+  filter?: Partial<WordFilter> // 絞り込み（無い作業は絞り込みなし）
+}
+
+/** 準備画面の絞り込みの条件。同じ属性の中は「どれか」、属性どうしは「全部」。空は条件なし */
+export type WordFilter = { category: string[]; element: string[]; hue: string[]; emotions: string[] }
+export const EMPTY_FILTER: WordFilter = { category: [], element: [], hue: [], emotions: [] }
+/** 絞り込みで選べる値（バックエンドの filters.OPTIONS と同じ） */
+export const FILTER_OPTIONS: { key: keyof WordFilter; label: string; values: string[] }[] = [
+  { key: 'category', label: 'カテゴリ', values: ['もの', '行動', '性質', '概念', '場所', '人', '現象', '生物', '時間'] },
+  { key: 'element', label: '4元素', values: ['火', '空気', '水', '土'] },
+  { key: 'hue', label: '色相', values: ['赤', '黄赤', '黄', '黄緑', '緑', '青緑', '青', '青紫', '紫', '赤紫', '無彩色'] },
+  { key: 'emotions', label: '感情', values: ['喜', '怒', '哀', '楽', '感情なし'] },
+]
+/** 選んだ条件の数 */
+export function filterSize(f: WordFilter): number {
+  return f.category.length + f.element.length + f.hue.length + f.emotions.length
+}
 
 /** ピック。x・y は、押したときの、網の世界の座標（星座の位置） */
 export type PickItem = { word: string; x: number; y: number }
@@ -87,6 +109,7 @@ export type CreateWorkInput = {
   random_rate?: number
   near_score?: number
   seed?: number
+  filter?: Partial<WordFilter>
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -119,6 +142,15 @@ export function createWork(input: CreateWorkInput): Promise<Work> {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
+  })
+}
+
+/** 絞り込みの条件に合う語の数（count）と、全体の語数（total） */
+export function countWords(filter: WordFilter): Promise<{ count: number; total: number }> {
+  return request('/api/words/count', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filter }),
   })
 }
 

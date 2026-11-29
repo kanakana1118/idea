@@ -8,7 +8,7 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException, Response
 from pydantic import BaseModel
 
-from . import config, db, embed, favorites, picks, results, tree, vectors
+from . import config, db, embed, favorites, filters, picks, results, tree, vectors
 
 
 @asynccontextmanager
@@ -62,6 +62,7 @@ class WorkIn(BaseModel):
     random_rate: float | None = None
     near_score: float = tree.NEAR_START_SCORE
     seed: int | None = None
+    filter: dict[str, list[str]] = {}  # 絞り込み（category・element・hue・emotions）。空は絞らない
 
 
 @app.post("/api/works", status_code=201)
@@ -81,10 +82,30 @@ def create_work(body: WorkIn) -> dict:
     check_range("near_score", body.near_score, 0, 1)
     seed = random.randint(0, tree.MAX_SEED) if body.seed is None else body.seed
     check_range("seed", seed, 0, tree.MAX_SEED)
+    flt = clean_filter(body.filter)
     with db.connect() as conn:
         return tree.create_work(
-            conn, words, body.level, body.depth, body.branches, rate, seed, body.near_score
+            conn, words, body.level, body.depth, body.branches, rate, seed, body.near_score, flt
         )
+
+
+def clean_filter(raw: dict[str, list[str]]) -> dict[str, list[str]]:
+    try:
+        return filters.normalize(raw)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+class CountIn(BaseModel):
+    filter: dict[str, list[str]] = {}
+
+
+@app.post("/api/words/count")
+def count_words(body: CountIn) -> dict:
+    """絞り込みの条件に合う語の数（count）と、全体の語数（total）。準備画面の「残る語数」。"""
+    flt = clean_filter(body.filter)
+    with db.connect() as conn:
+        return filters.count(conn, flt)
 
 
 @app.get("/api/works/draft")

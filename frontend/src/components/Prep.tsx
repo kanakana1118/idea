@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { AddIcon, CloseIcon, ExpandLessIcon, ExpandMoreIcon, ShuffleIcon } from '../icons'
+import { FILTER_OPTIONS, filterSize, type WordFilter } from '../api'
 import { MAX_START, typedWords } from '../useIdea'
 
 type Props = {
@@ -19,6 +20,10 @@ type Props = {
   favorites: string[] // お気に入り（新しい順。この画面からは外せない。誤タップを避けるため）
   onReroll: () => void
   onLevel: (level: number) => void
+  filter: WordFilter // 絞り込みの条件
+  filterCount: { count: number; total: number } | null // 残る語数（null は数えている途中）
+  onFilter: (key: keyof WordFilter, value: string) => void
+  onFilterClear: () => void
   onGenerate: () => void
 }
 
@@ -52,6 +57,9 @@ export function Prep(p: Props) {
   }
 
   const typed = typedWords(p.inputs)
+  const [filterOpen, setFilterOpen] = useState(false) // 絞り込みの欄（ふだんは閉じている）
+  const chosen = filterSize(p.filter)
+  const empty = p.filterCount !== null && p.filterCount.count === 0 // 0語のときは生成できない
   const [favOpen, setFavOpen] = useState(false) // お気に入りの一覧（ふだんは閉じている。この画面を離れたら忘れる）
 
   return (
@@ -134,6 +142,39 @@ export function Prep(p: Props) {
             </md-chip-set>
           ))}
       </div>
+      <div className="filter">
+        <md-text-button aria-expanded={filterOpen} onClick={() => setFilterOpen((v) => !v)}>
+          <md-icon slot="icon">{filterOpen ? <ExpandLessIcon /> : <ExpandMoreIcon />}</md-icon>
+          絞り込み{chosen > 0 ? `（${chosen}）` : ''}
+        </md-text-button>
+        <span className="filter-count" aria-live="polite">
+          {p.filterCount ? `残る語数 ${p.filterCount.count} / ${p.filterCount.total}語` : '残る語数を数えています…'}
+        </span>
+        {filterOpen && (
+          <div className="filter-body">
+            {FILTER_OPTIONS.map((group) => (
+              <div className="filter-group" key={group.key}>
+                <span className="filter-label">{group.label}</span>
+                <md-chip-set aria-label={group.label}>
+                  {group.values.map((value) => (
+                    <md-filter-chip
+                      key={value}
+                      label={value}
+                      selected={p.filter[group.key].includes(value)}
+                      disabled={p.busy}
+                      onClick={() => p.onFilter(group.key, value)}
+                    />
+                  ))}
+                </md-chip-set>
+              </div>
+            ))}
+            <md-text-button disabled={p.busy || chosen === 0} onClick={p.onFilterClear}>
+              条件を外す
+            </md-text-button>
+          </div>
+        )}
+        {empty && <p className="hint">絞り込むと0語です。条件をゆるめてください</p>}
+      </div>
       <div className="slider">
         <span>近い</span>
         <md-slider
@@ -150,7 +191,7 @@ export function Prep(p: Props) {
       </div>
       {!p.homeReady && !p.busy && <p className="hint">歩き始める言葉の欄に、言葉を入れてください</p>}
       <div className="actions">
-        <md-filled-button disabled={!p.homeReady || p.busy} onClick={p.onGenerate}>
+        <md-filled-button disabled={!p.homeReady || p.busy || empty} onClick={p.onGenerate}>
           {p.busy ? '網を作っています…' : '生成する'}
         </md-filled-button>
       </div>

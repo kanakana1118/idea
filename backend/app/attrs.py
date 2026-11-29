@@ -12,6 +12,7 @@ SEASONS = ["春", "夏", "秋", "冬", "季節なし"]
 CATEGORIES = ["もの", "行動", "性質", "概念", "場所", "人", "現象", "生物", "時間"]
 SENSES = ["味覚", "聴覚", "視覚", "触覚", "嗅覚"]
 EMOTIONS = ["喜", "怒", "哀", "楽", "感情なし"]
+ELEMENTS = ["火", "空気", "水", "土"]  # 熱冷・湿乾から決まる4元素（属性の列ではなく、絞り込みで使う）
 
 # 1つだけ持つ文字の属性
 TEXT_ATTRS: dict[str, list[str]] = {"hue": HUES, "season": SEASONS, "category": CATEGORIES}

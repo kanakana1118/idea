@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 
 import numpy as np
 
-from . import attrs, config, db, embed, vectors
+from . import attrs, config, db, embed, filters, vectors
 
 # ---- 数の定数（API で省いたときの値。画面から渡す初期値は frontend/src/tuning.json。デバッグ画面で変えて書き込む） ----
 MAX_START_WORDS = 5  # 始まりの言葉の数
@@ -63,10 +63,16 @@ class _Context:
     """網を広げるときに使う、ベクトルと候補（近い枝の候補は、語彙表の言葉とこの作業の始まりの言葉。
     意外な枝の候補は基本語）。"""
 
-    def __init__(self, conn: sqlite3.Connection, start_ids: list[int], branches: int) -> None:
+    def __init__(
+        self, conn: sqlite3.Connection, start_ids: list[int], branches: int, flt: dict[str, list[str]] | None = None
+    ) -> None:
         self.ids, self.matrix, self.index = vectors.load(conn)
         vocab_ids = [r["id"] for r in conn.execute("SELECT id FROM words WHERE origin = 'vocab'")]
         common_ids = [r["id"] for r in conn.execute("SELECT id FROM words WHERE common = 1")]
+        keep = filters.matching_ids(conn, flt or {})  # 絞り込み（None は絞らない）。始まりの言葉は、いつも入れる
+        if keep is not None:
+            vocab_ids = [i for i in vocab_ids if i in keep]
+            common_ids = [i for i in common_ids if i in keep]
         self.near_ok = np.isin(self.ids, np.array(vocab_ids + start_ids, dtype=np.int64))
         self.random_pool = self.ids[np.isin(self.ids, np.array(common_ids, dtype=np.int64))]
         self.top_k = min(len(self.ids), branches + TOP_EXTRA)
@@ -191,9 +197,10 @@ def _build_first(
     branches: int,
     random_rate: float,
     seed: int,
+    flt: dict[str, list[str]] | None = None,
 ) -> list[tuple[int, int, float, bool]]:
     """最初の網: 始まりの言葉どうしの線と、始まりの言葉それぞれの隣（1段目）だけ。あとは、言葉を選ぶたびに広げる。"""
-    ctx = _Context(conn, start_ids, branches)
+    ctx = _Context(conn, start_ids, branches, flt)
     if len(ctx.ids) == 0:
         return []
     in_net = set(start_ids)
@@ -234,7 +241,7 @@ def expand_work(conn: sqlite3.Connection, work_id: int, word: str) -> dict:
         return work
     settings = work["settings"]
     start_ids = [int(db.get_word(conn, w)["id"]) for w in work["start_words"] if db.get_word(conn, w)]
-    ctx = _Context(conn, start_ids, settings["branches"])
+    ctx = _Context(conn, start_ids, settings["branches"], settings.get("filter"))
     if wid not in ctx.index:
         return work  # ベクトルが無い言葉は広げられない
     rows = conn.execute(
@@ -280,11 +287,12 @@ def create_work(
     random_rate: float,
     seed: int,
     near_score: float = NEAR_START_SCORE,
+    flt: dict[str, list[str]] | None = None,
 ) -> dict:
-    """網を作って保存する。前の作業中の網は、線ごと消す。作業の形（notice 付き）を返す。
+    """網を作って保存する。flt は絞り込みの条件（filters.normalize を通したもの。空は絞らない）。前の作業中の網は、線ごと消す。作業の形（notice 付き）を返す。
     最初は、始まりの言葉の1段目だけ作る（あとは expand_work で、言葉を選ぶたびに広げる）。"""
     start_ids, _ = ensure_word_vectors(conn, words)
-    edges = _build_first(conn, start_ids, branches, random_rate, seed)
+    edges = _build_first(conn, start_ids, branches, random_rate, seed, flt)
 
     ids, _, index = vectors.load(conn)
     failed = [w for w, i in zip(words, start_ids) if i not in index]
@@ -303,6 +311,7 @@ def create_work(
                     "level": level,
                     "random_rate": random_rate,
                     "near_score": near_score,
+                    **({"filter": flt} if flt else {}),
                 }
             ),
             config.embed_model(),

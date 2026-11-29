@@ -107,6 +107,9 @@ export function useIdea(size: Size, tuning: Tuning) {
   const [candidates, setCandidates] = useState<string[] | null>(null) // 始まりの言葉の候補（ランダム5語）。null は取ってくる途中
   const [candidatesFailed, setCandidatesFailed] = useState(false)
   const [level, setLevel] = useState(0)
+  const [filter, setFilter] = useState<api.WordFilter>(api.EMPTY_FILTER) // 準備画面の絞り込み
+  const [counted, setCounted] = useState<{ filter: api.WordFilter; count: number; total: number } | null>(null) // 最後に数えた結果（どの条件の数か）
+  const filterCount = counted && counted.filter === filter ? counted : null // 残る語数（null は数えている途中・数え損ね）
   const [picks, setPicksState] = useState<api.PickItem[]>([]) // ピック（押した順。辿った言葉と同じ）。最後が現在地（1つだけ）
   const [cut, setCutState] = useState<string[]>([]) // 削る途中の、外した語
   const [memo, setMemoState] = useState('') // 作りかけのメモ
@@ -640,6 +643,29 @@ export function useIdea(size: Size, tuning: Tuning) {
   /** 歩き始める欄に、言葉が入っているか（空の間は生成できない） */
   const homeReady = (inputs[homeIndex] ?? '').trim() !== ''
 
+  // ---- 絞り込み ----
+  // 準備の画面で条件が変わったら、少し待って、残る語数を数え直す（古い答えは捨てる）
+  useEffect(() => {
+    if (screen !== 'prep') return
+    let alive = true
+    const timer = window.setTimeout(() => {
+      api
+        .countWords(filter)
+        .then((c) => alive && setCounted({ filter, ...c }))
+        .catch(() => {})
+    }, 250)
+    return () => {
+      alive = false
+      window.clearTimeout(timer)
+    }
+  }, [screen, filter])
+
+  /** 絞り込みのチップを、押すたびに入れる・外す */
+  const toggleFilter = useCallback((key: keyof api.WordFilter, value: string) => {
+    setFilter((f) => ({ ...f, [key]: f[key].includes(value) ? f[key].filter((v) => v !== value) : [...f[key], value] }))
+  }, [])
+  const clearFilter = useCallback(() => setFilter(api.EMPTY_FILTER), [])
+
   // ---- 候補 ----
   // 準備の画面になって、候補がまだ無いとき（初めて・選び直し・作りかけを消したあと）に、5語を取ってくる
   useEffect(() => {
@@ -732,7 +758,7 @@ export function useIdea(size: Size, tuning: Tuning) {
     const withEntry = !reducedMotion()
     if (withEntry) setEntry({ words, work: null, mode: 'generate' })
     try {
-      const work = await api.createWork({ words, level, ...netInput(level) })
+      const work = await api.createWork({ words, level, filter, ...netInput(level) })
       if (withEntry) setEntry((cur) => (cur ? { ...cur, work } : cur))
       else {
         openNewWork(work)
@@ -745,7 +771,7 @@ export function useIdea(size: Size, tuning: Tuning) {
     } finally {
       setBusy(false)
     }
-  }, [inputs, homeIndex, level, busy, entry, showNotice, refreshHealth, openNewWork, netInput, arrive])
+  }, [inputs, homeIndex, level, filter, busy, entry, showNotice, refreshHealth, openNewWork, netInput, arrive])
 
   /** デバッグ画面の「この数で作り直す」: 確認してから、同じ始まりの言葉・seed・意外さの段で、今の数で網を作り直す（ピックは消える） */
   const rebuild = useCallback(async () => {
@@ -756,7 +782,13 @@ export function useIdea(size: Size, tuning: Tuning) {
     try {
       await chain.current // 前の作業の保存が終わってから（作り直すと、前の作業は消える）
       openNewWork(
-        await api.createWork({ words: old.start_words, level: old.settings.level, seed: old.seed, ...netInput(old.settings.level) }),
+        await api.createWork({
+          words: old.start_words,
+          level: old.settings.level,
+          seed: old.seed,
+          filter: old.settings.filter,
+          ...netInput(old.settings.level),
+        }),
       )
       arrive(fxToken.current) // 降りる動きは無いので、すぐ現在地の演出を始める
     } catch (e) {
@@ -779,6 +811,7 @@ export function useIdea(size: Size, tuning: Tuning) {
     setInputs([''])
     setHomeIndex(0)
     setLevel(0)
+    setFilter(api.EMPTY_FILTER)
     setScreen('resume')
   }, [clearFx, stopMove, stopFirstMove, net, resetCandidates, setNetBoth])
 
@@ -840,6 +873,7 @@ export function useIdea(size: Size, tuning: Tuning) {
       setHomeIndex(0)
       resetCandidates()
       setLevel(0)
+      setFilter(api.EMPTY_FILTER)
       setScreen('prep')
     } catch (e) {
       showNotice(message(e))
@@ -1227,6 +1261,7 @@ export function useIdea(size: Size, tuning: Tuning) {
       setHomeIndex(0)
       resetCandidates()
       setLevel(0)
+      setFilter(api.EMPTY_FILTER)
       returnTo.current = 'prep'
       showResult(work)
     },
@@ -1293,6 +1328,10 @@ export function useIdea(size: Size, tuning: Tuning) {
     addCandidate,
     level,
     setLevel,
+    filter,
+    filterCount,
+    toggleFilter,
+    clearFilter,
     generate,
     homeIndex,
     setHome,
