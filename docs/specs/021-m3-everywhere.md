@@ -69,12 +69,21 @@
 - `cd backend && uv run pytest`（変えないが通ることを確かめる）、`cd frontend && npm run lint && npm run build`
 - 目視（ヘッドレス Chrome。リポジトリには入れない）: 計画の「確かめ方」のとおり（準備・続きから・探索・削る・完成品・デバッグ画面・2.5D の切り替え・お気に入りの印の切り替え・動きを減らす設定・完成の角）
 
+## 実装で決めたこと（計画からの細かい変更）
+
+- お気に入りの印と波紋の切り替えは、`App.tsx` が `<html>` に付ける `data-tag`・`data-look` で、CSS が見せ分ける（`TagIcon.tsx` は荷札と sell の両方を描き、片方を隠す）。網・星座の描き方（`look.style`）は、`GlView.setLook` で渡す
+- Material Web の部品は、`aria-label` を部品の中へ移す（host の属性は消える）。切り替えボタンの `aria-label-selected` は、React が警告するので、部品の property（`ariaLabelSelected`）に ref で渡した
+- 準備の入力欄は、Material Web の部品が、つながった直後は中の入力が無いので、`updateComplete` を待ってから焦点を移す
+- スナックバーの「操作したボタンの近くにも同じ内容を出す」（M3 の Web の決まり）は、まだ。知らせは `role="status"` で読み上げさせている。これからの課題
+- 2.5D の線の影は、本体と同じ形（geometry）を使い回し、2.5D にしたときだけ作る。`flat` のときは隠す
+- 完成品の左の欄・削る・探索の欄そのもの（`.panel` の入れ物）は、今のまま。部品だけを置き換えた
+
 ## 完成の条件
 
-- [ ] 準備・続きから・探索・削る・完成品の左の欄・上の帯・通知・デバッグ画面が、Material Web の部品になっている。今までの操作（Shift+Enter で欄を足す・変換中は足さない・荷札を押してもピックにならない など）が変わらない
-- [ ] 「元に戻す」と通知が、M3 の snackbar の形。完成で角が切れる
-- [ ] 絵が Material Symbols（荷札は、デバッグ画面で 013 の形と sell を切り替えられる）
-- [ ] カメラ・線が伸びる・波紋・画面モードの動きが M3 の曲線（カメラは 500ms）。動きを減らす設定では動かない
-- [ ] 網・星座が 2.5D になり、デバッグ画面で `flat` ⇄ `facet` を切り替えられる。`flat` は今と同じ絵。約200語の網でも滑らかに動く
-- [ ] `frontend/NOTICE.md`・`docs/material-design.md` に、足した絵・部品・M3 の決まりが書いてある
-- [ ] `uv run pytest`・`npm run lint`・`npm run build` が通る
+- [x] 準備・続きから・探索・削る・完成品の左の欄・上の帯・通知・デバッグ画面が、Material Web の部品になっている。今までの操作（Shift+Enter で欄を足す・変換中は足さない・荷札を押してもピックにならない など）が変わらない
+- [x] 「元に戻す」と通知が、M3 の snackbar の形。完成で角が切れる
+- [x] 絵が Material Symbols（荷札は、デバッグ画面で 013 の形と sell を切り替えられる）
+- [x] カメラ・線が伸びる・波紋・画面モードの動きが M3 の曲線（カメラは 500ms）。動きを減らす設定では動かない
+- [x] 網・星座が 2.5D になり、デバッグ画面で `flat` ⇄ `facet` を切り替えられる。`flat` は今と同じ絵。約200語の網でも滑らかに動く
+- [x] `frontend/NOTICE.md`・`docs/material-design.md` に、足した絵・部品・M3 の決まりが書いてある
+- [x] `uv run pytest`・`npm run lint`・`npm run build` が通る

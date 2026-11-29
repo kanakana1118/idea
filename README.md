@@ -41,6 +41,7 @@
 - [x] 014 UI/UX の属性の色: ピックしていない言葉の文字を属性（色相・彩度・明度）の色にし、背景に沈む語には細い輪郭光。ピックした語は、文字は読みやすい色のまま、まわりの光に属性の色を引き継ぐ（線は無彩色のまま）。星座の残す語にも光。属性は `word_attrs` の表（DB の版 6）に移し、網の言葉と完成品に付けて返す（[docs/specs/014-attr-color.md](docs/specs/014-attr-color.md)）
 - [x] 013 UI/UX のお気に入り: 言葉を荷札の形のボタンで足す・外す（網・削る・詳細ページと当時の網）。お気に入りの言葉に荷札の目印が付き、準備画面の一覧から始まりの言葉に入れられる（`favorites` の表（DB の版 5）と API。[docs/specs/013-favorites.md](docs/specs/013-favorites.md)）
 - [x] 016 UI/UX の小瓶と書き出し: 完成のとき、14種類の瓶からランダムの3つの窓（Material Web の `md-dialog`）で1つ選び、フラスコから注いで栓をする演出（栓が閉じると画面が完成「赤」へ）。小瓶は、液体の層（色でまとめる）と粒（選んだ順に下から。最初の語だけカテゴリの具体的な形で大きい。ほかは4元素の平らな宝石の形）を、2.5D の面の塗り分けで描く。棚は、穴（奥行きつき）に瓶だけが立ち、穴の下の板に始まりの言葉・瓶にカーソルを当てると簡単な詳細のポップアップ・段の端にカテゴリごとの線画の飾り。詳細ページに小瓶・「PNG を保存」（1080×1080）・「文章をコピー」。角の丸みを M3 の段階に合わせ、完成は角を切る。DB の版 7（`results.bottle`）（[docs/specs/016-vial-export.md](docs/specs/016-vial-export.md)。Material Web と M3 の使い方・ライセンスは [docs/material-design.md](docs/material-design.md)）
+- [x] 021 UI/UX を全画面へ: 016 の Material Web の部品（ボタン・アイコンボタン・入力欄・チップ・つまみ・タブ）と M3 のガイドライン・Material Symbols の絵を、準備・探索・削る・完成品の左の欄・上の帯・デバッグ画面に広げた。「元に戻す」と通知は M3 の snackbar（手で作る）。カメラ・線が伸びる・波紋・画面モードの動きを M3 の曲線に。網と星座を2.5D の塗り分けにし、デバッグ画面の「網と星座の見た目」で今の見た目と切り替える（お気に入りの印は 荷札 ⇄ sell も切り替え）（[docs/specs/021-m3-everywhere.md](docs/specs/021-m3-everywhere.md)）
 - [x] 010 UI/UX のデバッグ画面: 網と線・文字とカメラの数と、4つの画面モードの色を、触りながら変えて、`tuning.json` に書き込む（Ctrl+Alt+Shift+D。[docs/specs/010-debug.md](docs/specs/010-debug.md)）
 
 ## 準備
@@ -199,6 +200,12 @@ PR を出したとき・PR に push したときに、GitHub がテストとビ�
 
 ## メモ
 
+- 021 UI/UX を全画面へ（2026-11-29。Mac・M1）
+  - Material Web の部品は、画面モードの色・丸みを `index.css` の `--md-sys-*` の対応づけで受ける（016 と同じ）。入力欄・チップ・つまみは M3 の既定の丸み（4・8dp）。ボタンは `--radius-md`（準備＝まん丸）
+  - 部品の `aria-label` は、部品の中のボタンに移り、host の属性は消える（目視の確かめで、属性の選び方では見つからないことがある）。React が警告する `aria-label-selected` は、`ariaLabelSelected` の property を ref で渡した
+  - 準備の入力欄は、つながった直後に `focus()` しても効かない（Lit の描画前）。`updateComplete` を待って焦点を移す
+  - 2.5D の網と星座は `tuning.json` の `look`（`style`・`shade`・`tag`）。デバッグ画面の「網と星座の見た目」で切り替える。`flat` は今と同じ絵。お気に入りの印（`tag`）は `<html data-tag>` で CSS が荷札と sell を見せ分け、網の言葉の印は `GlView.setLook` で切り替える
+  - M3 の snackbar は、Web では自動で消える知らせだけでは足りない（操作した場所の近くにも同じ内容を出す）。まだ。これからの課題
 - 016 小瓶と書き出し（2026-11-29。Mac・M1）
   - Material Web（`@material/web` 2.5.0）は 016 で作る・触る所だけに使った（窓・ボタン・タブ・波紋・焦点の枠・アイコンの入れ物）。ライセンス（Apache-2.0。依存の lit は BSD-3-Clause、tslib は 0BSD）・保守モード（2024-06 から新機能なし）・M3 のガイドラインの要点（窓・ツールチップ・ボタン・タブ・動き・角の丸み）は [docs/material-design.md](docs/material-design.md)。ライセンスの写しは `frontend/NOTICE.md`・`frontend/licenses/`、ビルドは `dist/.vite/license.md` に全ライブラリのライセンスを書き出す
   - React 19 でウェブコンポーネントを使うときのつまずき: 型は `src/md-jsx.d.ts`（`md.ts` と同じ名前の `md.d.ts` にすると、TypeScript が `md.ts` の宣言とみなして読み込まない）。イベントは、`on` の後ろをそのままイベント名にする（`oncancel`・`onchange`。`onCancel` では効かない）。Material Web の部品の中には CSS が届かないので、色と丸みは `index.css` の `--md-sys-*` の変数で渡す

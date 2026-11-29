@@ -7,6 +7,15 @@
 
 ---
 
+## 2026-11-29 14:37〜15:07　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code。実装は Sonnet 5.5）
+
+- やったこと: 021 全画面を 016 の UI/UX に合わせる。016 の Material Web の部品・M3 のガイドライン・Material Symbols の絵を、準備・続きから・探索・削る・完成品の左の欄・上の帯・通知・デバッグ画面に広げた（広げることは sii-nph と話して決めた）。DB・API は変えていない
+- 作ったもの: 入力欄・アイコンボタン・チップ・つまみ・タブ・ボタンを Material Web の部品に。「元に戻す」と通知は M3 の snackbar（手で作る。`Snackbar.tsx`）。カメラ（emphasized・500ms）・線が伸びる・波紋・画面モードの動きを M3 の曲線に（`EASE` を `motion.ts` へ）。網と星座の2.5D（点・輪・光・粒子・荷札・線の影・炎・波紋）。お気に入りの印（荷札 ⇄ sell）
+- 決まったこと（ユーザーの指示）: 2.5D の網と星座は、デバッグ画面の「網と星座の見た目」で今の見た目と切り替えられる（`look.style`）。お気に入りの印も荷札 ⇄ Material Symbols の sell を切り替えられる（`look.tag`）。デバッグ画面も Material Web に合わせる
+- 確かめたこと: `uv run pytest`（92件）・`npm run lint`・`npm run build` が通る。DB のコピーで、ヘッドレス Chrome から、準備（入力・Shift+Enter・候補・×・お気に入り・つまみ）・探索（元に戻す・拡大縮小・虫眼鏡・荷札）・削る・完成品・デバッグ画面（チップ・つまみ・タブ）・2.5D ⇄ 今の見た目・荷札 ⇄ sell を操作して確かめた
+- つまずいた点: 部品の `aria-label` は host の属性から消える。React が `aria-label-selected` を警告するので、property を ref で渡した。入力欄の焦点は、Lit の描画を待つ（`updateComplete`）
+- 次: 2人の PC で、2.5D と荷札 ⇄ sell を触って決める（`tuning.json` の `look`）。M3 の snackbar の、操作した場所の近くにも同じ内容を出す件（Web の決まり）。017 一人称視点
+
 ## 2026-11-29 12:24〜12:57　kanakana1118（kanakana1118 の PC・Claude Code）
 
 - やったこと: kanakana1118 の論文サーベイ（凍結埋め込みの上の判定役。32本＋境界8本）をもとに、属性の推定の手法を比べて全部の語に付ける方法を決める仕様書 `docs/specs/020-attr-methods.md` を書いた。論文の手法と今の方法（A〜E）の対応表（済み・試す・試さない）、段1〜6 の進め方、手法ごとの実装の決まり、測り方（κ・相関で選ぶ。種1で選び種2で点を出す）、全部の語に振る形、SetFit に進む条件の案、完成の条件、出典。`docs/references.md`・`docs/tasks.md`・README・進め方の図・ファインチューニングの調査に1行ずつ足した。計画は `docs/plan/20261129-1224_attr-methods-spec.md`
