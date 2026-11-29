@@ -197,7 +197,7 @@ export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; col
         const rgb = attrRgb(attrsByWord.get(fxState.word), attrTuning.chroma)
         const accent = readColor('--accent', '#aab0c8')
         const base = rgb ? mix(rgb, WHITE, vialTuning.pieceLighten) : { r: accent.r, g: accent.g, b: accent.b }
-        fxDraw = fxPolys(fxElements(fxState.category, fxState.seed, sec, fxState.anchor, ft, fxState.view), view3, base, vialTuning.facetShade, ft.fxAlpha)
+        fxDraw = fxPolys(fxElements(fxState.category, fxState.seed, sec, fxState.anchor, ft, fxState.view, fxState.fit), view3, base, vialTuning.facetShade, ft.fxAlpha)
         more = true
       }
     }

@@ -15,7 +15,9 @@ import type { FirstTuning } from './tuning'
 /** 演出の置き場所: anchor は、行き先の語の、道の先の床の点。yaw は道の向き（右の向きは、これから決める） */
 export type FxAnchor = { x: number; y: number; yaw: number }
 /** 演出を1回出すための決まり（出し始めに決める） */
-export type FxStart = { category: string; seed: string; anchor: FxAnchor; view?: FirstView }
+export type FxStart = { category: string; seed: string; anchor: FxAnchor; view?: FirstView; fit?: FxFit }
+/** 置き場所の調整: k は全体（位置と大きさ）の縮め方、shift は anchor を手前（カメラ側。道の向きの逆）へ寄せる世界の長さ */
+export type FxFit = { k: number; shift: number }
 
 /** 形の1つの面。tone は 1＝明るい・0＝中・-1＝暗い。shaded は扇形に3段で塗る。lift は白へ寄せる割合（省くと要素の lift）。a は濃さの倍率 */
 export type FxPart = { pts: Pt[]; tone: Tone; shaded?: boolean; lift?: number; a?: number; stroke?: boolean }
@@ -95,7 +97,14 @@ const linesOf = (fig: ReturnType<typeof figureShape>, w: number): FxLine[] => fi
  * 時刻 t（秒。出し始めから）の、カテゴリの演出を作る世界の板の並び（描く順。終わったあとは空）。
  * seed は出し始めに決めた文字（同じ seed なら同じ演出）。view は、カメラが最後に着く先の視点（「もの」が必ず見える所に落ちるため。省くと見える範囲は調べない）
  */
-export function fxElements(category: string, seed: string, t: number, anchor: FxAnchor, tuning: Pick<FirstTuning, 'fxSize' | 'fxSpeed'>, view?: FirstView): FxElement[] {
+export function fxElements(category: string, seed: string, t: number, anchor: FxAnchor, tuning: Pick<FirstTuning, 'fxSize' | 'fxSpeed'>, view?: FirstView, fit?: FxFit): FxElement[] {
+  if (!fit || (fit.k === 1 && fit.shift === 0)) return rawElements(category, seed, t, anchor, tuning, view)
+  // 置き場所の調整: anchor を手前へ寄せ、その床の点を中心に、位置（高さも）と大きさを k 倍にする
+  const a: FxAnchor = { ...anchor, x: anchor.x - Math.cos(anchor.yaw) * fit.shift, y: anchor.y - Math.sin(anchor.yaw) * fit.shift }
+  return rawElements(category, seed, t, a, tuning, view).map((e) => ({ ...e, x: a.x + (e.x - a.x) * fit.k, y: a.y + (e.y - a.y) * fit.k, z: e.z * fit.k, size: e.size * fit.k }))
+}
+
+function rawElements(category: string, seed: string, t: number, anchor: FxAnchor, tuning: Pick<FirstTuning, 'fxSize' | 'fxSpeed'>, view?: FirstView): FxElement[] {
   const D = DURATION[category]
   if (D === undefined || t < 0) return []
   const s = t * tuning.fxSpeed // 演出の中の秒（fxSpeed を掛けた）
@@ -160,7 +169,7 @@ function leaves(u: number, a: FxAnchor, S: number, rnd: Rnd): FxElement[] {
     const ph = rnd(2, i) * TAU
     const p = around(a, (rnd(3, i) - 0.5) * 4 * S + Math.sin(v * TAU * 1.5 + ph) * 0.5 * S, (rnd(4, i) - 0.5) * 3 * S)
     const size = S * 0.5
-    const z = size + 3 * S * (1 - v) // 根元の高さ（落ち切ると床の上）
+    const z = size + 2.2 * S * (1 - v) // 根元の高さ（落ち切ると床の上）
     const fig = figureShape('leaf', (k) => unit(`${rnd(5, i)}`, k))
     out.push(el(p.x, p.y, z, size, smooth(v / 0.12) * (1 - smooth((v - 0.65) / 0.35)), partsOf(fig), linesOf(fig, 0.04), { rot: ph + v * 4 }))
   }
@@ -272,7 +281,7 @@ function apple(u: number, a: FxAnchor, S: number, rnd: Rnd, view?: FirstView): F
   const fall = 0.55
   const land = size * 0.9 // 床に着いたときの高さ
   let z: number
-  if (u < fall) z = land + 3 * S * (1 - (u / fall) ** 2) // 重力で落ちる
+  if (u < fall) z = land + 2.4 * S * (1 - (u / fall) ** 2) // 重力で落ちる
   else {
     const b = clamp01((u - fall) / 0.2)
     z = land + 0.35 * S * 4 * b * (1 - b) // 1回、小さく跳ねる
@@ -312,10 +321,65 @@ function lights(s: number, a: FxAnchor, S: number, rnd: Rnd, seed: string): FxEl
     if (v <= 0 || v >= 1) continue
     const p = around(a, (rnd(1, i) - 0.5) * 4 * S, (rnd(2, i) - 0.5) * 2 * S)
     const fig = figureShape('light', (k) => unit(`${seed}|l${i}`, k))
-    const size = S * 0.5 * (0.6 + 0.8 * smooth(v))
-    out.push(el(p.x, p.y, S * (0.8 + rnd(3, i) * 1.6), size, Math.sin(Math.PI * smooth(v)), partsOf(fig), [], { lift: 0.8 * smooth(v), rot: v * 1.2 }))
+    const peak = 0.35
+    const grow = smooth(v / peak) // 0.6→1.4 倍に大きくなって、明るくなる
+    const fall = 1 - smooth((v - peak) / 0.3) // 山のあと、すぐ縮んで消える（大きな暗い形が残らないように）
+    const size = S * 0.5 * (0.6 + 0.8 * grow) * (0.4 + 0.6 * fall)
+    out.push(el(p.x, p.y, S * (0.8 + rnd(3, i) * 1.6), size, Math.min(1, v / 0.15) * fall, partsOf(fig), [], { lift: 0.8 * grow, rot: v * 1.2 }))
   }
   return out
+}
+
+// ---- 置き場所の調整 ----
+
+const FIT_KS = [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4]
+const FIT_SAMPLES = 16
+
+/**
+ * 最後に着くカメラの視点 view で、演出の全体（時間をずらして調べた、画面に写る範囲）が、画面の余白 10% の内側（下は、現在地の語の上）に収まる置き場所を探す。
+ * 大きい k（縮め方が小さい）から調べ、収まるもののうち、帯（上の余白〜現在地の語）の真ん中に近い shift を選ぶ。矢は、飛んでいく最後は画面の外へ出てよい（出し始めの 40% まで調べる）。
+ * 出し始めに1回だけ呼ぶ（毎コマ呼ばない）
+ */
+export function fxFit(category: string, seed: string, anchor: FxAnchor, tuning: Pick<FirstTuning, 'fxSize' | 'fxSpeed'>, view: FirstView): FxFit {
+  const D = DURATION[category]
+  if (D === undefined) return { k: 1, shift: 0 }
+  const { w, h } = view.size
+  const uMax = category === '行動' ? 0.4 : 1
+  const base = { r: 0.5, g: 0.5, b: 0.5 }
+  const extent = (fit: FxFit) => {
+    let x0 = Infinity
+    let y0 = Infinity
+    let x1 = -Infinity
+    let y1 = -Infinity
+    for (let i = 0; i < FIT_SAMPLES; i++) {
+      const t = (((i + 0.5) / FIT_SAMPLES) * uMax * D) / tuning.fxSpeed
+      const els = fxElements(category, seed, t, anchor, tuning, view, fit).filter((e) => e.alpha > 0.15) // 薄いときは数えない
+      for (const poly of fxPolys(els, view, base, 0.25, 1)) {
+        for (const [x, y] of poly.pts) {
+          x0 = Math.min(x0, x)
+          y0 = Math.min(y0, y)
+          x1 = Math.max(x1, x)
+          y1 = Math.max(y1, y)
+        }
+      }
+    }
+    return x0 <= x1 ? { x0, y0, x1, y1 } : null
+  }
+  const inside = (b: { x0: number; y0: number; x1: number; y1: number }) => b.x0 >= w * 0.1 && b.x1 <= w * 0.9 && b.y0 >= h * 0.1 && b.y1 <= h * 0.78
+  const shifts = [0, 0.4, 0.8, 1.2, 1.6].map((m) => m * tuning.fxSize)
+  const target = h * 0.45
+  for (const k of FIT_KS) {
+    let best: { fit: FxFit; off: number } | null = null
+    for (const shift of shifts) {
+      const fit = { k, shift }
+      const b = extent(fit)
+      if (!b || !inside(b)) continue
+      const off = Math.abs((b.y0 + b.y1) / 2 - target)
+      if (!best || off < best.off) best = { fit, off }
+    }
+    if (best) return best.fit
+  }
+  return { k: FIT_KS[FIT_KS.length - 1], shift: shifts[shifts.length - 1] }
 }
 
 // ---- 画面の多角形にする ----

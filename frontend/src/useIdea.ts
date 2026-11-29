@@ -15,7 +15,7 @@ import {
   type FirstCamera,
   type FirstLook,
 } from './first'
-import { hasFx, type FxAnchor, type FxStart } from './firstFx'
+import { fxFit, hasFx, type FxAnchor, type FxStart } from './firstFx'
 import { drawBottles, keptItems, type Bottle, type VialItem } from './vial'
 import type { Tuning } from './tuning'
 import {
@@ -763,7 +763,10 @@ export function useIdea(size: Size, tuning: Tuning) {
             y: p.y + Math.sin(to.yaw) * 0.6 * lineLength,
             yaw: to.yaw,
           }
-          setFx({ word: text, category, seed: Math.random().toString(36).slice(2), start: performance.now(), anchor, view: firstView(to, size, first.fov, first.fade) })
+          const seed = Math.random().toString(36).slice(2)
+          const view = firstView(to, size, first.fov, first.fade)
+          // 最後に着くカメラの画面に、全体が収まる置き場所（出し始めに1回だけ探す）
+          setFx({ word: text, category, seed, start: performance.now(), anchor, view, fit: fxFit(category, seed, anchor, first, view) })
         } else {
           setFx(null)
         }
@@ -779,7 +782,7 @@ export function useIdea(size: Size, tuning: Tuning) {
           .catch((e) => showNotice(message(e)))
       }
     },
-    [net, reveal, applyPicks, moveCameraTo, setCameraNow, firstBase, moveFirstTo, firstLook, first.moveMs, first.fov, first.fade, lineLength, size, showNotice],
+    [net, reveal, applyPicks, moveCameraTo, setCameraNow, firstBase, moveFirstTo, firstLook, first, lineLength, size, showNotice],
   )
 
   // ---- 一人称の操作 ----
