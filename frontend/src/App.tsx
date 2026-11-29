@@ -12,11 +12,12 @@ import { ResultList } from './components/ResultList'
 import { ResultPanel } from './components/ResultPanel'
 import { VialPanel } from './components/VialPanel'
 import { ResumeChoice } from './components/ResumeChoice'
+import { Snackbar } from './components/Snackbar'
 import { Status } from './components/Status'
 import { SealOverlay } from './components/SealOverlay'
 import { ZoomButtons } from './components/ZoomButtons'
 import { colorByWord } from './attrColor'
-import { BackIcon } from './icons'
+import { BackIcon, ShelvesIcon } from './icons'
 import { exportFileName, resultText, savePng } from './export'
 import { keptItems } from './vial'
 import { PANEL_W } from './layout'
@@ -127,6 +128,12 @@ function App() {
     }
   }, [tuning, notify])
 
+  // 見た目（デバッグ画面の「網と星座の見た目」）: <html> の data-look（波紋の形）・data-tag（お気に入りの印）。CSS が切り替える
+  useEffect(() => {
+    document.documentElement.dataset.look = tuning.look.style
+    document.documentElement.dataset.tag = tuning.look.tag
+  }, [tuning.look.style, tuning.look.tag])
+
   // 画面モード: <html> に data-stage（純化のときは --refine-mix も）を付けると、index.css の色と角の丸みが切り替わる。
   // 切り替わった直後の STAGE_MS のあいだだけ data-switching を付けて、滑らかに移す
   const stage = stageOf(idea.screen)
@@ -141,6 +148,13 @@ function App() {
     return () => window.clearTimeout(timer)
   }, [stage, mix])
 
+  // 知らせ（M3 の snackbar は同時に1つ。エラーなどの知らせを優先し、なければ「全部外す」の元に戻す）
+  const snack = idea.notice
+    ? { text: idea.notice }
+    : idea.screen === 'net' && idea.undo
+      ? { text: 'ピックを全部外しました', action: { label: '元に戻す', onAction: idea.undoClear } }
+      : null
+
   return (
     <main className="app">
       {(idea.screen === 'net' || (idea.screen === 'result' && idea.resultMode === 'net')) && (
@@ -150,17 +164,23 @@ function App() {
         {idea.screen === 'net' && idea.work ? (
           <>
             <p className="title">{idea.work.start_words.join('・')}</p>
-            <button type="button" onClick={idea.restart}>
+            <md-text-button onClick={idea.restart}>
+              <md-icon slot="icon">
+                <BackIcon />
+              </md-icon>
               始まりに戻る
-            </button>
+            </md-text-button>
           </>
         ) : null}
         {idea.screen === 'cut' && idea.work ? (
           <>
             <p className="title">{idea.work.start_words.join('・')}</p>
-            <button type="button" onClick={idea.backToNet}>
+            <md-text-button onClick={idea.backToNet}>
+              <md-icon slot="icon">
+                <BackIcon />
+              </md-icon>
               網に戻る
-            </button>
+            </md-text-button>
           </>
         ) : null}
         {idea.screen === 'result' && idea.resultWork ? (
@@ -184,9 +204,12 @@ function App() {
           </>
         ) : null}
         {idea.screen !== 'results' && idea.screen !== 'result' && (
-          <button type="button" onClick={idea.openResults}>
+          <md-text-button onClick={idea.openResults}>
+            <md-icon slot="icon">
+              <ShelvesIcon />
+            </md-icon>
             完成品
-          </button>
+          </md-text-button>
         )}
         <Status health={idea.health} backendDown={idea.backendDown} />
       </header>
@@ -220,19 +243,12 @@ function App() {
         <>
           <PickList picks={idea.picks} onRemove={idea.removePick} onClear={() => void idea.clearPicks()} onCut={idea.goCut} />
           <ZoomButtons
+            left
             onIn={() => idea.zoom(1.5, undefined, true)}
             onOut={() => idea.zoom(1 / 1.5, undefined, true)}
             onAll={idea.showAll}
             onText={idea.showText}
           />
-          {idea.undo && (
-            <p className="undo panel" role="status">
-              ピックを全部外しました
-              <button type="button" onClick={idea.undoClear}>
-                元に戻す
-              </button>
-            </p>
-          )}
         </>
       )}
       {idea.screen === 'results' && (
@@ -277,6 +293,7 @@ function App() {
                 colorsKey={colorsKey}
                 glows={resultGlows}
                 attrTuning={tuning.attr}
+                look={tuning.look}
                 favorites={idea.favoriteSet}
               />
             )
@@ -321,6 +338,7 @@ function App() {
           colorsKey={colorsKey}
           glows={cutGlows}
           attrTuning={tuning.attr}
+          look={tuning.look}
           favorites={idea.favoriteSet}
           onToggle={idea.toggleCut}
         />
@@ -342,11 +360,7 @@ function App() {
       <ConfirmDialog confirm={idea.confirm} onAnswer={idea.answerConfirm} />
       <BottleDialog choice={idea.bottleChoice} tuning={tuning} colorsKey={colorsKey} onAnswer={idea.answerBottle} />
       {idea.seal && <SealOverlay seal={idea.seal} tuning={tuning} size={size} onClosed={idea.sealClosed} onEnd={idea.sealEnd} />}
-      {idea.notice && (
-        <p className="notice panel" role="status">
-          {idea.notice}
-        </p>
-      )}
+      <Snackbar content={snack} />
     </main>
   )
 }

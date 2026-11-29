@@ -39,6 +39,7 @@ type Props = {
   colorsKey: string // 色を変えたら変わる値（変わったら描き直す）
   glows: ReadonlyMap<string, Rgb> // 言葉ごとの属性の色（残す語のまわりの光。無い語は光らない）
   attrTuning: Tuning['attr'] // 属性の色の数（光の広がり・濃さ）
+  look: Tuning['look'] // 見た目（2.5D か今の見た目か・お気に入りの印）
   favorites: ReadonlySet<string> // お気に入りの言葉（荷札を付ける。外した語の点にも）
   onToggle?: (word: string) => void // 省くと、読むだけ（完成品のページ。押しても変わらず、残した語にカーソルの変化も無い）
 }
@@ -66,6 +67,7 @@ export function CutView({
   colorsKey,
   glows,
   attrTuning,
+  look,
   favorites,
   onToggle,
 }: Props) {
@@ -153,6 +155,7 @@ export function CutView({
   }, [targets, places, cutSet, hoverWord, dotAlpha, hoverAlpha, favorites, glows])
 
   const { containerRef, redraw, failed } = useGlView((view) => {
+    view.setLook(look)
     view.setLines(batches)
     // 世界の座標を、そのまま画面の px にする（カメラは、画面の真ん中・拡大率 1）
     view.render({
@@ -164,7 +167,7 @@ export function CutView({
       attr: attrTuning,
     })
   })
-  useEffect(() => redraw(), [redraw, batches, words, size, colorsKey, attrTuning])
+  useEffect(() => redraw(), [redraw, batches, words, size, colorsKey, attrTuning, look])
 
   const hitsRef = useRef(words.hits)
   useEffect(() => {

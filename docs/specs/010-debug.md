@@ -24,7 +24,7 @@
 | 線 | 線の長さ `lineLength`（今の `FIRST_LENGTH`） | 130 | その場で |
 | 線 | 太さの方式 `widthMethod` | `minmax`（`minmax`／`rank`） | その場で |
 | 線 | 太さの最小・最大 `widthMin`・`widthMax`（px） | 1・8 | その場で |
-| 文字 | 文字の間引き方式 `labelMode` | `free`（`step`／`free`） | その場で |
+| 文字 | 文字の間引き方式 `labelMode` | `free`（`step`／`free`／`all`＝全部表示。021 の後に足した） | その場で |
 | 文字 | フォントの大きさ `startFont`・`wordFont`（px） | 20・14 | その場で（網・削る・完成品のページ） |
 | カメラ | ズームの範囲 `minScale`・`maxScale` | 0.05・2 | その場で |
 

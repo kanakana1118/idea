@@ -14,11 +14,15 @@ export function MemoPanel({ memo, maxLength, remaining, maxWords, busy, onChange
   return (
     <aside className="side-panel right panel memo-panel" aria-label="メモ">
       <h2>メモ</h2>
-      <textarea
+      <md-outlined-text-field
+        className="memo-field"
+        type="textarea"
+        rows={9}
+        label="メモ"
         value={memo}
         maxLength={maxLength}
         placeholder="思いついたこと"
-        onChange={(e) => onChange(e.target.value)}
+        oninput={(e) => onChange((e.currentTarget as unknown as { value: string }).value)}
       />
       <md-filled-button disabled={!ok || busy} onClick={onComplete}>
         完成

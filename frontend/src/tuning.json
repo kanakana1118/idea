@@ -5,13 +5,13 @@
     "nearScore": 0.9
   },
   "line": {
-    "length": 130,
+    "length": 180,
     "widthMethod": "minmax",
     "widthMin": 1,
     "widthMax": 8
   },
   "text": {
-    "labelMode": "free",
+    "labelMode": "step",
     "startFont": 20,
     "wordFont": 14
   },
@@ -36,10 +36,10 @@
   "effect": {
     "motion": "always",
     "threshold": 0.15,
-    "wobble": 8,
-    "lineSpeed": 1,
+    "wobble": 10,
+    "lineSpeed": 1.6,
     "lineTint": 0.5,
-    "flameAlpha": 0.45,
+    "flameAlpha": 0.7,
     "particleCount": 12,
     "particleWords": 2,
     "particleSpeed": 1,
@@ -56,6 +56,11 @@
   "shelf": {
     "depth": 0.18,
     "sideW": 176
+  },
+  "look": {
+    "style": "facet",
+    "shade": 0.25,
+    "tag": "symbol"
   },
   "colors": {
     "yellow": "#d9a400",

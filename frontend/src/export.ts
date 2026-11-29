@@ -127,7 +127,7 @@ export async function renderExport(input: ExportInput, tuning: Tuning): Promise<
       dotAlpha: tuning.cut.dotAlpha,
       look: { size, pad: 24, font: 18, lineScale: 2 },
     }),
-  ])
+  ], tuning.look)
   if (star) ctx.drawImage(await load(star[0]), L.star.x, L.star.y, L.star.w, L.star.h)
 
   const T = L.text

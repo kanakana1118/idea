@@ -2,7 +2,7 @@
 
 - 担当: kanakana1118
 - 016（小瓶と書き出し）から、Google の Material Web（`@material/web`）の部品と、Material Design 3 のガイドラインを使う。この文書は、その調査の結果と、このアプリでの決まりをまとめたもの（2026-11-29）
-- 使う範囲は、016 で作る・触る所（瓶を選ぶ窓・密閉の演出・棚・詳細ページ・書き出し・確認の窓・削る画面の「完成」ボタン）だけ。ほかの画面は今のまま。広げるときは、2人で話して決める
+- 使う範囲は、016 では、016 で作る・触る所（瓶を選ぶ窓・密閉の演出・棚・詳細ページ・書き出し・確認の窓・削る画面の「完成」ボタン）だけだった。**021 から全画面**（準備・探索・削る・完成品の左の欄・上の帯・通知・デバッグ画面）に広げた（2026-11-29 に2人で決めた。[specs/021-m3-everywhere.md](specs/021-m3-everywhere.md)）。これからの画面も、同じ部品・決まりで作る
 
 ## 優先順位（食い違ったとき）
 
@@ -15,7 +15,7 @@
 | `@material/web` 2.5.0（2026-07-15 公開） | Apache-2.0（Copyright Google）。NOTICE ファイルは無い [1] | npm（リポジトリには入らない） |
 | lit・lit-html・lit-element・@lit/reactive-element・@lit/context | BSD-3-Clause（Google） | npm（`@material/web` の依存） |
 | tslib | 0BSD | npm（同上） |
-| Material Symbols の SVG（download・content_copy・arrow_back だけ） | Apache-2.0（Google） [2] | 形のデータを `frontend/src/icons.tsx` に写す → **リポジトリに入る** |
+| Material Symbols の SVG（download・content_copy・arrow_back・close・add・remove・search・shuffle・expand_more・expand_less・shelves・sell だけ） | Apache-2.0（Google） [2] | 形のデータを `frontend/src/icons.tsx` に写す → **リポジトリに入る** |
 | M3 のガイドライン（m3.material.io） | 「All Material 3 content, guidelines, imagery, and resources are available under the Apache 2.0 or CC BY 4.0 license.」 [3] | 文章や絵は写さない。日本語で要点をまとめ、出典を書く |
 
 - 守ること: ライセンスの写しと著作権の表示を残す（Apache-2.0 第4条(a)(c)）。写した SVG は形を変えない。M3 の文を引くときは出典（Material Design 3、Google、CC BY 4.0、URL）を書く。Google のロゴ・名前で、公式のように見せない
@@ -30,6 +30,11 @@
 - **タブ（Tabs）** [8]: 同じ階層の関連する中身を分ける。内容の中の切り替えは secondary tabs
 - **押したときの見た目（State layers）** [9]: 重ねる層の濃さは hover 8%・focus 10%・press 10%（`md-ripple`・`md-focus-ring` がする）。操作できる大きさは 48px 以上
 - **色の差（Color & contrast）** [10]: 小さい文字は 4.5:1 以上、大きい文字と図は 3:1 以上
+- **チップ（Chips）** [17]: 人が今の作業を速く進めるための、状況に合わせた補助の選択肢。ボタンではない（次の段階へ進む・大事な操作はボタン）。**必ず2つ以上の集まり（chip set）で出し**、1つだけで置かない。角は 8dp。種類は4つ: assist（動作）・filter（絞り込み）・input（人が入れた情報）・suggestion（アプリが出した提案）
+- **アイコンボタン（Icon buttons）** [18]: 強さは filled ＞ tonal ＞ outlined ＞ standard。大きさは extra small 32dp・small 40dp（既定）・medium 56dp。お気に入りのような2状態は toggle（`selected`）。絵だけなので `aria-label` で目的を書く
+- **テキスト欄（Text fields）** [19]: filled と outlined がある（機能は同じ）。長いフォームでは、強調の少ない outlined。**同じ領域に両方を混ぜない**。ラベルと、必要なら補足の文
+- **スライダー（Sliders）** [20]: 範囲から値を選ぶ。**動かしている間にすぐ値が効く**ように作る（`oninput`）。standard（0 から）・centered・range の3種類
+- **スナックバー（Snackbar）** [21]: 「実行した・これから実行する処理」の短い知らせを、画面の下に一時的に出す。邪魔をしない・同時に1つだけ・操作は1つまで（「やめる」は任意）。**ラベルは1行・絵や飾りの文字・リンクは付けない**。地は不透明な灰色の箱に影。ボタンは text button（filled・elevated は目立ちすぎるので使わない）で、ラベルと同じ色にしない。**Web では、自動で消える知らせは、見えにくい人や読むのに時間がかかる人に届かない**ので、同じ内容を操作した場所の近くにも出す（例: ボタンのラベルを「保存」→「保存しました」に変える）か、操作のあるスナックバーにして、押されるまで消さない。このアプリでは、知らせを `role="status"` で読み上げさせる（操作したボタンの近くにも同じ内容を出すのは、まだ。これからの課題）
 - **ラベル（Labeling elements）** [11]: 絵だけのボタンには、目的を表すラベル（「ボタン」などの役割の名前は入れない）。飾りの絵は支援技術から隠す（`aria-hidden`）
 - **動き（Easing and duration）** [12][13]: 画面の中で動く＝emphasized（500ms）、入る＝emphasized decelerate `cubic-bezier(0.05, 0.7, 0.1, 1)`（400ms）、出る＝emphasized accelerate `cubic-bezier(0.3, 0, 0.8, 0.15)`（200ms）、小さな動き＝standard `cubic-bezier(0.2, 0, 0, 1)`（300ms）。Web に emphasized の曲線そのものは無いので、入る・出るの2つを組み合わせる。M3 Expressive のばねは使わない。**動きを減らす設定では動かさない**（このアプリの決まり）
 - **角の丸み（Corner radius scale）** [14]: 10段階（none 0・extra-small 4・small 8・medium 12・large 16・large-increased 20・extra-large 28・extra-large-increased 32・extra-extra-large 48・full）。段階の大きさを変える、部品の段階を差し替える、丸い角を「角を切る（cut）」に替える、のどれも認められている。入れ子は「外の丸み − 余白 ＝ 中の丸み」（optical roundness）
@@ -74,5 +79,10 @@
 14. Corner radius scale: https://m3.material.io/styles/shape/corner-radius-scale （2026-11-29）
 15. Shape overview and principles: https://m3.material.io/styles/shape/overview-principles （2026-11-29）
 16. Shape morph: https://m3.material.io/styles/shape/shape-morph （2026-11-29）
+17. Chips: https://m3.material.io/components/chips/guidelines （2026-11-29）
+18. Icon buttons: https://m3.material.io/components/icon-buttons/guidelines （2026-11-29）
+19. Text fields: https://m3.material.io/components/text-fields/guidelines （2026-11-29）
+20. Sliders: https://m3.material.io/components/sliders/guidelines （2026-11-29）
+21. Snackbar: https://m3.material.io/components/snackbar/guidelines （2026-11-29）
 
 M3 のサイトは、普通の取得では題名しか取れない（JavaScript で描くため）。ヘッドレス Chrome で描かせて、本文を読んだ。

@@ -5,7 +5,7 @@ import { defineConfig, type Plugin } from 'vite'
 
 const TUNING_FILE = path.resolve(import.meta.dirname, 'src/tuning.json')
 const HEX = /^#[0-9a-f]{6}([0-9a-f]{2})?$/i
-const CHOICES = new Set(['minmax', 'rank', 'step', 'free', 'always', 'grow']) // 方式の値（tuning.ts の TUNING_FIELDS の選び方）
+const CHOICES = new Set(['minmax', 'rank', 'step', 'free', 'all', 'always', 'grow', 'facet', 'flat', 'tag', 'symbol']) // 方式の値（tuning.ts の TUNING_FIELDS の選び方）
 const MAX_BODY = 100_000 // 受け取る JSON の大きさの上限（バイト）
 const OWN_WRITE_MS = 2000 // 自分で書いたファイルの変更を、読み直しの対象から外す時間
 

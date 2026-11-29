@@ -17,6 +17,9 @@ export type ColorKey = (typeof COLOR_KEYS)[number]
 /** 画面モードごとの色。純化の accent は「黄と灰の混ぜ方」なので、accent の代わりに、混ぜる灰（accentBase）を持つ */
 export type StageColors = Partial<Record<ColorKey, string>>
 
+/** 網と星座の見た目（021）。style＝2.5D（facet）か今の見た目（flat）・shade＝面の明暗の差・tag＝お気に入りの印（013 の荷札か、Material Symbols の sell） */
+export type LookTuning = { style: 'facet' | 'flat'; shade: number; tag: 'tag' | 'symbol' }
+
 export type Tuning = {
   net: { branches: number; randomRates: number[]; nearScore: number }
   line: { length: number; widthMethod: WidthMethod; widthMin: number; widthMax: number }
@@ -27,6 +30,7 @@ export type Tuning = {
   effect: EffectTuning
   vial: VialTuning
   shelf: ShelfTuning
+  look: LookTuning
   colors: { yellow: string; red: string; stages: Record<Stage, StageColors> }
 }
 
@@ -63,7 +67,7 @@ export type NumberField = { kind: 'number'; group: Group; path: Path; label: str
 export type ChoiceField = { kind: 'choice'; group: Group; path: Path; label: string; options: [string, string][]; now: boolean }
 export type Field = NumberField | ChoiceField
 /** now は「その場で効く」（false は、次の生成・作り直しで効く） */
-export type Group = '網' | '線' | '文字とカメラ' | '削る' | '属性の色' | 'エフェクト' | '小瓶' | '棚'
+export type Group = '網' | '線' | '文字とカメラ' | '削る' | '属性の色' | 'エフェクト' | '小瓶' | '棚' | '網と星座の見た目'
 
 const num = (group: Group, path: Path, label: string, min: number, max: number, step: number, now = true): NumberField => ({
   kind: 'number', group, path, label, min, max, step, now,
@@ -79,7 +83,7 @@ export const TUNING_FIELDS: Field[] = [
   { kind: 'choice', group: '線', path: ['line', 'widthMethod'], label: '太さの方式', options: [['minmax', 'minmax'], ['rank', 'rank']], now: true },
   num('線', ['line', 'widthMin'], '太さの最小（px）', 0.5, 10, 0.5),
   num('線', ['line', 'widthMax'], '太さの最大（px）', 1, 20, 0.5),
-  { kind: 'choice', group: '文字とカメラ', path: ['text', 'labelMode'], label: '文字の間引き方式', options: [['step', 'N個に1個'], ['free', '重ならないものだけ']], now: true },
+  { kind: 'choice', group: '文字とカメラ', path: ['text', 'labelMode'], label: '文字の間引き方式', options: [['step', 'N個に1個'], ['free', '重ならないものだけ'], ['all', '全部表示']], now: true },
   num('文字とカメラ', ['text', 'startFont'], '始まりの言葉のフォント（px）', 8, 48, 1),
   num('文字とカメラ', ['text', 'wordFont'], '言葉のフォント（px）', 8, 40, 1),
   num('文字とカメラ', ['camera', 'minScale'], 'ズームの最小', 0.01, 0.9, 0.01),
@@ -112,6 +116,9 @@ export const TUNING_FIELDS: Field[] = [
   num('小瓶', ['vial', 'sealMs'], '密閉の演出の長さ（ms）', 1500, 8000, 100),
   num('棚', ['shelf', 'depth'], '穴の奥行き', 0, 0.4, 0.01),
   num('棚', ['shelf', 'sideW'], '左右の飾りの場所の幅（px）', 120, 260, 4),
+  { kind: 'choice', group: '網と星座の見た目', path: ['look', 'style'], label: '描き方', options: [['facet', '2.5D'], ['flat', '今の見た目']], now: true },
+  num('網と星座の見た目', ['look', 'shade'], '2.5D の明暗の差', 0, 0.6, 0.01),
+  { kind: 'choice', group: '網と星座の見た目', path: ['look', 'tag'], label: 'お気に入りの印', options: [['tag', '荷札（013）'], ['symbol', 'sell（Material Symbols）']], now: true },
 ]
 
 export function getPath(obj: unknown, path: Path): unknown {

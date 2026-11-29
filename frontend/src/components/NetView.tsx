@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } 
 import { attrRgb } from '../attrColor'
 import { effectFills, effectSegments, elementOf, particleColor, particleDraws, tintedFills, tintedGroups, type Fill, type ParticleCenter } from '../effects'
 import {
-  easeOut,
   hitTest,
   partSegment,
   planLabels,
@@ -15,7 +14,7 @@ import {
 import type { FillBatch } from '../gl/fills'
 import type { LineBatch } from '../gl/lines'
 import { useGlView } from '../gl/useGlView'
-import { GROW_MS, HOVER_LEAVE_MS, reducedMotion } from '../motion'
+import { EASE, GROW_MS, HOVER_LEAVE_MS, reducedMotion } from '../motion'
 import type { Size, useIdea } from '../useIdea'
 import { Ripples, type Ripple } from './Ripples'
 import { WordTools } from './WordTools'
@@ -37,7 +36,7 @@ const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
  */
 export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; colorsKey: string }) {
   const { camera, markers, lines, trailLines, nearLines, labelMode, current, grow, endGrow, pan, zoom, pickWord } = idea
-  const { favoriteSet, toggleFavorite, attrTuning, effectTuning: fx, attrsByWord, picks } = idea
+  const { favoriteSet, toggleFavorite, attrTuning, lookTuning: look, effectTuning: fx, attrsByWord, picks } = idea
   const explore = idea.screen === 'net' // 完成品のページは、読むだけ（虫眼鏡・波紋・伸びは無し）
   const pointers = useRef(new Map<number, Point>())
   const travel = useRef(new Map<number, number>()) // ポインターごとの動いた距離（押したのか、動かしたのかを分ける）
@@ -124,6 +123,7 @@ export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; col
   }
 
   const { containerRef, redraw, failed } = useGlView((view) => {
+    view.setLook(look)
     view.setLines(batches)
     view.setFills(staticFills)
     const now = performance.now()
@@ -142,10 +142,10 @@ export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; col
       const el = elementFor(growing.seg)
       if (el) {
         const at = fx.motion === 'always' ? t : p * FROZEN_T // 「伸びるときだけ」は、伸びる間だけ時間を進める
-        live.push(...effectSegments(growing.seg, el, at, fx, easeOut(p)))
-        liveFills.push(...effectFills(growing.seg, el, at, fx, easeOut(p)))
+        live.push(...effectSegments(growing.seg, el, at, fx, EASE.decelerate(p)))
+        liveFills.push(...effectFills(growing.seg, el, at, fx, EASE.decelerate(p)))
       } else {
-        live.push(partSegment(growing.seg, easeOut(p)))
+        live.push(partSegment(growing.seg, EASE.decelerate(p)))
       }
       if (p < 1) more = true
       else endGrow() // 伸び終わったら、本体の線に戻す（同じ線なので、見た目は変わらない）
@@ -159,7 +159,7 @@ export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; col
   })
 
   // カメラ・網・画面の大きさ・伸びる線・色・エフェクトの数が変わったら、次の描画の時に1回だけ描く
-  useEffect(() => redraw(), [redraw, camera, plan, batches, staticFills, size, growing, colorsKey, attrTuning, fx, attrsByWord, picks, liveTrail])
+  useEffect(() => redraw(), [redraw, camera, plan, batches, staticFills, size, growing, colorsKey, attrTuning, look, fx, attrsByWord, picks, liveTrail])
 
   useEffect(() => {
     // ホイールは、ページのスクロールやブラウザの拡大を止めるため、passive にしない

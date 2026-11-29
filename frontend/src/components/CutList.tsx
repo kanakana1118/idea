@@ -31,6 +31,8 @@ export function CutList({ targets, cut, remaining, maxWords, onToggle, favorites
             <li key={p.word} className={off ? 'off' : undefined}>
               <button type="button" aria-label={`「${p.word}」を${off ? '戻す' : '外す'}`} onClick={() => onToggle(p.word)}>
                 {p.word}
+                <md-ripple />
+                <md-focus-ring />
               </button>
               <FavoriteButton word={p.word} on={favorites.has(p.word)} onToggle={onFavorite} />
             </li>

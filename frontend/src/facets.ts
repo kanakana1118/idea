@@ -180,3 +180,28 @@ export function bounds(polys: Pt[][]): [number, number, number, number] {
   }
   return [x0, y0, x1, y1]
 }
+
+/**
+ * 炎の三角形（[底辺の端1, 底辺の端2, 先] の x, y を並べたもの。世界の座標）を、先から底辺の真ん中への線で左右の面に分け、
+ * 光（左上）に近い方を明るい面・遠い方を暗い面として返す（021 の 2.5D）
+ */
+export function splitFlames(tris: Float32Array): { bright: Float32Array; dark: Float32Array } {
+  const n = Math.floor(tris.length / 6)
+  const bright = new Float32Array(n * 6)
+  const dark = new Float32Array(n * 6)
+  for (let i = 0; i < n; i++) {
+    const o = i * 6
+    const [x1, y1, x2, y2, x3, y3] = [tris[o], tris[o + 1], tris[o + 2], tris[o + 3], tris[o + 4], tris[o + 5]]
+    const mx = (x1 + x2) / 2
+    const my = (y1 + y2) / 2
+    const a = [x1, y1, mx, my, x3, y3] // 端1の側の面
+    const b = [mx, my, x2, y2, x3, y3] // 端2の側の面
+    const cx = (x1 + x2 + x3) / 3
+    const cy = (y1 + y2 + y3) / 3
+    const light = (f: number[]) => ((f[0] + f[2] + f[4]) / 3 - cx) * LIGHT[0] + ((f[1] + f[3] + f[5]) / 3 - cy) * LIGHT[1]
+    const [lit, shade] = light(a) >= light(b) ? [a, b] : [b, a]
+    bright.set(lit, o)
+    dark.set(shade, o)
+  }
+  return { bright, dark }
+}
