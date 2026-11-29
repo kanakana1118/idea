@@ -31,6 +31,8 @@ backend/data/attr_eval_results.csv
 backend/data/attr_eval_report.md
 backend/data/attr_estimates.csv
 backend/data/attr_samples.md
+backend/data/attr_coverage.md
+backend/data/attr_coverage.json
 backend/data/attr_clusters.md
 backend/data/attr_curve.md
 backend/data/attr_curve_field.md
