@@ -36,6 +36,8 @@ export type FirstTuning = {
   fxAlpha: number // 演出の濃さ
   fxGap: number // つながる語の演出の、最初の3つの段のあとの間（秒）
   entryMs: number // フラスコに入る演出の長さ（ms）
+  fanPerChild: number // 一人称の枝の扇の、1語あたりの角度（度）
+  fanHalf: number // 一人称の枝の扇の、片側の上限（度）
 }
 
 export type Tuning = {
@@ -152,6 +154,8 @@ export const TUNING_FIELDS: Field[] = [
   num('一人称', ['first', 'fxAlpha'], '演出の濃さ', 0, 1, 0.05),
   num('一人称', ['first', 'fxGap'], '演出と演出の間（秒）', 0, 5, 0.1),
   num('一人称', ['first', 'entryMs'], 'フラスコに入る演出の長さ（ms）', 800, 8000, 100),
+  num('一人称', ['first', 'fanPerChild'], '枝の扇の、1語あたりの角度（度）', 4, 30, 1),
+  num('一人称', ['first', 'fanHalf'], '枝の扇の、片側の上限（度）', 15, 180, 5),
 ]
 
 export function getPath(obj: unknown, path: Path): unknown {

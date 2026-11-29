@@ -76,7 +76,9 @@
     "fxSpeed": 1,
     "fxAlpha": 0.9,
     "fxGap": 1.5,
-    "entryMs": 2400
+    "entryMs": 2400,
+    "fanPerChild": 12,
+    "fanHalf": 60
   },
   "colors": {
     "yellow": "#d9a400",

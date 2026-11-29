@@ -72,8 +72,14 @@ const MAX_EDGE_RATIO = 2.2
 /** 網の線の最大の長さ。これより長い線（別々に置いた言葉どうしの線）は描かない */
 export const maxEdge = (length: number = FIRST_LENGTH): number => length * MAX_EDGE_RATIO
 const DISPLAY_START_RING = 300 // 始まりの言葉が2語以上のときの、円の半径
-const FAN_HALF = Math.PI * 0.75 // 子を広げる扇の、片側の最大の角度
-const FAN_PER_CHILD = 0.35 // 子が少ないとき、1語あたりに使う扇の角度（片側は、語数 × この角度）
+/** 子を広げる扇の決め方（ラジアン） */
+export type Fan = {
+  perChild: number // 子が少ないとき、1語あたりに使う扇の角度（片側は、語数 × この角度）
+  half: number // 扇の片側の最大の角度
+  around: boolean // 来た向きが無いとき、周り 360° に並べるか（false なら、北へ扇を広げる）
+}
+/** 三人称（と完成品・棚の絵）の扇。省いたときはこれ */
+export const THIRD_FAN: Fan = { perChild: 0.35, half: Math.PI * 0.75, around: true }
 const LOCAL_RING_GAP = 26 // 子が多くて1本の輪に入りきらないとき、輪と輪の間
 const WORD_W = 70 // 子の言葉の幅の見積もり（輪に入る数を決めるため）
 
@@ -98,6 +104,7 @@ export function revealLayout(
   picks: PickItem[],
   length: number = FIRST_LENGTH,
   expandAll = false,
+  fan: Fan = THIRD_FAN,
 ): Map<string, Point> {
   const adj = new Map<string, string[]>()
   const link = (a: string, b: string) => {
@@ -130,8 +137,9 @@ export function revealLayout(
     } else if (starts.length > 1) {
       out = Math.atan2(p.y - gy, p.x - gx)
     }
+    if (out === null && !fan.around) out = -Math.PI / 2 // 周りに並べないときは、北（一人称の最初の向き）へ広げる
     const n = fresh.length
-    const half = out === null ? Math.PI : Math.min(FAN_HALF, n * FAN_PER_CHILD)
+    const half = out === null ? Math.PI : Math.min(fan.half, n * fan.perChild)
     const rings = Math.max(1, Math.ceil((n * WORD_W) / ((out === null ? 2 * Math.PI : 2 * half) * length)))
     // 真ん中の枠から先に使う（近い言葉が、扇の真ん中に来る）
     const slots = Array.from({ length: n }, (_, i) => i).sort(
@@ -166,8 +174,9 @@ export function visibleWords(
   picks: PickItem[],
   length: number = FIRST_LENGTH,
   expandAll = false,
+  fan: Fan = THIRD_FAN,
 ): Map<string, Point> {
-  const all = revealLayout(nodes, starts, picks, length, expandAll)
+  const all = revealLayout(nodes, starts, picks, length, expandAll, fan)
   const adj = new Map<string, string[]>()
   for (const n of nodes) {
     if (n.parent === null) continue
@@ -183,6 +192,20 @@ export function visibleWords(
     for (const t of startTexts) for (const u of adj.get(t) ?? []) keep.add(u)
   }
   return new Map([...all].filter(([text]) => keep.has(text)))
+}
+
+/**
+ * 2つの並べ方の間の座標（t = 0 で a、t = 1 で b）。両方にある言葉は座標を補間し、片方にしか無い言葉はその座標のまま。
+ * 三人称 ⇄ 一人称の切り替えの間、選択肢をすべらせるのに使う
+ */
+export function blendLayouts(a: Map<string, Point>, b: Map<string, Point>, t: number): Map<string, Point> {
+  const out = new Map<string, Point>()
+  for (const [text, p] of a) {
+    const q = b.get(text)
+    out.set(text, q ? { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t } : { x: p.x, y: p.y })
+  }
+  for (const [text, q] of b) if (!a.has(text)) out.set(text, { x: q.x, y: q.y })
+  return out
 }
 
 // ---- 線の太さ ----

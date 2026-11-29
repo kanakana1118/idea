@@ -19,6 +19,8 @@ import { drawBottles, keptItems, type Bottle, type VialItem } from './vial'
 import type { Tuning } from './tuning'
 import {
   PANEL_W,
+  THIRD_FAN,
+  blendLayouts,
   edgeLevels,
   fitCamera,
   grownSegment,
@@ -32,6 +34,7 @@ import {
   visibleWords,
   zoomAt,
   type Camera,
+  type Fan,
   type NetScene,
   type Point,
   type Segment,
@@ -130,6 +133,12 @@ export function useIdea(size: Size, tuning: Tuning) {
   const first = tuning.first
   const [viewMode, setViewModeState] = useState<ViewMode>('first') // 網を開いたら一人称
   const viewModeRef = useRef<ViewMode>('first')
+  // 一人称の枝の扇（狭い）。三人称・完成品・棚の絵は、省いた扇（THIRD_FAN）のまま
+  const firstFan = useMemo((): Fan => ({ perChild: (first.fanPerChild * Math.PI) / 180, half: (first.fanHalf * Math.PI) / 180, around: false }), [first.fanPerChild, first.fanHalf])
+  // 切り替えの途中の扇の割合（0＝三人称の並べ方・1＝一人称の並べ方）。動いている途中でも最新の値を ref に持つ
+  const [fanMix, setFanMixState] = useState(1)
+  const fanMixRef = useRef(1)
+  const fanFrame = useRef<number | undefined>(undefined)
   const [firstCam, setFirstCamState] = useState<FirstCamera>({ ax: 0, ay: 0, yaw: NORTH, pitch: (first.pitch * Math.PI) / 180, dist: first.dist, lead: first.lead })
   const firstCamRef = useRef(firstCam)
   const firstFrame = useRef<number | undefined>(undefined) // 一人称のカメラを動かしている途中の requestAnimationFrame
@@ -364,6 +373,43 @@ export function useIdea(size: Size, tuning: Tuning) {
     setViewModeState(mode)
   }, [])
 
+  /** 扇の割合をすぐ決める（動かしている途中なら止める） */
+  const setFanNow = useCallback((v: number) => {
+    if (fanFrame.current !== undefined) cancelAnimationFrame(fanFrame.current)
+    fanFrame.current = undefined
+    fanMixRef.current = v
+    setFanMixState(v)
+  }, [])
+
+  /** 扇の割合を、ms かけて to へ動かす（M3 の emphasized。動きを減らす設定のときと ms が 0 のときは、すぐ） */
+  const animateFan = useCallback(
+    (to: number, ms: number) => {
+      if (reducedMotion() || ms <= 0) {
+        setFanNow(to)
+        return
+      }
+      if (fanFrame.current !== undefined) cancelAnimationFrame(fanFrame.current)
+      const from = fanMixRef.current
+      const started = performance.now()
+      const step = (now: number) => {
+        const t = Math.min(1, (now - started) / ms)
+        const v = from + (to - from) * EASE.emphasized(t)
+        fanMixRef.current = v
+        setFanMixState(v)
+        fanFrame.current = t < 1 ? requestAnimationFrame(step) : undefined
+      }
+      fanFrame.current = requestAnimationFrame(step)
+    },
+    [setFanNow],
+  )
+
+  useEffect(
+    () => () => {
+      if (fanFrame.current !== undefined) cancelAnimationFrame(fanFrame.current)
+    },
+    [],
+  )
+
   /** 一人称のカメラをすぐ動かす（動いている途中なら止める） */
   const setFirstCamNow = useCallback(
     (c: FirstCamera) => {
@@ -430,7 +476,7 @@ export function useIdea(size: Size, tuning: Tuning) {
     (work: api.Work, walked: api.PickItem[]) => {
       const last = walked[walked.length - 1]
       if (!last || reducedMotion() || viewModeRef.current !== 'first') return
-      const reveal = visibleWords(work.nodes, startPositions(work), walked, lineLength)
+      const reveal = visibleWords(work.nodes, startPositions(work), walked, lineLength, false, firstFan) // 演出は一人称だけ。狭い扇の並べ方で
       const categoryOf = new Map(work.nodes.map((n) => [n.text, n.attrs?.category]))
       const targets = connectedWords(work.nodes, work.edges, reveal, last.word, lineLength).flatMap((word): FxTarget[] => {
         const category = categoryOf.get(word)
@@ -443,7 +489,7 @@ export function useIdea(size: Size, tuning: Tuning) {
       // 出ている前の流れは、最後のものだけ残して「終わりまで」にする（残すのは、新しい流れと合わせて2つまで）
       setFxRuns((cur) => [...cur.map((r) => (r.stopAt === undefined ? { ...r, stopAt: start } : r)).slice(-1), run])
     },
-    [lineLength],
+    [lineLength, firstFan],
   )
 
   /**
@@ -484,9 +530,10 @@ export function useIdea(size: Size, tuning: Tuning) {
   const openFirst = useCallback(
     (work: api.Work, walked: api.PickItem[]) => {
       setViewMode('first')
+      setFanNow(1) // 網は、いつも一人称（狭い扇）で開く
       setFirstCamNow(firstPose(work, walked))
     },
-    [setViewMode, setFirstCamNow, firstPose],
+    [setViewMode, setFanNow, setFirstCamNow, firstPose],
   )
 
   /** 網を開いたあとの、真上から一人称へ降りる動き（三人称 → 一人称の切り替えと同じ。三人称のカメラ＝網を開くときに置いたカメラ）。続きからは、現在地へ降りる */
@@ -822,10 +869,19 @@ export function useIdea(size: Size, tuning: Tuning) {
   // 太さの段を「全部の線で比べる」ときの段（網が変わるときだけ数える）
   const allLevels = useMemo(() => (net ? edgeLevels(net.work.edges, widthMethod) : []), [net, widthMethod])
 
-  /** 出ている言葉の座標（始まりの言葉・ピックした言葉・現在地の隣） */
-  const reveal = useMemo(
-    () => (net ? visibleWords(net.work.nodes, startPositions(net.work), picks, lineLength) : new Map<string, Point>()),
+  /** 出ている言葉の座標（始まりの言葉・ピックした言葉・現在地の隣）。三人称の扇と、一人称の扇の2通り */
+  const thirdReveal = useMemo(
+    () => (net ? visibleWords(net.work.nodes, startPositions(net.work), picks, lineLength, false, THIRD_FAN) : new Map<string, Point>()),
     [net, picks, lineLength],
+  )
+  const firstReveal = useMemo(
+    () => (net ? visibleWords(net.work.nodes, startPositions(net.work), picks, lineLength, false, firstFan) : new Map<string, Point>()),
+    [net, picks, lineLength, firstFan],
+  )
+  /** いま網に出す座標。切り替えの途中だけ、2通りの間を補間する（それ以外は、上の2つのどちらかをそのまま使う） */
+  const reveal = useMemo(
+    () => (fanMix <= 0 ? thirdReveal : fanMix >= 1 ? firstReveal : blendLayouts(thirdReveal, firstReveal, fanMix)),
+    [thirdReveal, firstReveal, fanMix],
   )
   const current = picks.length > 0 ? picks[picks.length - 1].word : null
 
@@ -952,18 +1008,31 @@ export function useIdea(size: Size, tuning: Tuning) {
     if (viewModeRef.current === 'third') {
       setFirstCamNow(overheadCamera(cameraRef.current, size, first.fov))
       setViewMode('first')
+      animateFan(1, first.switchMs) // 選択肢が、広い扇から狭い扇へすべる（カメラと同時）
       const arrived = arrivalOf()
-      moveFirstTo(firstPose(work, picksRef.current), first.switchMs, arrived, arrived)
+      // 途中で止められたら（見回す・語を押す）、一人称のまま。扇もそこで狭い扇にする
+      moveFirstTo(firstPose(work, picksRef.current), first.switchMs, arrived, () => {
+        setFanNow(1)
+        arrived()
+      })
     } else {
       const last = picksRef.current[picksRef.current.length - 1]
       const at = last ?? { x: firstCamRef.current.ax, y: firstCamRef.current.ay }
       const cam2: Camera = { cx: at.x, cy: at.y, scale: cameraRef.current.scale }
-      moveFirstTo(overheadCamera(cam2, size, first.fov), first.switchMs, () => {
-        setCameraNow(cam2)
-        setViewMode('third')
-      })
+      stopFirstMove() // 動いている途中の切り替えがあれば、先に止める（その onStop が扇を決めるので、扇の動きより前に）
+      animateFan(0, first.switchMs) // 選択肢が、狭い扇から広い扇へすべる（カメラと同時）
+      moveFirstTo(
+        overheadCamera(cam2, size, first.fov),
+        first.switchMs,
+        () => {
+          setCameraNow(cam2)
+          setViewMode('third')
+          setFanNow(0)
+        },
+        () => setFanNow(1), // 途中で止められたら（見回す・語を押す）、一人称のまま
+      )
     }
-  }, [net, size, first.fov, first.switchMs, setFirstCamNow, setViewMode, moveFirstTo, firstPose, setCameraNow, clearFx, arrivalOf])
+  }, [net, size, first.fov, first.switchMs, setFirstCamNow, stopFirstMove, setViewMode, setFanNow, animateFan, moveFirstTo, firstPose, setCameraNow, clearFx, arrivalOf])
 
   /** 見回す（一人称のドラッグ）。dx, dy は画面の動き（px）。右へ動かすと左を向き、下へ動かすと見下ろす角度が増える（つかんだ面が、指について来る向き） */
   const lookBy = useCallback(
