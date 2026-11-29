@@ -410,6 +410,40 @@ md-assist-chip {
   gap: 10px;
 }
 
+/* 絞り込みの欄: 見出しの行に、残る語数を並べる（閉じていても見える） */
+.filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 10px;
+}
+
+.filter-count {
+  font-size: 13px;
+  color: var(--trail);
+}
+
+.filter-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  flex-basis: 100%;
+}
+
+.filter-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.filter-label {
+  font-size: 13px;
+  color: var(--trail);
+}
+
 /* お気に入りの一覧: 新しい順の札。多いときは、一覧の中をスクロール */
 .fav-list {
   max-height: 132px;

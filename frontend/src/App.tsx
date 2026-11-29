@@ -240,6 +240,10 @@ function App() {
           favorites={idea.favorites}
           onReroll={idea.rerollCandidates}
           onLevel={idea.setLevel}
+          filter={idea.filter}
+          filterCount={idea.filterCount}
+          onFilter={idea.toggleFilter}
+          onFilterClear={idea.clearFilter}
           onGenerate={() => void idea.generate()}
         />
       )}
