@@ -232,21 +232,9 @@ input:focus-visible {
   border-radius: var(--radius-panel);
 }
 
-.notice {
-  position: fixed;
-  left: 50%;
-  bottom: 24px;
-  z-index: 30;
-  transform: translateX(-50%);
-  max-width: calc(100vw - 32px);
-  margin: 0;
-  padding: 8px 14px;
-  font-size: 14px;
-}
-
 /* ---- スナックバー（M3 の Snackbar。手で作る。App.tsx）: 下の真ん中に1つだけ。地は不透明（--text）・文字は --bg・操作は text button 1つ ---- */
 .snackbar {
-  --snack-action: color-mix(in srgb, var(--accent) 45%, var(--bg));
+  --snack-action: color-mix(in srgb, var(--accent) 35%, var(--bg));
   --md-text-button-label-text-color: var(--snack-action);
   --md-text-button-hover-label-text-color: var(--snack-action);
   --md-text-button-focus-label-text-color: var(--snack-action);
@@ -502,49 +490,52 @@ md-assist-chip {
   transform: translateY(-50%);
 }
 
+/* 言葉のそばの操作（Material Web の md-icon-button。M3 の extra small＝32px。押せる範囲は部品が 48px にする） */
 .word-tool {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  padding: 0;
+  --md-icon-button-state-layer-width: 32px;
+  --md-icon-button-state-layer-height: 32px;
+  --md-icon-button-icon-size: 18px;
+  --md-icon-button-icon-color: var(--accent-text);
+  --md-icon-button-hover-icon-color: var(--accent-text);
+  --md-icon-button-focus-icon-color: var(--accent-text);
+  --md-icon-button-pressed-icon-color: var(--accent-text);
+  background: var(--panel);
   border: 1px solid var(--line-faint);
-  border-radius: var(--radius);
-  color: var(--accent-text);
+  border-radius: var(--radius-md);
 }
 
 .word-tool:hover {
   border-color: var(--accent);
 }
 
-/* ---- お気に入りの荷札のボタン（TagIcon.tsx）。入っているときは --fav で塗りつぶす ---- */
+/* ---- お気に入りの印のボタン（TagIcon.tsx）。入っているときは --fav。印の形は <html data-tag>（デバッグ画面）で、荷札か sell のどちらか一方だけを見せる ---- */
 .fav-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 2px 4px;
-  border-color: transparent;
-  background: transparent;
-  color: var(--trail);
-  cursor: pointer;
-}
-
-.fav-btn:hover {
-  color: var(--fav);
-}
-
-.fav-btn.fav-on {
-  color: var(--fav);
+  --md-icon-button-icon-color: var(--trail);
+  --md-icon-button-hover-icon-color: var(--fav);
+  --md-icon-button-focus-icon-color: var(--fav);
+  --md-icon-button-pressed-icon-color: var(--fav);
+  --md-icon-button-selected-icon-color: var(--fav);
+  --md-icon-button-selected-hover-icon-color: var(--fav);
+  --md-icon-button-selected-focus-icon-color: var(--fav);
+  --md-icon-button-selected-pressed-icon-color: var(--fav);
+  --md-icon-button-icon-size: 18px;
+  --md-icon-button-state-layer-width: 32px;
+  --md-icon-button-state-layer-height: 32px;
 }
 
 .fav-btn.word-tool {
-  border-color: var(--line-faint);
-  background: var(--panel);
+  --md-icon-button-icon-color: var(--accent-text);
+  --md-icon-button-hover-icon-color: var(--fav);
 }
 
-.fav-btn.word-tool:hover {
-  border-color: var(--fav);
+:root:not([data-tag='symbol']) .fav-btn .art-sell,
+:root[data-tag='symbol'] .fav-btn .art-tag {
+  display: none;
+}
+
+.fav-btn .art-tag svg {
+  width: 16px;
+  height: 16px;
 }
 
 /* ---- 波紋（Ripples.tsx）。動きを減らす設定では出さない ---- */
@@ -629,9 +620,11 @@ button.on {
   font-weight: 700;
 }
 
-.pick-list li button.icon {
-  padding: 0 6px;
-  line-height: 1.4;
+.pick-remove {
+  flex: none;
+  --md-icon-button-state-layer-width: 28px;
+  --md-icon-button-state-layer-height: 28px;
+  --md-icon-button-icon-size: 16px;
 }
 
 .pick-empty {
@@ -641,26 +634,13 @@ button.on {
   color: var(--trail);
 }
 
-.pick-list > button {
+.pick-list > md-text-button,
+.pick-list > md-filled-button {
   align-self: flex-start;
 }
 
-.pick-list > button.primary {
+.pick-list > md-filled-button {
   margin-top: 4px;
-}
-
-.undo {
-  position: fixed;
-  left: 50%;
-  bottom: 70px;
-  z-index: 30;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 0;
-  padding: 6px 6px 6px 14px;
-  font-size: 14px;
 }
 
 /* ---- 削る ---- */
@@ -721,18 +701,22 @@ button.on {
 }
 
 .cut-list li > button:first-child {
+  position: relative;
   flex: 1;
   min-width: 0;
   width: 100%;
+  min-height: 40px;
   padding: 4px 8px;
   border-color: transparent;
   background: transparent;
   text-align: left;
   font-size: 13px;
+  --md-focus-ring-shape: 8px;
 }
 
-.cut-list li > button:first-child:hover {
-  background: var(--line-faint);
+.cut-list li > button:first-child md-ripple,
+.cut-list li > button:first-child md-focus-ring {
+  border-radius: inherit;
 }
 
 /* 外した語: 淡く・取り消し線 */
@@ -762,24 +746,16 @@ button.on {
   list-style: none;
 }
 
-.side-panel textarea {
+.memo-field {
   flex: 1 1 auto;
   min-height: 120px;
+  --md-outlined-text-field-outline-color: var(--trail);
+  --md-outlined-text-field-hover-outline-color: var(--accent);
+  --md-outlined-text-field-input-text-size: 13px;
   resize: none;
-  padding: 6px 8px;
-  border: 1px solid var(--line-faint);
-  border-radius: min(var(--radius-panel), 12px);
-  background: transparent;
-  color: inherit;
-  font: inherit;
 }
 
-.side-panel textarea:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.side-panel > button {
+.side-panel > md-filled-button {
   align-self: flex-start;
 }
 

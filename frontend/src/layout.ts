@@ -552,9 +552,6 @@ export function partSegment(seg: Segment, t: number): Segment {
   return { ...seg, x2: seg.x1 + (seg.x2 - seg.x1) * t, y2: seg.y1 + (seg.y2 - seg.y1) * t }
 }
 
-/** 出だしが速く、終わりがゆっくりな動き（0〜1 → 0〜1） */
-export const easeOut = (t: number): number => 1 - Math.pow(1 - t, 3)
-
 // ---- 011 削る「黄」: 星座を大きく置き、重なる言葉を星ごと押し広げる ----
 
 export const BONE_WIDTH = 1.5 // 外した語がつながる、骨組みの線の太さ

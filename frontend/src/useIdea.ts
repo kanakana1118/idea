@@ -1,7 +1,7 @@
 // 画面の状態と操作（続きから → 準備 → 網 ⇄ 削る）。画面の部品（components/）は、ここから受け取った値を描くだけにする。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as api from './api'
-import { MOVE_MS, reducedMotion } from './motion'
+import { EASE, MOVE_MS, reducedMotion } from './motion'
 import { drawBottles, keptItems, type Bottle, type VialItem } from './vial'
 import type { Tuning } from './tuning'
 import {
@@ -279,7 +279,7 @@ export function useIdea(size: Size, tuning: Tuning) {
       const started = performance.now()
       const step = (now: number) => {
         const t = Math.min(1, (now - started) / MOVE_MS)
-        const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2
+        const e = EASE.emphasized(t)
         const c = {
           cx: from.cx + (to.cx - from.cx) * e,
           cy: from.cy + (to.cy - from.cy) * e,

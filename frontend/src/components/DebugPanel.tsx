@@ -40,6 +40,7 @@ const GROUPS: { name: Group; note: string }[] = [
   { name: 'エフェクト', note: 'その場で効く' },
   { name: '小瓶', note: 'その場で効く' },
   { name: '棚', note: 'その場で効く' },
+  { name: '網と星座の見た目', note: 'その場で効く' },
 ]
 
 /** デバッグ画面（右側。Ctrl+Alt+Shift+D で開閉）。数と色を変えて、「コードに書き込む」で tuning.json に残す */

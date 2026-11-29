@@ -1,4 +1,5 @@
 import type { PickItem } from '../api'
+import { CloseIcon } from '../icons'
 
 type Props = {
   picks: PickItem[]
@@ -20,19 +21,21 @@ export function PickList({ picks, onRemove, onClear, onCut }: Props) {
               <span className="pick-word">
                 {i + 1}. {p.word}
               </span>
-              <button type="button" className="icon" aria-label={`${i + 1}番目の「${p.word}」を外す`} onClick={() => onRemove(i)}>
-                ×
-              </button>
+              <md-icon-button className="pick-remove" aria-label={`${i + 1}番目の「${p.word}」を外す`} onClick={() => onRemove(i)}>
+                <md-icon>
+                  <CloseIcon />
+                </md-icon>
+              </md-icon-button>
             </li>
           ))}
         </ol>
       )}
-      <button type="button" disabled={picks.length === 0} onClick={onClear}>
+      <md-text-button disabled={picks.length === 0} onClick={onClear}>
         全部外す
-      </button>
-      <button type="button" className="primary" disabled={picks.length === 0} onClick={onCut}>
+      </md-text-button>
+      <md-filled-button disabled={picks.length === 0} onClick={onCut}>
         削るへ進む
-      </button>
+      </md-filled-button>
     </aside>
   )
 }

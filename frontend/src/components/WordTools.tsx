@@ -1,5 +1,6 @@
 import type { Point } from '../layout'
 import { searchUrl } from '../layout'
+import { SearchIcon } from '../icons'
 import { FavoriteButton } from './TagIcon'
 
 type Props = {
@@ -16,19 +17,12 @@ export function WordTools({ word, anchor, favorite, onFavorite, onEnter, onLeave
   if (word === null || anchor === null) return null
   return (
     <div className="word-tools" style={{ left: anchor.x, top: anchor.y }} onPointerEnter={onEnter} onPointerLeave={onLeave}>
-      <a
-        className="word-tool panel"
-        href={searchUrl(word)}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label={`「${word}」を Google で検索`}
-      >
-        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
-          <circle cx="6.5" cy="6.5" r="4.5" />
-          <line x1="10" y1="10" x2="14" y2="14" />
-        </svg>
-      </a>
-      <FavoriteButton word={word} on={favorite} onToggle={onFavorite} className="word-tool panel" />
+      <md-icon-button className="word-tool" href={searchUrl(word)} target="_blank" aria-label={`「${word}」を Google で検索`}>
+        <md-icon>
+          <SearchIcon />
+        </md-icon>
+      </md-icon-button>
+      <FavoriteButton word={word} on={favorite} onToggle={onFavorite} className="word-tool" />
     </div>
   )
 }

@@ -37,7 +37,6 @@ type MdIconButton = Base & {
   target?: string
   toggle?: boolean
   selected?: boolean
-  'aria-label-selected'?: string
 }
 
 type MdChip = Base & {

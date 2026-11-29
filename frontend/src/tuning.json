@@ -57,6 +57,11 @@
     "depth": 0.18,
     "sideW": 176
   },
+  "look": {
+    "style": "facet",
+    "shade": 0.25,
+    "tag": "tag"
+  },
   "colors": {
     "yellow": "#d9a400",
     "red": "#d8443a",

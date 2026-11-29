@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } 
 import { attrRgb } from '../attrColor'
 import { effectFills, effectSegments, elementOf, particleColor, particleDraws, tintedFills, tintedGroups, type Fill, type ParticleCenter } from '../effects'
 import {
-  easeOut,
   hitTest,
   partSegment,
   planLabels,
@@ -15,7 +14,7 @@ import {
 import type { FillBatch } from '../gl/fills'
 import type { LineBatch } from '../gl/lines'
 import { useGlView } from '../gl/useGlView'
-import { GROW_MS, HOVER_LEAVE_MS, reducedMotion } from '../motion'
+import { EASE, GROW_MS, HOVER_LEAVE_MS, reducedMotion } from '../motion'
 import type { Size, useIdea } from '../useIdea'
 import { Ripples, type Ripple } from './Ripples'
 import { WordTools } from './WordTools'
@@ -142,10 +141,10 @@ export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; col
       const el = elementFor(growing.seg)
       if (el) {
         const at = fx.motion === 'always' ? t : p * FROZEN_T // 「伸びるときだけ」は、伸びる間だけ時間を進める
-        live.push(...effectSegments(growing.seg, el, at, fx, easeOut(p)))
-        liveFills.push(...effectFills(growing.seg, el, at, fx, easeOut(p)))
+        live.push(...effectSegments(growing.seg, el, at, fx, EASE.decelerate(p)))
+        liveFills.push(...effectFills(growing.seg, el, at, fx, EASE.decelerate(p)))
       } else {
-        live.push(partSegment(growing.seg, easeOut(p)))
+        live.push(partSegment(growing.seg, EASE.decelerate(p)))
       }
       if (p < 1) more = true
       else endGrow() // 伸び終わったら、本体の線に戻す（同じ線なので、見た目は変わらない）
