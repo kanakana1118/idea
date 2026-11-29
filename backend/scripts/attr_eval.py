@@ -83,7 +83,7 @@ BLEND = "all"
 KNOWN_METHODS = ["A", "B", "C", "D", "E"]  # --methods で受け付ける単独の方法
 LATER_METHODS = ["F", "G", "H", "R", "P", "S", "M", "X", "X+"]  # 段2以降で作る
 STAGE1_DRAFTS_PATH = DATA_DIR / "stage1_drafts.csv"  # ここに無い語が、元の200語
-RESULT_DEFAULTS = {"prep": "none", "fold_seed": "1", "select": "old", "vocab": ""}  # 古い結果の CSV に無い列の値
+RESULT_DEFAULTS = {"prep": "none", "fold_seed": "1", "select": "old", "vocab": "", "blend": "all"}  # 古い結果の CSV に無い列の値
 
 # ruri-v3 の前置き。（言葉に付けるもの, 値の言葉・説明文に付けるもの）
 PREFIXES = {
@@ -716,7 +716,7 @@ def run_eval(args) -> None:
             r["y"] = y
             out_rows.append({
                 "attr": attr, "prefix": args.prefix, "category_column": args.category_column or "",
-                "prep": PREP, "fold_seed": str(FOLD_SEED), "select": SELECT, "vocab": VOCAB_NAME,
+                "prep": PREP, "fold_seed": str(FOLD_SEED), "select": SELECT, "vocab": VOCAB_NAME, "blend": BLEND,
                 "config": r["config"], "main": main_value(attr, r["metrics"]), "spread": r.get("揺れ", 0),
                 "weights": " ".join(str(w) for w in r.get("weights", [])),
                 "metrics": json.dumps(r["metrics"], ensure_ascii=False),
@@ -729,7 +729,7 @@ def run_eval(args) -> None:
         return
     REPORT_PATH.write_text("\n".join(report) + "\n", encoding="utf-8")
     keep = []
-    if RESULTS_PATH.exists():  # 同じ条件の行だけ入れ替える（別の前置き・カテゴリ・prep・組分けの種・選び方・正解の表の結果は残す）
+    if RESULTS_PATH.exists():  # 同じ条件の行だけ入れ替える（別の前置き・カテゴリ・prep・組分けの種・選び方・正解の表・混ぜ方の結果は残す）
         keep = [r for r in read_results() if not (same_condition(r, args.prefix, args.category_column) and r["attr"] in args.attrs)]
     with RESULTS_PATH.open("w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=list(out_rows[0].keys()))
@@ -764,9 +764,9 @@ def read_results() -> list[dict]:
 
 
 def same_condition(r: dict, prefix: str, category_column: str | None) -> bool:
-    """結果の1行が、今の条件（前置き・カテゴリの列・prep・組分けの種・選び方・正解の表）で測ったものか。"""
+    """結果の1行が、今の条件（前置き・カテゴリの列・prep・組分けの種・選び方・正解の表・混ぜ方）で測ったものか。"""
     return (r["prefix"] == prefix and r["category_column"] == (category_column or "") and r["prep"] == PREP
-            and r["fold_seed"] == str(FOLD_SEED) and r["select"] == SELECT and r["vocab"] == VOCAB_NAME)
+            and r["fold_seed"] == str(FOLD_SEED) and r["select"] == SELECT and r["vocab"] == VOCAB_NAME and r["blend"] == BLEND)
 
 
 def option_label() -> str:
