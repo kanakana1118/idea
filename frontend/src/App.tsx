@@ -227,12 +227,15 @@ function App() {
           inputs={idea.inputs}
           candidates={idea.candidates}
           candidatesFailed={idea.candidatesFailed}
+          homeIndex={idea.homeIndex}
+          homeReady={idea.homeReady}
           level={idea.level}
           levels={LEVEL_COUNT}
           busy={idea.busy}
           onChange={idea.setInput}
           onAdd={idea.addInput}
           onRemove={idea.removeInput}
+          onHome={idea.setHome}
           onCandidate={idea.addCandidate}
           favorites={idea.favorites}
           onReroll={idea.rerollCandidates}

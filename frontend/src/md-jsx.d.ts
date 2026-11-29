@@ -71,6 +71,14 @@ type MdSlider = Base & {
   onchange?: (e: Event) => void
 }
 
+type MdRadio = Base & {
+  name?: string
+  value?: string
+  checked?: boolean
+  disabled?: boolean
+  onchange?: (e: Event) => void
+}
+
 declare module 'react' {
   namespace JSX {
     interface IntrinsicElements {
@@ -87,6 +95,7 @@ declare module 'react' {
       'md-icon': Base
       'md-icon-button': MdIconButton
       'md-outlined-text-field': MdTextField
+      'md-radio': MdRadio
       'md-ripple': Base & { disabled?: boolean }
       'md-secondary-tab': MdTab
       'md-slider': MdSlider

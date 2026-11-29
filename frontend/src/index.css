@@ -352,6 +352,11 @@ input:focus-visible {
   --md-outlined-text-field-hover-outline-color: var(--accent);
 }
 
+.input-row md-radio {
+  flex: none;
+  align-self: center;
+}
+
 .input-row md-icon-button {
   flex: none;
   align-self: center;

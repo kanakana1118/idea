@@ -94,6 +94,7 @@ export function useIdea(size: Size, tuning: Tuning) {
   const { startFont, wordFont, labelMode, lineLength, widthMethod, widthMin, widthMax, range, chroma } = useTuned(tuning)
   const [screen, setScreen] = useState<Screen>('prep')
   const [inputs, setInputs] = useState<string[]>([''])
+  const [homeIndex, setHomeIndex] = useState(0) // 歩き始める言葉（現在地にする始まりの言葉）の入力欄の番号
   const [candidates, setCandidates] = useState<string[] | null>(null) // 始まりの言葉の候補（ランダム5語）。null は取ってくる途中
   const [candidatesFailed, setCandidatesFailed] = useState(false)
   const [level, setLevel] = useState(0)
@@ -495,9 +496,17 @@ export function useIdea(size: Size, tuning: Tuning) {
     [],
   )
   const removeInput = useCallback(
-    (i: number) => setInputs((cur) => (cur.length > 1 ? cur.filter((_, k) => k !== i) : cur)),
-    [],
+    (i: number) => {
+      if (inputs.length <= 1) return
+      setInputs(inputs.filter((_, k) => k !== i))
+      // 歩き始める欄の番号を合わせる（前の欄を消したら1つ前へ。選んでいる欄を消したら欄 1 へ）
+      setHomeIndex((h) => (i === h ? 0 : i < h ? h - 1 : h))
+    },
+    [inputs],
   )
+  const setHome = useCallback((i: number) => setHomeIndex(i), [])
+  /** 歩き始める欄に、言葉が入っているか（空の間は生成できない） */
+  const homeReady = (inputs[homeIndex] ?? '').trim() !== ''
 
   // ---- 候補 ----
   // 準備の画面になって、候補がまだ無いとき（初めて・選び直し・作りかけを消したあと）に、5語を取ってくる
@@ -546,9 +555,12 @@ export function useIdea(size: Size, tuning: Tuning) {
     [tuning.net],
   )
 
-  /** できた網を開く（ピック・外した語・メモは空）。網の画面へ */
+  /**
+   * できた網を開く（外した語・メモは空）。現在地は、歩き始める言葉（start_words[0]。網に無ければ、網にある始まりの言葉の最初のもの）の1つだけのピックにする。
+   * 網の画面へ。置いたピックを返す（降りる動きの行き先に使う）
+   */
   const openNewWork = useCallback(
-    (work: api.Work) => {
+    (work: api.Work): api.PickItem[] => {
       workIdRef.current = work.id
       picksRef.current = []
       cutRef.current = []
@@ -559,13 +571,20 @@ export function useIdea(size: Size, tuning: Tuning) {
       setMemoState('')
       setUndo(null)
       setGrow(null)
-      setCameraNow(fitToReveal(work, []))
-      openFirst(work, [])
+      const starts = startPositions(work)
+      const depth0 = new Set(work.nodes.filter((n) => n.depth === 0).map((n) => n.text))
+      const homeWord = depth0.has(work.start_words[0]) ? work.start_words[0] : work.nodes.find((n) => n.depth === 0)?.text
+      const at = starts.find((s) => s.text === homeWord)
+      const initial: api.PickItem[] = homeWord && at ? [{ word: homeWord, x: at.x, y: at.y }] : []
+      if (initial.length > 0) applyPicks(initial) // 保存もする（ふだんのピックと同じ道）
+      setCameraNow(fitToReveal(work, initial))
+      openFirst(work, initial)
       setScreen('net')
       if (work.notice) showNotice(work.notice)
       void refreshHealth()
+      return initial
     },
-    [showNotice, refreshHealth, setCameraNow, fitToReveal, openFirst],
+    [showNotice, refreshHealth, setCameraNow, fitToReveal, openFirst, applyPicks],
   )
 
   /**
@@ -573,8 +592,9 @@ export function useIdea(size: Size, tuning: Tuning) {
    * （finishEntry）。動きを減らす設定のときは、演出なしで、できしだい網へ。作れなかったときは、演出を閉じて準備の画面のまま、知らせを出す
    */
   const generate = useCallback(async () => {
-    const words = typedWords(inputs)
-    if (words.length === 0 || busy || entry) return
+    const home = (inputs[homeIndex] ?? '').trim()
+    if (home === '' || busy || entry) return // 歩き始める欄が空の間は、生成しない
+    const words = [...new Set([home, ...typedWords(inputs)])] // 歩き始める言葉が先頭（円の一番上＝現在地）
     setBusy(true)
     const withEntry = !reducedMotion()
     if (withEntry) setEntry({ words, work: null, mode: 'generate' })
@@ -589,7 +609,7 @@ export function useIdea(size: Size, tuning: Tuning) {
     } finally {
       setBusy(false)
     }
-  }, [inputs, level, busy, entry, showNotice, refreshHealth, openNewWork, netInput])
+  }, [inputs, homeIndex, level, busy, entry, showNotice, refreshHealth, openNewWork, netInput])
 
   /** デバッグ画面の「この数で作り直す」: 確認してから、同じ始まりの言葉・seed・意外さの段で、今の数で網を作り直す（ピックは消える） */
   const rebuild = useCallback(async () => {
@@ -619,6 +639,7 @@ export function useIdea(size: Size, tuning: Tuning) {
     setGrow(null)
     resetCandidates()
     setInputs([''])
+    setHomeIndex(0)
     setLevel(0)
     setScreen('resume')
   }, [stopMove, stopFirstMove, net, resetCandidates])
@@ -659,8 +680,8 @@ export function useIdea(size: Size, tuning: Tuning) {
         openDraft(work)
         if (diveDown) dive(work, work.picks)
       } else {
-        openNewWork(work)
-        if (diveDown) dive(work, [])
+        const walked = openNewWork(work)
+        if (diveDown) dive(work, walked)
       }
     },
     [entry, openDraft, openNewWork, dive],
@@ -675,6 +696,7 @@ export function useIdea(size: Size, tuning: Tuning) {
       await api.deleteWork(draft.id)
       setDraft(null)
       setInputs([''])
+      setHomeIndex(0)
       resetCandidates()
       setLevel(0)
       setScreen('prep')
@@ -1022,6 +1044,7 @@ export function useIdea(size: Size, tuning: Tuning) {
       setUndo(null)
       setGrow(null)
       setInputs([''])
+      setHomeIndex(0)
       resetCandidates()
       setLevel(0)
       returnTo.current = 'prep'
@@ -1091,6 +1114,9 @@ export function useIdea(size: Size, tuning: Tuning) {
     level,
     setLevel,
     generate,
+    homeIndex,
+    setHome,
+    homeReady,
     rebuild,
     restart,
     busy,
