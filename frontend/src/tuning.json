@@ -11,7 +11,7 @@
     "widthMax": 8
   },
   "text": {
-    "labelMode": "step",
+    "labelMode": "all",
     "startFont": 20,
     "wordFont": 14
   },
