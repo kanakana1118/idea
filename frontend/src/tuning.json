@@ -62,6 +62,21 @@
     "shade": 0.25,
     "tag": "symbol"
   },
+  "first": {
+    "fade": 1400,
+    "fov": 60,
+    "dist": 260,
+    "pitch": 28,
+    "lead": 120,
+    "moveMs": 900,
+    "switchMs": 800,
+    "roadWidth": 5,
+    "roadTint": 0.8,
+    "fxSize": 60,
+    "fxSpeed": 1,
+    "fxAlpha": 0.9,
+    "entryMs": 2400
+  },
   "colors": {
     "yellow": "#d9a400",
     "red": "#d8443a",
