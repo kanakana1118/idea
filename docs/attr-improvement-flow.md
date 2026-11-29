@@ -49,6 +49,8 @@ flowchart TD
 
 ### 1-2. ファインチューニング（FT）
 
+- 2026-11-29 に決めた: まず ruri 固定の手法を論文の手法も足して比べ（[specs/020-attr-methods.md](specs/020-attr-methods.md)）、それでも線に届かない属性があるときだけ、FT（SetFit）を1つの属性で試す（020 の段6）
+
 ```mermaid
 flowchart TD
   F0{"FT の実験をするか<br>狙う属性・ライブラリの置き場所"}:::two
