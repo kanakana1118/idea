@@ -66,7 +66,7 @@
     "fade": 1400,
     "fov": 60,
     "dist": 260,
-    "pitch": 28,
+    "pitch": 5,
     "lead": 120,
     "moveMs": 900,
     "switchMs": 800,
