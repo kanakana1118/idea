@@ -138,25 +138,39 @@ export function fxElements(category: string, seed: string, t: number, anchor: Fx
 
 type Rnd = (i: number, j?: number) => number
 
-/** 人: 人形が床に立ち、脚と腕を付け根で交互に振り、少し弾みながら、道の先をよぎる（向きは左→右か右→左） */
+/** 付け根 (px, py) から下へ長さ len の細長い四角（太さは上 w・下 w * 0.85）。腕・脚の面 */
+const limb = (px: number, py: number, w: number, len: number): Pt[] => [
+  [px - w, py],
+  [px + w, py],
+  [px + w * 0.85, py + len],
+  [px - w * 0.85, py + len],
+]
+
+/**
+ * 人: 6〜7 頭身の細長い人（頭は小さな六角形・胴は細く・腕と脚は長く細い、別々の面）が、床に立ち、脚と腕を付け根で小さく（18°）交互に振り、
+ * わずかに弾みながら、ゆっくり短く歩く（片側 0.6 × fxSize。向きは左→右か右→左）。形は小瓶の人形（figures.ts）とは別に、ここで作る
+ */
 function doll(s: number, u: number, a: FxAnchor, S: number, rnd: Rnd): FxElement[] {
   const dir = rnd(0) < 0.5 ? 1 : -1
-  const fig = figureShape('doll', () => 0)
-  const phase = TAU * 2.2 * s // 1秒に2.2歩
-  const swing = rad(25) * Math.sin(phase)
-  // 部品の並び: 脚（左・右）・腕（左・右）・胴・頭。付け根のまわりに、左右を逆に振る
-  const pivots: [number, number, number][] = [
-    [-0.25, 0.5, swing],
-    [0.25, 0.5, -swing],
-    [-0.3, -0.25, -swing],
-    [0.3, -0.25, swing],
+  const phase = TAU * 1.4 * s // 1秒に 1.4 歩
+  const swing = rad(18) * Math.sin(phase)
+  const shoulderY = -0.5
+  const hipY = -0.02
+  // 脚（左・右）・腕（左・右）・胴・頭の順に描く。付け根のまわりに、左右を逆に振る（脚と腕は、同じ側が逆）
+  const leg = (x: number, ang: number): FxPart => ({ pts: turnAt(limb(x, hipY, 0.045, 0.74), ang, x, hipY), tone: -1 })
+  const arm = (x: number, ang: number): FxPart => ({ pts: turnAt(limb(x, shoulderY + 0.03, 0.035, 0.46), ang, x, shoulderY + 0.03), tone: -1 })
+  const parts: FxPart[] = [
+    leg(-0.055, swing),
+    leg(0.055, -swing),
+    arm(-0.17, -swing),
+    arm(0.17, swing),
+    { pts: [[-0.14, shoulderY], [0.14, shoulderY], [0.095, hipY], [-0.095, hipY]], tone: 0 }, // 胴（細い）
+    { pts: regularPolygon(6, 0.11, 0, 0, -0.65), tone: 1, shaded: true }, // 頭（小さな六角形）
   ]
-  const parts = partsOf(fig).map((p, i) => (i < 4 ? { ...p, pts: turnAt(p.pts, pivots[i][2], pivots[i][0], pivots[i][1]) } : p))
-  const size = S * 0.6
-  const L = S * 2.6
-  const p = around(a, dir * (-L + 2 * L * u), 0)
-  const bob = 0.06 * size * Math.abs(Math.sin(phase))
-  return [el(p.x, p.y, size * 0.95 + bob, size, fade(u, 0.15, 0.85), parts)]
+  const size = S * 0.75
+  const p = around(a, dir * (-0.6 * S + 1.2 * S * u), 0)
+  const bob = 0.03 * size * Math.abs(Math.sin(phase)) // 弾みは小さく
+  return [el(p.x, p.y, size * 0.76 + bob, size, fade(u, 0.15, 0.85), parts)]
 }
 
 /** 生物: 1〜5枚の葉が、上からゆらゆら回りながら落ちて、床の近くで薄れる */
@@ -215,50 +229,57 @@ function clock(s: number, u: number, a: FxAnchor, S: number, rnd: Rnd): FxElemen
   return [el(p.x, p.y, size * 1.6, size, fade(u, 0.15, 0.85), partsOf(fig), lines, { rot: jolt })]
 }
 
-/** 場所: 煙突付きの家（1〜3階建て）が現れ、煙が立ち上ってから、家が消える */
+/**
+ * 場所: 積み木の家（1〜3段）が現れ、煙が立ち上ってから、家が消える。段ごとの四角を、乱数で少しずつ左右にずらして積む（窓と戸は無し）。
+ * いちばん上の段に三角の屋根と煙突を載せ、煙突から八角形の煙が3〜4つ昇って広がり薄れる
+ */
 function house(u: number, a: FxAnchor, S: number, rnd: Rnd): FxElement[] {
   const n = 1 + Math.floor(rnd(0) * 3)
-  const floorH = 0.7
+  const floorH = 0.6
   const bottom = 0.8
-  const top = bottom - floorH * n // 胴の上の y
-  const parts: FxPart[] = []
-  const chimneyTop = top - 0.62
-  parts.push({ pts: rect(0.35, chimneyTop, 0.55, top - 0.1), tone: -1 }) // 煙突（屋根の後ろ）
+  const top = bottom - floorH * n // 積み木の上の y
+  const blocks: { x0: number; x1: number; y0: number; y1: number }[] = []
   for (let k = 0; k < n; k++) {
-    const y1 = bottom - floorH * k
-    const y0 = y1 - floorH
-    parts.push({ pts: rect(-0.7, y0, 0.7, y1), tone: 0 })
-    if (k === 0) parts.push({ pts: rect(-0.12, y1 - 0.52, 0.2, y1), tone: -1 }) // 1階の戸
-    else for (const wx of [-0.35, 0.35]) parts.push({ pts: rect(wx - 0.13, y0 + 0.15, wx + 0.13, y0 + 0.43), tone: -1 }) // 2階より上の窓
+    const half = 0.5 + rnd(1, k) * 0.25 // 段ごとに幅が違う
+    const cx = (rnd(2, k) - 0.5) * 0.4 // 左右へ少しずらす
+    blocks.push({ x0: cx - half, x1: cx + half, y0: bottom - floorH * (k + 1), y1: bottom - floorH * k })
   }
-  parts.push({ pts: [[-0.9, top], [0, top - 0.75], [0.9, top]], tone: 1 }) // 屋根
+  const roof = blocks[n - 1]
+  const roofMid = (roof.x0 + roof.x1) / 2
+  const roofHalf = (roof.x1 - roof.x0) / 2 + 0.15
+  const chimneyX = roofMid + roofHalf * 0.45 // 煙突は、屋根の右寄り
+  const chimneyTop = top - 0.72
+  const parts: FxPart[] = []
+  parts.push({ pts: rect(chimneyX - 0.1, chimneyTop, chimneyX + 0.1, top - 0.05), tone: -1 }) // 煙突（屋根の後ろ）
+  for (const b of blocks) parts.push({ pts: rect(b.x0, b.y0, b.x1, b.y1), tone: 0 })
+  parts.push({ pts: [[roofMid - roofHalf, top], [roofMid, top - 0.6], [roofMid + roofHalf, top]], tone: 1 }) // 三角の屋根
   const size = S * 0.6
   const p = around(a, 0, 0)
   const houseAlpha = fade(u, 0.15, 0.85)
   const out: FxElement[] = [el(p.x, p.y, bottom * size, size, houseAlpha, parts)]
   // 煙: 八角形（2.5D）が3〜4つ、煙突の上から昇って、広がりながら薄れる（家と同じ板の座標）
-  const puffs = 3 + Math.floor(rnd(1) * 2)
+  const puffs = 3 + Math.floor(rnd(3) * 2)
   const smoke: FxPart[] = []
   for (let k = 0; k < puffs; k++) {
     const v = clamp01((u - 0.2 - k * 0.1) / 0.32)
     if (v <= 0 || v >= 1) continue
     const r = 0.12 + 0.24 * v
-    const pts = regularPolygon(8, r, Math.PI / 8, 0.45 + 0.22 * v + (rnd(2, k) - 0.5) * 0.1, chimneyTop - 0.1 - 1.5 * v)
+    const pts = regularPolygon(8, r, Math.PI / 8, chimneyX + 0.1 + 0.22 * v + (rnd(4, k) - 0.5) * 0.1, chimneyTop - 0.1 - 1.5 * v)
     smoke.push({ pts, tone: 0, shaded: true, lift: 0.55, a: Math.sin(Math.PI * v) * 0.9, stroke: false })
   }
   if (smoke.length > 0) out[0] = { ...out[0], parts: [...parts, ...smoke] }
   return out
 }
 
-/** 行動: 矢が、ランダムな向き（下向きを除く）へ、加速して飛んでいって薄れる */
+/** 行動: 矢が、左・右・斜め下のどれかへ（水平から真下までの、ランダムな向き。上向きは無し）、加速して短く飛んでいって薄れる */
 function arrow(u: number, a: FxAnchor, S: number, rnd: Rnd): FxElement[] {
-  const phi = (rnd(0) - 0.5) * Math.PI // 上から時計回りの角度。左（-90°）から上を通って右（90°）まで
+  const phi = (rnd(0) < 0.5 ? 1 : -1) * (Math.PI / 2 + rnd(1) * (Math.PI / 2)) // 上から時計回りの角度。右（90°）〜真下（180°）か、左（-90°）〜真下（-180°）
   const fig = figureShape('arrow', () => 0)
-  const dist = 5 * S * u * u // 加速
+  const dist = 3 * S * u * u // 加速
   const side = Math.sin(phi) * dist
   const p = around(a, side, 0)
   const size = S * 0.7
-  return [el(p.x, p.y, S * 1.2 + Math.cos(phi) * dist, size, fade(u, 0.08, 0.6), partsOf(fig), [], { rot: phi - Math.PI / 4 })] // 矢は右上（45°）向きの形
+  return [el(p.x, p.y, S * 2 + Math.cos(phi) * dist, size, fade(u, 0.08, 0.6), partsOf(fig), [], { rot: phi - Math.PI / 4 })] // 矢は右上（45°）向きの形
 }
 
 /** もの: りんごが、その語のまわりのランダムな点へ落ち、小さく跳ねて薄れる */
