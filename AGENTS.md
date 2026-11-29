@@ -111,7 +111,7 @@ AI の記憶（Claude Code のメモリ、Antigravity の Knowledge）は各PC�
 - torch などの重いライブラリは `embedder/` にだけ入れる。`backend/` には入れない
 - DB（`idea.db`）とベクトルは共有しない。共有するのは語彙表（`backend/data/vocab_common.csv`・`vocab.csv`）だけで、DB は各自のPCで語彙表から作る。語彙表の方針は `docs/decisions.md` の「8.」
 - DB の形（表・列）を変えたら、`backend/app/db.py` の `SCHEMA_VERSION` を1つ上げ、`MIGRATIONS` に前の版からの移し方を書く（起動のときに自動で移る。書いていいのは表・列の足し引きだけ。言葉とベクトルの作り直しが要る変更は書かず、作り直しの案内に任せる。移した DB と新しい DB の形が同じかは、`test_db.py` が確かめる）。手順は README の「DB の作り直し」
-- 語彙表は `backend/scripts/` のスクリプトで作る（元のデータ `backend/data/raw/` はコミットしない）。入れ替えたら、DB を消して seed をやり直す（読み込みは足すだけ）。`vocab.csv`・`stage1.csv` は人が属性を付けるので、`sample_jmdict.py`・`stage1_words.py` は動かし直さない（上書きで属性が消える）。テストは `backend/tests/data/` の決まった語彙表で動かす
+- 語彙表は `backend/scripts/` のスクリプトで作る（元のデータ `backend/data/raw/` はコミットしない）。入れ替えたら、DB を消して seed をやり直す（読み込みは足すだけ）。`vocab.csv` は人が属性を付けるので（段1の `stage1.csv` は 020 で `vocab.csv` にまとめて消した）、`sample_jmdict.py`・`stage1_words.py` は動かし直さない（上書きで属性が消える）。テストは `backend/tests/data/` の決まった語彙表で動かす
 - 言葉の属性は `word_attrs` の表（1値1行。値の一覧と読み方は `backend/app/attrs.py`）。語彙表の属性の列はここへ入り、`words.attrs` には属性ではない列だけが残る。API は `attrs.get_attrs` で読む
 - 属性の推定は `backend/scripts/attr_eval.py` で比べる（結果と使い方は `docs/attr-eval.md`。書き出すファイルはコミットしない。空の列は、その属性の学習に使わない）
 - `.env`・APIキー・`*.db` はコミットしない

@@ -14,7 +14,7 @@
   - 使った版: JMdict 2026-11-02 の英語版（[jmdict-simplified](https://github.com/scriptin/jmdict-simplified) 3.6.2 の `jmdict-eng`。JSON の形にしただけのもの）。英語以外の訳は別の著作権なので使っていない
   - 選び方（`vocab_common.csv`）: 整えた後の語のうち、よく使う語の印（`common`）が付いた全部。`backend/scripts/build_common_vocab.py`（整え方は `sample_jmdict.py` と同じ）
   - 選び方（`vocab.csv`）: `backend/scripts/sample_jmdict.py`（種 20261110）
-  - `stage1.csv`・`stage1_drafts.csv`・`relabel40.csv`（追加で属性を付ける語と、その下書き・付け直しの表）も同じ JMdict の語で、同じ扱い（CC BY-SA 4.0）。選び方は `backend/scripts/stage1_words.py`（種 20261122。整え方は `sample_jmdict.py` と同じ）。属性の下書きは Claude（AI）が付けたもの
+  - `stage1_drafts.csv`・`relabel40.csv`（追加で属性を付ける語の下書きと、付け直しの表）も同じ JMdict の語で、同じ扱い（CC BY-SA 4.0）。段1の317語（もとは `stage1.csv`）は、2026-11-29 に `vocab.csv` の末尾にまとめた（`stage1.csv` は消した）ので、`vocab.csv` と同じ扱い。選び方は `backend/scripts/stage1_words.py`（種 20261122。整え方は `sample_jmdict.py` と同じ）。属性の下書きは Claude（AI）が付けたもの
 - 属性の列（`hue` など。`vocab.csv` だけにある）は、このリポジトリの2人が付けたもの。JMdict から取った部分の著作権は主張しない
 - `vocab_common.csv`・`vocab.csv` は JMdict を元にしているので、全体を [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) で公開する（継承＝ShareAlike の条件）
   - 足した属性の列も同じファイルに入るので、CC BY-SA 4.0 になる
