@@ -15,7 +15,7 @@
 | `@material/web` 2.5.0（2026-07-15 公開） | Apache-2.0（Copyright Google）。NOTICE ファイルは無い [1] | npm（リポジトリには入らない） |
 | lit・lit-html・lit-element・@lit/reactive-element・@lit/context | BSD-3-Clause（Google） | npm（`@material/web` の依存） |
 | tslib | 0BSD | npm（同上） |
-| Material Symbols の SVG（download・content_copy・arrow_back だけ） | Apache-2.0（Google） [2] | 形のデータを `frontend/src/icons.tsx` に写す → **リポジトリに入る** |
+| Material Symbols の SVG（download・content_copy・arrow_back・close・add・remove・search・shuffle・expand_more・expand_less・shelves・sell だけ） | Apache-2.0（Google） [2] | 形のデータを `frontend/src/icons.tsx` に写す → **リポジトリに入る** |
 | M3 のガイドライン（m3.material.io） | 「All Material 3 content, guidelines, imagery, and resources are available under the Apache 2.0 or CC BY 4.0 license.」 [3] | 文章や絵は写さない。日本語で要点をまとめ、出典を書く |
 
 - 守ること: ライセンスの写しと著作権の表示を残す（Apache-2.0 第4条(a)(c)）。写した SVG は形を変えない。M3 の文を引くときは出典（Material Design 3、Google、CC BY 4.0、URL）を書く。Google のロゴ・名前で、公式のように見せない
@@ -79,7 +79,6 @@
 14. Corner radius scale: https://m3.material.io/styles/shape/corner-radius-scale （2026-11-29）
 15. Shape overview and principles: https://m3.material.io/styles/shape/overview-principles （2026-11-29）
 16. Shape morph: https://m3.material.io/styles/shape/shape-morph （2026-11-29）
-
 17. Chips: https://m3.material.io/components/chips/guidelines （2026-11-29）
 18. Icon buttons: https://m3.material.io/components/icon-buttons/guidelines （2026-11-29）
 19. Text fields: https://m3.material.io/components/text-fields/guidelines （2026-11-29）

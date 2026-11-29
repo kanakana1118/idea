@@ -8,6 +8,10 @@
   --dur-stage: 600ms; /* 画面モードが変わるときの色と丸みの移り変わり。motion.ts の STAGE_MS と同じ値にする */
   --dur-ripple: 600ms; /* 言葉を押したときの波紋。motion.ts の RIPPLE_MS と同じ値にする */
   color-scheme: dark;
+  /* M3 の動きの曲線（motion.ts の EASE と同じ。docs/material-design.md） */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-decelerate: cubic-bezier(0.05, 0.7, 0.1, 1); /* emphasized decelerate（入る） */
+  --ease-accelerate: cubic-bezier(0.3, 0, 0.8, 0.15); /* emphasized accelerate（出る） */
 
   /* Material Web（016）。色は画面モードの変数から引く。部品の中には CSS が届かないので、変数で渡す */
   --md-sys-color-primary: var(--accent-text);
@@ -80,7 +84,7 @@
     --radius-panel: 12px;
   }
 
-  :root[data-stage='done'] :is(button, .panel, input, textarea) {
+  :root[data-stage='done'] :is(button, .panel, input, textarea, .snackbar) {
     corner-shape: bevel;
   }
 }
@@ -93,6 +97,16 @@
     --md-filled-tonal-button-pressed-state-layer-opacity: 0;
     --md-outlined-button-pressed-state-layer-opacity: 0;
     --md-text-button-pressed-state-layer-opacity: 0;
+    --md-icon-button-pressed-state-layer-opacity: 0;
+    --md-icon-button-selected-pressed-state-layer-opacity: 0;
+    --md-filled-tonal-icon-button-pressed-state-layer-opacity: 0;
+    --md-assist-chip-pressed-state-layer-opacity: 0;
+    --md-suggestion-chip-pressed-state-layer-opacity: 0;
+    --md-filter-chip-pressed-state-layer-opacity: 0;
+    --md-filter-chip-selected-pressed-state-layer-opacity: 0;
+    --md-slider-pressed-state-layer-opacity: 0;
+    --md-secondary-tab-pressed-state-layer-opacity: 0;
+    --md-secondary-tab-active-pressed-state-layer-opacity: 0;
   }
 }
 
@@ -106,12 +120,12 @@
 
 :root[data-switching] :is(body, button, input, textarea, .panel, .dot, .gl-probe, .seal-overlay) {
   transition:
-    background-color var(--dur-stage),
-    color var(--dur-stage),
-    border-color var(--dur-stage),
-    border-radius var(--dur-stage),
-    stroke var(--dur-stage),
-    fill var(--dur-stage);
+    background-color var(--dur-stage) var(--ease-standard),
+    color var(--dur-stage) var(--ease-standard),
+    border-color var(--dur-stage) var(--ease-standard),
+    border-radius var(--dur-stage) var(--ease-standard),
+    stroke var(--dur-stage) var(--ease-standard),
+    fill var(--dur-stage) var(--ease-standard);
 }
 
 * {
@@ -228,6 +242,73 @@ input:focus-visible {
   margin: 0;
   padding: 8px 14px;
   font-size: 14px;
+}
+
+/* ---- スナックバー（M3 の Snackbar。手で作る。App.tsx）: 下の真ん中に1つだけ。地は不透明（--text）・文字は --bg・操作は text button 1つ ---- */
+.snackbar {
+  --snack-action: color-mix(in srgb, var(--accent) 45%, var(--bg));
+  --md-text-button-label-text-color: var(--snack-action);
+  --md-text-button-hover-label-text-color: var(--snack-action);
+  --md-text-button-focus-label-text-color: var(--snack-action);
+  --md-text-button-pressed-label-text-color: var(--snack-action);
+  --md-text-button-hover-state-layer-color: var(--snack-action);
+  --md-text-button-pressed-state-layer-color: var(--snack-action);
+  --md-focus-ring-color: var(--snack-action);
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 32px);
+  min-height: 48px;
+  margin: 0;
+  padding: 4px 16px;
+  border-radius: min(var(--radius-panel), 4px);
+  background: var(--text);
+  color: var(--bg);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.4);
+  font-size: 14px;
+  transform: translateX(-50%);
+  animation: snack-in 400ms var(--ease-decelerate) both;
+}
+
+.snackbar.action {
+  padding-right: 8px;
+}
+
+.snackbar.leaving {
+  animation: snack-out 200ms var(--ease-accelerate) both;
+}
+
+@keyframes snack-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 16px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@keyframes snack-out {
+  from {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snackbar,
+  .snackbar.leaving {
+    animation: none;
+  }
 }
 
 /* ---- 準備の画面（入力・候補・つまみ） ---- */
@@ -498,7 +579,7 @@ button.add {
   border-radius: 50%;
   pointer-events: none;
   transform: translate(-50%, -50%) scale(0);
-  animation: ripple var(--dur-ripple) ease-out forwards;
+  animation: ripple var(--dur-ripple) var(--ease-decelerate) forwards;
 }
 
 @keyframes ripple {
