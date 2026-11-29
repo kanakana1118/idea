@@ -16,12 +16,12 @@ export function ResumeChoice({ work, busy, onContinue, onDiscard }: Props) {
         始まりの言葉: {work.start_words.join('・')}（ピック {work.picks.length} 個）
       </p>
       <div className="actions">
-        <button type="button" className="primary" disabled={busy} onClick={onContinue}>
+        <md-filled-button disabled={busy} onClick={onContinue}>
           続きから
-        </button>
-        <button type="button" disabled={busy} onClick={onDiscard}>
+        </md-filled-button>
+        <md-outlined-button disabled={busy} onClick={onDiscard}>
           初めから
-        </button>
+        </md-outlined-button>
       </div>
     </section>
   )

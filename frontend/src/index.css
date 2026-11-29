@@ -356,28 +356,21 @@ input:focus-visible {
   gap: 8px;
 }
 
-.input-row input {
+.input-row md-outlined-text-field {
   flex: 1;
   min-width: 0;
-  padding: 12px 16px;
-  font-size: 18px;
-  border: 1px solid var(--line-faint);
-  border-radius: var(--radius);
-  background: var(--panel);
+  --md-outlined-text-field-input-text-size: 18px;
+  --md-outlined-text-field-outline-color: var(--trail);
+  --md-outlined-text-field-hover-outline-color: var(--accent);
 }
 
-.input-row input::placeholder {
-  color: var(--trail);
+.input-row md-icon-button {
+  flex: none;
+  align-self: center;
 }
 
-button.icon {
-  padding: 8px 12px;
-  color: var(--trail);
-}
-
-button.add {
+md-text-button.add {
   align-self: flex-start;
-  border-style: dashed;
 }
 
 .actions {
@@ -387,22 +380,22 @@ button.add {
   gap: 12px;
 }
 
-.cards {
-  display: flex;
-  flex-wrap: wrap;
+/* 候補（suggestion chip）・お気に入り（assist chip）: 真ん中にそろえる。色は画面モードの変数から */
+md-chip-set {
   justify-content: center;
-  gap: 10px;
 }
 
-.card {
-  padding: 10px 18px;
-  font-size: 18px;
-  border-color: var(--word);
-  color: var(--word);
+md-suggestion-chip {
+  --md-suggestion-chip-label-text-color: var(--word);
+  --md-suggestion-chip-label-text-size: 16px;
+  --md-suggestion-chip-outline-color: var(--trail);
+  --md-suggestion-chip-container-height: 40px;
 }
 
-.card:disabled {
-  opacity: 0.35;
+md-assist-chip {
+  --md-assist-chip-label-text-color: var(--text);
+  --md-assist-chip-outline-color: var(--fav);
+  --md-assist-chip-container-height: 40px;
 }
 
 .candidates {
@@ -426,26 +419,9 @@ button.add {
 
 /* お気に入りの一覧: 新しい順の札。多いときは、一覧の中をスクロール */
 .fav-list {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
   max-height: 132px;
-  margin: 0;
-  padding: 2px;
+  padding: 4px;
   overflow-y: auto;
-  list-style: none;
-}
-
-.fav-chip {
-  border-color: var(--fav);
-  background: transparent;
-  color: var(--text);
-}
-
-.fav-chip:hover:not(:disabled) {
-  border-color: var(--fav);
-  background: var(--panel);
 }
 
 .slider {
@@ -456,8 +432,9 @@ button.add {
   color: var(--trail);
 }
 
-.slider input {
+.slider md-slider {
   flex: 1;
+  min-width: 0;
 }
 
 /* ---- 網 ---- */
