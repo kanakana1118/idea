@@ -29,7 +29,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { needsHalo, type AttrTuning, type Rgb } from '../attrColor'
 import type { ParticleDraw } from '../effects'
-import { fanFaces, regularPolygon, splitFlames, toneColor, type Pt, type Tone } from '../facets'
+import { fanFaces, regularPolygon, splitFlames, toneColor, type Poly, type Pt, type Tone } from '../facets'
 import { pixelsPerUnit, type FirstView } from '../first'
 import { SELL_FILL_PATH } from '../icons'
 import type { LookTuning } from '../tuning'
@@ -37,6 +37,7 @@ import { DOT_RADIUS, TAG_H, TAG_STRING, TAG_W, wordSize, type Camera, type DotDr
 import { readColor, type Rgba } from './color'
 import { disposeFillObject, makeFillObject, styleFillObject, type FillBatch, type FillObject } from './fills'
 import { disposeLineObject, makeLineObject, makeShadow, styleLineObject, type LineBatch, type LineColor, type LineObject } from './lines'
+import { PolyLayer } from './polys'
 import { TextImages } from './text'
 
 /** 言葉の色の名前（CSS の変数に対応する） */
@@ -62,6 +63,7 @@ const ORDER_GLOW = 90000 // ピックした語のまわりの光は、点の下
 const ORDER_DOT_HALO = 99999 // 背景に沈む点の淡い輪
 const ORDER_DOTS = 100000
 const ORDER_PARTICLES = 120000 // 粒子は、点の上・荷札の下
+const ORDER_FX = 130000 // 一人称のカテゴリの演出は、粒子の上・荷札の下
 const ORDER_TAGS = 150000 // お気に入りの荷札は、点の上・文字の下（2.5D の明るい面・暗い面は、その上に重ねる）
 const ORDER_TEXT = 200000
 
@@ -74,6 +76,7 @@ export type Frame = {
   tags?: TagDraw[] // お気に入りの荷札（省くと無し）
   attr?: AttrTuning // 属性の色の数（省くと、輪郭光もまわりの光も無し）
   particles?: ParticleDraw[] // 粒子（省くと無し）
+  fx?: Poly[] // 一人称のカテゴリの演出の多角形（画面の px。y は下向き。省くと無し。粒子の上・文字の下に描く）
 }
 
 const ALPHA_STEPS = 20 // 点・荷札の濃さを、1/20 の刻みにそろえる（InstanceLayer）
@@ -420,6 +423,7 @@ export class GlView {
   private dotHaloLayer = new InstanceLayer(this.screen, this.dotHaloGeometry, ORDER_DOT_HALO)
   private glowLayer = new GlowLayer(this.screen)
   private particleLayer = new GlowLayer(this.screen, ORDER_PARTICLES, true)
+  private fxLayer = new PolyLayer(this.screen, ORDER_FX)
   private dotLayer = new InstanceLayer(this.screen, this.dotGeometry, ORDER_DOTS)
   private tagLayer = new InstanceLayer(this.screen, this.tagGeometry, ORDER_TAGS)
   // 2.5D: 点は3段の面（八角形を扇形に分ける）・点の輪は八角形・荷札は左右の面を重ねる・お気に入りの印（sell）は絵
@@ -664,6 +668,7 @@ export class GlView {
       })),
       1,
     )
+    this.fxLayer.set(frame.fx ?? [])
 
     this.renderer.clear()
     this.renderer.render(this.world, view3 ? this.perspCam : this.worldCam)
@@ -732,6 +737,7 @@ export class GlView {
     this.dotHaloLayer.dispose()
     this.glowLayer.dispose()
     this.particleLayer.dispose()
+    this.fxLayer.dispose()
     this.tagLayer.dispose()
     this.tagBrightLayer.dispose()
     this.tagDarkLayer.dispose()
