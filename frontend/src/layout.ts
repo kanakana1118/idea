@@ -359,7 +359,7 @@ export function shownEdge(nodes: Work['nodes'], reveal: Map<string, Point>, line
   }
 }
 
-/** 現在地から網の線が出ている語（両方向。補助線・辿った線だけでつながる語は入らない）。出てきた順で、同じ語は1つ */
+/** word から網の線が出ている語（両方向。補助線・辿った線だけでつながる語は入らない）。出てきた順で、同じ語は1つ。現在地でも、ランタンで当てた言葉でも使う */
 export function connectedWords(nodes: Work['nodes'], edges: Work['edges'], reveal: Map<string, Point>, current: string, lineLength: number): string[] {
   const isShown = shownEdge(nodes, reveal, lineLength)
   const out = new Set<string>()
@@ -482,7 +482,7 @@ export function flatProjector(cam: Camera, size: Size): Projector {
 /** 画面に描く文字（sx, sy は画面の px。中心）。scale は大きさの倍率・depth は奥行き（一人称。省くと 1・0） */
 export type LabelDraw = Pick<Marker, 'text' | 'font' | 'bold' | 'color' | 'alpha' | 'tint' | 'glow'> & { sx: number; sy: number; scale?: number; depth?: number }
 /** 画面に描く点（間引いた言葉） */
-export type DotDraw = { sx: number; sy: number; alpha: number; tint?: Rgb | null; glow?: Rgb | null; scale?: number; depth?: number }
+export type DotDraw = { sx: number; sy: number; alpha: number; tint?: Rgb | null; glow?: Rgb | null; scale?: number; depth?: number; text?: string }
 /** お気に入りの荷札（sx, sy は、紐の付け根。画面の px。形は gl/view.ts。scale は大きさの倍率） */
 export type TagDraw = { sx: number; sy: number; alpha: number; scale?: number }
 export const TAG_W = 9 // 荷札の幅（px）
@@ -579,7 +579,7 @@ export function planLabels(
       hits.push({ text: m.text, x: sx, y: sy, w: box.w, h: box.h })
       if (favorites?.has(m.text)) tags.push(labelTag(label))
     } else {
-      const dot: DotDraw = { sx, sy, alpha, tint: m.tint, glow: m.glow }
+      const dot: DotDraw = { sx, sy, alpha, tint: m.tint, glow: m.glow, text: m.text }
       if (project) {
         dot.scale = scale
         dot.depth = depth

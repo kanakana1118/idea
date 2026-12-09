@@ -5,7 +5,9 @@ import { fxElements, fxPolys, fxSchedule, type FxElement } from '../firstFx'
 import { mix, WHITE, type Poly } from '../facets'
 import { effectFills, effectSegments, elementOf, particleColor, particleDraws, tintedFills, tintedGroups, type Fill, type ParticleCenter } from '../effects'
 import {
+  FIRST_LENGTH,
   TRAIL_WIDTH,
+  connectedWords,
   hitTest,
   partSegment,
   planLabels,
@@ -39,12 +41,15 @@ const FROZEN_T = GROW_MS / 1000 // 止めた形の時刻（秒）。「伸びる
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 const TEXT_INPUTS = /^(INPUT|TEXTAREA|SELECT|MD-.*-TEXT-FIELD|MD-SLIDER|MD-TABS)$/i // ←→ キーを、見回しに使わない部品
 const NO_TURN = '.debug-panel, [role="dialog"], md-dialog'
+const ARRIVE_MS = 700 // 光: 現在地に着いてから、光が落ち着くまで（E3）
+const LANTERN_WIDTH = 2 // 光: ランタンで灯る線の太さ（px）
+const LANTERN_ALPHA = 0.9
 
 type Props = {
   idea: Idea
   size: Size
   colorsKey: string
-  hint?: string | null // いま手がかりを出している言葉（C7 のランタン。後の段が使う。今は受け取るだけ）
+  hint?: string | null // いま手がかりを出している言葉（C7）。光のとき、マウスを乗せた言葉と同じランタンを当てる
   onHint?: (word: string | null) => void // 言葉に当てた・外したことを知らせる（C7。後の段が使う）
   leaving?: boolean // 削るへ進む前の「蒸発」の間（R0。後の段が使う）
 }
@@ -55,7 +60,7 @@ type Props = {
  * 一人称（017。探索の網で viewMode が first）では、奥行きのあるカメラで描く。ドラッグで見回し（左右＝向き・上下＝見下ろす角度）、
  * ホイール・ピンチで寄る引く、←→ キーで 15° ずつ回る。三人称（今の真上のカメラ）は、そのまま
  */
-export function NetView({ idea, size, colorsKey }: Props) {
+export function NetView({ idea, size, colorsKey, hint }: Props) {
   const { camera, markers, lines, trailLines, nearLines, labelMode, current, grow, endGrow, pan, zoom, pickWord } = idea
   const { favoriteSet, toggleFavorite, attrTuning, lookTuning, effectTuning: fx, attrsByWord, picks } = idea
   const { firstCam, firstTuning: ft, lookBy, dollyBy, turnBy, fxRuns, dropFxRun, vialTuning } = idea
@@ -64,12 +69,14 @@ export function NetView({ idea, size, colorsKey }: Props) {
   // 描き方: 探索は explore、完成品のページの「当時の網」は done
   const lumen = useLumen()
   const look = useMemo(() => glLook(lookTuning, lumen, explore ? 'explore' : 'done'), [lookTuning, lumen, explore])
+  const lightOn = look.style === 'light' // 光の描き方（lumen の探索の網）
   const pointers = useRef(new Map<number, Point>())
   const travel = useRef(new Map<number, number>()) // ポインターごとの動いた距離（押したのか、動かしたのかを分ける）
   const [hover, setHover] = useState<string | null>(null) // マウスを乗せている言葉
   const leaveTimer = useRef<number | undefined>(undefined)
   const [ripples, setRipples] = useState<Ripple[]>([])
   const rippleId = useRef(0)
+  const arrival = useRef<{ word: string | null | undefined; start: number }>({ word: undefined, start: -Infinity }) // 光: 現在地に着いた時刻
 
   // 一人称の視点と、世界の点を画面へ写す関数（三人称は、省いて、今の真上のカメラ）
   const view3 = useMemo(() => (first ? firstView(firstCam, size, ft.fov, ft.fade) : null), [first, firstCam, size, ft.fov, ft.fade])
@@ -86,6 +93,33 @@ export function NetView({ idea, size, colorsKey }: Props) {
 
   // 文字にする言葉・点にする言葉・押せる範囲（描くときも、押したときも、同じものを使う）
   const plan = useMemo(() => planLabels(markers, camera, size, labelMode, favoriteSet, project), [markers, camera, size, labelMode, favoriteSet, project])
+
+  // 虫眼鏡を出す言葉の元: 乗せている言葉（画面に出ているとき）
+  const hoverShown = hover !== null && plan.hits.some((h) => h.text === hover)
+
+  // 光のランタン（E4）: 乗せた言葉（無ければ hint）と、線でつながる言葉を灯し、その線を「動く線」の層に出す。
+  // 一人称は、現在地とつながっているときだけ、その1本。網全体の線は作り直さない
+  const lantern = useMemo(() => {
+    const word = hoverShown ? hover : (hint ?? null)
+    const work = idea.work
+    if (!lightOn || !explore || look.lumen.lantern <= 0 || word === null || !work) return null
+    const at = new Map(markers.map((m) => [m.text, { x: m.x, y: m.y }]))
+    const a = at.get(word)
+    if (!a) return null
+    const near = connectedWords(work.nodes, work.edges, at, word, FIRST_LENGTH)
+    const words = first ? (current !== null && word !== current && near.includes(current) ? [current] : []) : near
+    const coords = words.flatMap((w) => {
+      const b = at.get(w)
+      return b ? [a.x, a.y, b.x, b.y] : []
+    })
+    const batches: LineBatch[] = coords.length > 0 ? [{ width: LANTERN_WIDTH, alpha: LANTERN_ALPHA, coords: Float32Array.from(coords), color: 'current' }] : []
+    return { lit: new Set([word, ...words]), batches }
+  }, [lightOn, explore, look.lumen.lantern, hoverShown, hover, hint, idea.work, markers, first, current])
+  /** 現在地の世界の座標（光の源・遠くの暗さの中心） */
+  const currentAt = useMemo(() => {
+    const m = markers.find((x) => x.current)
+    return m ? { x: m.x, y: m.y } : null
+  }, [markers])
 
   // 伸びている間は、辿った線の最後の1本を、本体の線から外す（動いている線の層で描く）
   const growing = explore ? grow : null
@@ -176,6 +210,20 @@ export function NetView({ idea, size, colorsKey }: Props) {
     const now = performance.now()
     const t = now / 1000
     let more = false
+    // 光: 現在地が変わった・網を開いたときから、光が落ち着くまで（三人称だけ。動きを減らす設定では出さない）
+    let arrive = 1
+    if (lightOn) {
+      const a = arrival.current
+      if (a.word !== current) {
+        a.word = current
+        a.start = first || calm ? -Infinity : now
+      }
+      if (!first && !calm) {
+        const p = Math.min(1, (now - a.start) / ARRIVE_MS)
+        arrive = EASE.decelerate(p)
+        if (p < 1) more = true
+      }
+    }
     // 動いている線: 動き続ける辿った線（新しい方）と、伸びている線
     const live: Segment[] = []
     const liveFills: Fill[] = []
@@ -197,7 +245,7 @@ export function NetView({ idea, size, colorsKey }: Props) {
       if (p < 1) more = true
       else endGrow() // 伸び終わったら、本体の線に戻す（同じ線なので、見た目は変わらない）
     }
-    view.setLiveLines(toBatches(live))
+    view.setLiveLines([...toBatches(live), ...(lantern?.batches ?? [])])
     view.setLiveFills(toFillBatches(liveFills))
     const particles = particleDraws(particleCenters(), t, fx)
     if (particles.length > 0 && fx.particleSpeed > 0) more = true
@@ -225,12 +273,13 @@ export function NetView({ idea, size, colorsKey }: Props) {
       if (elements.length > 0) fxDraw = fxPolys(elements, view3, { r: 1, g: 1, b: 1 }, vialTuning.facetShade, ft.fxAlpha)
       more = true
     }
-    view.render({ size, camera, view3: view3 ?? undefined, labels: plan.labels, dots: plan.dots, tags: plan.tags, attr: attrTuning, particles, fx: fxDraw })
+    const light = lightOn ? { at: first ? null : currentAt, length: FIRST_LENGTH, arrive, lit: first ? null : (lantern?.lit ?? null) } : undefined
+    view.render({ size, camera, view3: view3 ?? undefined, labels: plan.labels, dots: plan.dots, tags: plan.tags, attr: attrTuning, particles, fx: fxDraw, light })
     return more
   })
 
   // カメラ・網・画面の大きさ・伸びる線・色・エフェクトの数が変わったら、次の描画の時に1回だけ描く
-  useEffect(() => redraw(), [redraw, camera, view3, plan, batches, staticFills, size, growing, colorsKey, attrTuning, look, fx, attrsByWord, picks, liveTrail, fxRuns])
+  useEffect(() => redraw(), [redraw, camera, view3, plan, batches, staticFills, size, growing, colorsKey, attrTuning, look, fx, attrsByWord, picks, liveTrail, fxRuns, lantern, currentAt, lightOn])
 
   useEffect(() => {
     // ホイールは、ページのスクロールやブラウザの拡大を止めるため、passive にしない
@@ -287,7 +336,6 @@ export function NetView({ idea, size, colorsKey }: Props) {
 
   // 虫眼鏡を出す言葉: 乗せている言葉（画面に出ているとき）、無ければ現在地
   // 完成品のページ（当時の網）には現在地が無いので、マウスを乗せたときだけ出す
-  const hoverShown = hover !== null && plan.hits.some((h) => h.text === hover)
   const toolWord = hoverShown ? hover : explore ? current : null
   const anchor = toolAnchor(plan.hits, toolWord)
 

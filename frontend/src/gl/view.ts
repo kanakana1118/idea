@@ -29,15 +29,16 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { needsHalo, type AttrTuning, type Rgb } from '../attrColor'
 import type { ParticleDraw } from '../effects'
-import { fanFaces, regularPolygon, splitFlames, toneColor, type Poly, type Pt, type Tone } from '../facets'
+import { fanFaces, mix, regularPolygon, splitFlames, toneColor, WHITE, type Poly, type Pt, type Tone } from '../facets'
 import { pixelsPerUnit, type FirstView } from '../first'
 import { SELL_FILL_PATH } from '../icons'
 import { FILE_TUNING } from '../tuning'
 import type { GlLook } from '../stage'
-import { DOT_RADIUS, TAG_H, TAG_STRING, TAG_W, wordSize, type Camera, type DotDraw, type LabelDraw, type Size, type TagDraw } from '../layout'
+import { DOT_RADIUS, TAG_H, TAG_STRING, TAG_W, toScreen, wordSize, type Camera, type DotDraw, type LabelDraw, type Point, type Size, type TagDraw } from '../layout'
 import { readColor, type Rgba } from './color'
 import { disposeFillObject, makeFillObject, styleFillObject, type FillBatch, type FillObject } from './fills'
-import { disposeLineObject, makeLineObject, makeShadow, styleLineObject, type LineBatch, type LineColor, type LineObject } from './lines'
+import { brightness, horizonY, lightBlend } from './light'
+import { disposeLineObject, makeLineObject, makeShadow, styleLineObject, type LightLine, type LineBatch, type LineColor, type LineObject } from './lines'
 import { PolyLayer } from './polys'
 import { TextImages } from './text'
 
@@ -52,6 +53,7 @@ const WORD_VARS: Record<WordColor, [string, string]> = {
 const LINE_VARS: Record<LineColor, [string, string]> = {
   line: ['--line', 'rgba(230, 232, 240, 0.3)'],
   accent: ['--accent', '#aab0c8'],
+  current: ['--current', '#ffffff'],
 }
 const DOT_VAR: [string, string] = ['--trail', '#5d6073']
 const TAG_VAR: [string, string] = ['--fav', '#d9b97a']
@@ -60,6 +62,7 @@ const TAG_VAR: [string, string] = ['--fav', '#d9b97a']
 const ORDER_LINES = 1
 const ORDER_FILLS = 40000 // 辿った線の炎（塗りつぶし）は、止めた線の上
 const ORDER_GROW = 50000 // 動いている線（伸びている線・動いている辿った線）は、ほかの線より上
+const ORDER_AURA = 80000 // 光（light）の、現在地の光・地平線の光は、いちばん下
 const ORDER_GLOW = 90000 // ピックした語のまわりの光は、点の下
 const ORDER_DOT_HALO = 99999 // 背景に沈む点の淡い輪
 const ORDER_DOTS = 100000
@@ -78,11 +81,35 @@ export type Frame = {
   attr?: AttrTuning // 属性の色の数（省くと、輪郭光もまわりの光も無し）
   particles?: ParticleDraw[] // 粒子（省くと無し）
   fx?: Poly[] // 一人称のカテゴリの演出の多角形（画面の px。y は下向き。省くと無し。粒子の上・文字の下に描く）
+  light?: LightFrame // 光（look.style が light）のときだけ使う（省くと、現在地の光も遠くの暗さもランタンも無し）
+}
+
+/** 光の、その場その場の値（つまみは look.lumen） */
+export type LightFrame = {
+  at: Point | null // 現在地の世界の座標（三人称の光源。遠い言葉・線を暗くする中心）。無ければ光も暗さも無し。一人称では使わない
+  length: number // 線の長さ（遠さの目安）
+  arrive: number // 現在地に着いてからの落ち着き具合（0＝着いた瞬間・1＝落ち着いた）
+  lit: ReadonlySet<string> | null // ランタンで灯る言葉（当てた言葉と、線でつながる言葉）。それ以外の文字・点を沈める。無ければ沈めない
 }
 
 const ALPHA_STEPS = 20 // 点・荷札の濃さを、1/20 の刻みにそろえる（InstanceLayer）
 const DOT_HALO_RADIUS = DOT_RADIUS * 2.4 // 背景に沈む点の淡い輪の半径（px）
 const DOT_HALO_ALPHA = 0.6 // 輪の濃さ（輪郭光の濃さに掛ける）
+
+// 光（light）の数
+const LIGHT_DOT_SCALE = 0.7 // 点の半径（今の 0.7 倍）
+const LIGHT_DOT_WHITE = 0.35 // 点の芯の色に混ぜる白
+const LIGHT_BLEED_SIZE = 18 // 点のにじみの直径（px）
+const LIGHT_BLEED_ALPHA = 0.55 // 点のにじみの強さ（× glow）
+const LIGHT_AURA_SIZE = 520 // 現在地の光の直径（px）
+const LIGHT_AURA_ALPHA = 0.1 // 現在地の光の強さ（× glow）
+const LIGHT_ARRIVE_SIZE = 0.6 // 着いたとき、大きさが 1.6 倍から落ち着く
+const LIGHT_ARRIVE_ALPHA = 1 // 着いたとき、強さが 2 倍から落ち着く
+const LIGHT_HORIZON_W = 1.4 // 地平線の光の幅（画面の幅の倍）
+const LIGHT_HORIZON_H = 160 // 地平線の光の高さ（px）
+const LIGHT_HORIZON_ALPHA = 0.07 // 地平線の光の強さ（× horizon）
+const LIGHT_TEXT_MIN = 0.45 // 暗くした文字の濃さの下限（地の色との差を保つ。読めること）
+const LIGHT_DOT_MIN = 0.2 // 暗くした点の濃さの下限
 
 /** お気に入りの荷札の形: 紐の付け根（0, 0）から細い紐が右下へ垂れ、その先に、上の角を落とした札（穴つき）がぶら下がる。画面の px（y は three の向きに合わせて上向き） */
 function makeTagGeometry(): BufferGeometry {
@@ -254,7 +281,15 @@ class InstanceLayer {
   }
 }
 
-type GlowVariant = 'soft' | 'steps' | 'diamond'
+type GlowVariant = 'soft' | 'steps' | 'diamond' | 'aura'
+/** 重ね方。normal＝普通に重ねる・add＝足し合わせ（粒子。色に濃さを掛けておく）・light＝光の足し合わせ（キャンバスの透明度を変えない。gl/light.ts） */
+type GlowBlend = 'normal' | 'add' | 'light'
+
+/** 素材の重ね方を決める */
+function applyBlend(m: MeshBasicMaterial, blend: GlowBlend) {
+  if (blend === 'light') lightBlend(m)
+  else m.blending = blend === 'add' ? AdditiveBlending : NormalBlending
+}
 
 /** 属性の色の、やわらかいまわりの光（中心が濃く、外へ薄くなる丸い絵を、1つずつ色と大きさを変えて重ねる）。画面の層 */
 class GlowLayer {
@@ -267,14 +302,21 @@ class GlowLayer {
 
   private scene: Scene
   private order: number
-  private additive: boolean
+  private blend: GlowBlend
   private variant: GlowVariant = 'soft'
 
-  /** additive が true なら、背景に足し合わせて描く（粒子。色に濃さを掛けておく）。false は、普通に重ねる（まわりの光） */
-  constructor(scene: Scene, order = ORDER_GLOW, additive = false) {
+  /** blend が add なら、背景に足し合わせて描く（粒子。色に濃さを掛けておく）。normal は、普通に重ねる（まわりの光） */
+  constructor(scene: Scene, order = ORDER_GLOW, blend: GlowBlend = 'normal') {
     this.scene = scene
     this.order = order
-    this.additive = additive
+    this.blend = blend
+  }
+
+  /** 重ね方を替える（変わったときだけ） */
+  setBlend(blend: GlowBlend) {
+    if (blend === this.blend) return
+    this.blend = blend
+    if (this.mesh) applyBlend(this.mesh.material, blend)
   }
 
   /** 絵の種類を替える（soft＝今の、やわらかい丸。steps＝入れ子の八角形の段。diamond＝菱形を明るい面・暗い面の2つに分けた形） */
@@ -299,6 +341,17 @@ class GlowLayer {
         const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
         g.addColorStop(0, 'rgba(255, 255, 255, 1)')
         g.addColorStop(0.4, 'rgba(255, 255, 255, 0.45)')
+        g.addColorStop(1, 'rgba(255, 255, 255, 0)')
+        ctx.fillStyle = g
+        ctx.fillRect(0, 0, 64, 64)
+      } else if (this.variant === 'aura') {
+        // 光の源: 中心から外へ、なめらかに消える（縁が見えない）
+        const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
+        g.addColorStop(0, 'rgba(255, 255, 255, 1)')
+        g.addColorStop(0.2, 'rgba(255, 255, 255, 0.62)')
+        g.addColorStop(0.4, 'rgba(255, 255, 255, 0.3)')
+        g.addColorStop(0.6, 'rgba(255, 255, 255, 0.12)')
+        g.addColorStop(0.8, 'rgba(255, 255, 255, 0.03)')
         g.addColorStop(1, 'rgba(255, 255, 255, 0)')
         ctx.fillStyle = g
         ctx.fillRect(0, 0, 64, 64)
@@ -366,10 +419,10 @@ class GlowLayer {
           transparent: true,
           depthTest: false,
           depthWrite: false,
-          blending: this.additive ? AdditiveBlending : NormalBlending,
         }),
         this.capacity,
       )
+      applyBlend(this.mesh.material, this.blend)
       this.mesh.frustumCulled = false
       this.mesh.renderOrder = this.order
       this.scene.add(this.mesh)
@@ -422,10 +475,13 @@ export class GlView {
   private tagGeometry = makeTagGeometry()
   private dotHaloGeometry = new CircleGeometry(DOT_HALO_RADIUS, 20)
   private dotHaloLayer = new InstanceLayer(this.screen, this.dotHaloGeometry, ORDER_DOT_HALO)
-  private glowLayer = new GlowLayer(this.screen)
-  private particleLayer = new GlowLayer(this.screen, ORDER_PARTICLES, true)
+  private glowLayer = new GlowLayer(this.screen) // 光のときは、足し合わせ（にじみも、ここ）
+  private particleLayer = new GlowLayer(this.screen, ORDER_PARTICLES, 'add')
+  private auraLayer = new GlowLayer(this.screen, ORDER_AURA, 'light') // 光: 現在地の光・地平線の光
   private fxLayer = new PolyLayer(this.screen, ORDER_FX)
   private dotLayer = new InstanceLayer(this.screen, this.dotGeometry, ORDER_DOTS)
+  private lightDotGeometry = new CircleGeometry(DOT_RADIUS * LIGHT_DOT_SCALE, 16) // 光の粒の芯
+  private lightDotLayer = new InstanceLayer(this.screen, this.lightDotGeometry, ORDER_DOTS)
   private tagLayer = new InstanceLayer(this.screen, this.tagGeometry, ORDER_TAGS)
   // 2.5D: 点は3段の面（八角形を扇形に分ける）・点の輪は八角形・荷札は左右の面を重ねる・お気に入りの印（sell）は絵
   private dotTones = ([1, 0, -1] as Tone[]).flatMap((tone) => {
@@ -447,7 +503,7 @@ export class GlView {
   /** WebGL が使えないときは、例外を投げる。preserveDrawingBuffer は、描いた絵を toDataURL で読むとき（gl/thumbs.ts）に true */
   constructor(canvas: HTMLCanvasElement, preserveDrawingBuffer = false) {
     this.canvas = canvas
-    this.renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer })
+    this.renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, stencil: true, preserveDrawingBuffer }) // stencil は、光の折れ線のつなぎ目を1回だけ描くため（gl/lines.ts）
     this.renderer.setClearColor(0x000000, 0)
     this.renderer.autoClear = false
     this.worldCam.position.z = 10
@@ -465,20 +521,26 @@ export class GlView {
     this.lines = batches
       .filter((b) => b.coords.length > 0)
       .map((b, i) => {
-        const o = makeLineObject(b, ORDER_LINES + i)
+        const o = makeLineObject(b, ORDER_LINES + i, this.look.style === 'light')
         this.world.add(o.mesh)
         return o
       })
   }
 
-  /** 見た目を決める（描き方・明暗の差・お気に入りの印・lumen の数）。描く前に、毎回渡してよい（変わったときだけ作り直す）。light・etch は、後の段が描き分ける（今は flat と同じ） */
+  /** 見た目を決める（描き方・明暗の差・お気に入りの印・lumen の数）。描く前に、毎回渡してよい（変わったときだけ作り直す）。light は探索の網の光。etch は、後の段が描き分ける（今は flat と同じ） */
   setLook(look: GlLook) {
     const restyled = look.style !== this.look.style
+    const relit = (look.style === 'light') !== (this.look.style === 'light')
     this.look = look
     if (restyled && this.fillSource) {
       const source = this.fillSource
       this.fillSource = null
-      this.setFills(source) // 炎の分け方が変わるので、作り直す
+      this.setFills(source) // 炎の分け方・重ね方が変わるので、作り直す
+    }
+    if (relit && this.batches) {
+      const source = this.batches
+      this.batches = null
+      this.setLines(source) // 光の線は、足し合わせ・頂点ごとの色なので、作り直す
     }
   }
 
@@ -494,6 +556,7 @@ export class GlView {
       .filter((b) => b.tris.length > 0)
       .map((b, i) => {
         const o = makeFillObject(b, ORDER_FILLS + i)
+        if (this.look.style === 'light') lightBlend(o.mesh.material)
         this.world.add(o.mesh)
         return o
       })
@@ -509,6 +572,7 @@ export class GlView {
       .filter((b) => b.tris.length > 0)
       .map((b, i) => {
         const o = makeFillObject(b, ORDER_GROW - 1 - i)
+        if (this.look.style === 'light') lightBlend(o.mesh.material)
         this.world.add(o.mesh)
         return o
       })
@@ -523,7 +587,7 @@ export class GlView {
     this.live = batches
       .filter((b) => b.coords.length > 0)
       .map((b, i) => {
-        const o = makeLineObject(b, ORDER_GROW + i)
+        const o = makeLineObject(b, ORDER_GROW + i, this.look.style === 'light')
         this.world.add(o.mesh)
         return o
       })
@@ -578,7 +642,8 @@ export class GlView {
       cam.up.set(...view3.u)
       cam.lookAt(view3.eye[0] + view3.f[0], view3.eye[1] + view3.f[1], view3.eye[2] + view3.f[2])
       cam.updateProjectionMatrix()
-      this.fog.color.setRGB(bg.r, bg.g, bg.b, SRGBColorSpace)
+      if (this.look.style === 'light') this.fog.color.setRGB(0, 0, 0, SRGBColorSpace) // 足し合わせの光は、遠くを黒（＝何も足さない）へ消す
+      else this.fog.color.setRGB(bg.r, bg.g, bg.b, SRGBColorSpace)
       this.fog.near = view3.fogNear
       this.fog.far = view3.fogFar
       this.world.fog = this.fog
@@ -595,13 +660,30 @@ export class GlView {
     const worldScale = view3 ? pixelsPerUnit(view3) : camera.scale // 世界の座標 1 あたりの画面の px（現在地の奥行きで）
 
     const facet = this.look.style === 'facet'
+    const light = this.look.style === 'light'
+    const lm = this.look.lumen
+    const lf = frame.light
     const shade = this.look.shade
+    // 光: 現在地（三人称）から遠い言葉・線を暗くする。center は現在地の画面の位置（無ければ暗くしない）
+    const center = light && !view3 && lf?.at ? toScreen(lf.at, camera, size) : null
+    const fall = center && lm.falloff > 0 ? lm.falloff : 0
+    const lanternSet = light && !view3 && lm.lantern > 0 ? (lf?.lit ?? null) : null
+    /** 光の明るさ（遠くを暗く・ランタンで沈める）。三人称の画面の位置と、言葉から */
+    const dimOf = (sx: number, sy: number, text?: string): number => {
+      let f = 1
+      if (center && fall > 0) f *= brightness(Math.hypot(sx - center.x, sy - center.y) / camera.scale, lf?.length ?? 1, fall)
+      if (lanternSet && text !== undefined && !lanternSet.has(text)) f *= 1 - lm.lantern
+      return f
+    }
+    const lightLine: LightLine | null = light
+      ? { glow: lm.glow, dim: fall > 0 && lf?.at ? { x: lf.at.x, y: lf.at.y, length: lf.length, falloff: fall } : null }
+      : null
     for (const o of [...this.lines, ...this.live]) {
       if (facet && !o.shadow) {
         o.shadow = makeShadow(o, o.mesh.renderOrder - 0.5) // 影の線は、本体の線のすぐ下
         this.world.add(o.shadow)
       }
-      styleLineObject(o, readColor(...LINE_VARS[o.batch.color]), size, facet ? shade : null, worldScale)
+      styleLineObject(o, readColor(...LINE_VARS[o.batch.color]), size, facet ? shade : null, worldScale, lightLine)
     }
     const fillColor = readColor(...LINE_VARS.accent)
     for (const o of [...this.fills, ...this.liveFills]) styleFillObject(o, fillColor, shade)
@@ -610,7 +692,7 @@ export class GlView {
     const dotColor = readColor(...DOT_VAR)
     // 点: 今の見た目は丸1つ。2.5D は、八角形を扇形に分けた面を、明るい・中・暗いの3段の濃さで塗る
     this.dotLayer.draw(
-      facet ? [] : dots.map((d) => ({ sx: d.sx, sy: d.sy, alpha: d.alpha, scale: d.scale, color: d.tint })),
+      facet || light ? [] : dots.map((d) => ({ sx: d.sx, sy: d.sy, alpha: d.alpha, scale: d.scale, color: d.tint })),
       dotColor,
     )
     for (const t of this.dotTones) {
@@ -623,7 +705,7 @@ export class GlView {
     const haloBase = readColor(...WORD_VARS.text)
     const haloColor = { ...haloBase, a: haloBase.a * (attr?.haloAlpha ?? 0) * DOT_HALO_ALPHA }
     const sinking = dots.filter((d) => sinks(d.tint))
-    this.dotHaloLayer.draw(facet ? [] : sinking, haloColor)
+    this.dotHaloLayer.draw(facet || light ? [] : sinking, haloColor)
     this.dotHaloOctLayer.draw(facet ? sinking : [], haloColor)
     // お気に入りの印: 荷札（2.5D は左＝明るい面・右＝暗い面を重ねる）か、sell
     const tagColor = readColor(...TAG_VAR)
@@ -635,10 +717,50 @@ export class GlView {
     const shaded = toneColor(tagColor, -1, shade)
     this.tagBrightLayer.draw(facet && !symbol ? tags : [], { ...lit, a: tagColor.a })
     this.tagDarkLayer.draw(facet && !symbol ? tags : [], { ...shaded, a: tagColor.a })
-    this.drawLabels(labels, attr, sinks)
+    // 光: 言葉の濃さに、遠さ・ランタンの明るさを掛ける（文字・点は、読めるように下限つき）。元の配列は変えない
+    const shownLabels = light ? labels.map((l) => ({ ...l, alpha: l.alpha * Math.max(LIGHT_TEXT_MIN, dimOf(l.sx, l.sy, l.text)) })) : labels
+    const shownDots = light ? dots.map((d) => ({ ...d, alpha: d.alpha * Math.max(LIGHT_DOT_MIN, dimOf(d.sx, d.sy, d.text)) })) : dots
+    this.drawLabels(shownLabels, attr, sinks)
     // ピックした語（文字・点）のまわりの光
     const glows: { sx: number; sy: number; w: number; h: number; color: Rgb }[] = []
-    if (attr && attr.glowRadius > 0) {
+    if (light) {
+      // 光の粒: 白い芯（小さい丸）と、属性の色のにじみ（足し合わせ。色に強さを掛けておく）
+      const word = readColor(...WORD_VARS.word)
+      const whiten = (c: Rgb): Rgb => mix(c, WHITE, LIGHT_DOT_WHITE)
+      const base = { ...word, ...whiten(word) }
+      this.lightDotLayer.draw(
+        shownDots.map((d) => ({ sx: d.sx, sy: d.sy, alpha: d.alpha, scale: d.scale, color: d.tint ? whiten(d.tint) : base })),
+        base,
+      )
+      const bleed = LIGHT_BLEED_ALPHA * lm.glow
+      if (bleed > 0) {
+        for (const d of shownDots) {
+          const c = d.tint ?? word
+          const g = bleed * d.alpha
+          const k = (d.scale ?? 1) * LIGHT_BLEED_SIZE
+          glows.push({ sx: d.sx, sy: d.sy, w: k, h: k, color: { r: c.r * g, g: c.g * g, b: c.b * g } })
+        }
+      }
+      // ピックした語のまわりの光（やわらかい形。足し合わせ）
+      if (attr && attr.glowRadius > 0) {
+        const r = attr.glowRadius
+        const put = (c: Rgb, sx: number, sy: number, w: number, h: number, alpha: number) => {
+          const g = attr.glowAlpha * alpha
+          glows.push({ sx, sy, w, h, color: { r: c.r * g, g: c.g * g, b: c.b * g } })
+        }
+        for (const l of shownLabels) {
+          if (!l.glow) continue
+          const box = wordSize(l.text, l.font)
+          const k = l.scale ?? 1
+          put(l.glow, l.sx, l.sy, (box.w + r * 2) * k, (box.h + r * 2) * k, l.alpha)
+        }
+        for (const d of shownDots) {
+          if (!d.glow) continue
+          const k = d.scale ?? 1
+          put(d.glow, d.sx, d.sy, r * 2 * k, r * 2 * k, d.alpha)
+        }
+      }
+    } else if (attr && attr.glowRadius > 0) {
       const r = attr.glowRadius
       // 一人称では、倍率をかけ、濃さ（地平線のフェード）の分だけ背景の色へ寄せる（普通に重ねる層なので、色で薄くする）
       const faded = (c: Rgb, alpha: number): Rgb =>
@@ -655,9 +777,29 @@ export class GlView {
         glows.push({ sx: d.sx, sy: d.sy, w: r * 2 * k, h: r * 2 * k, color: view3 ? faded(d.glow, d.alpha) : d.glow })
       }
     }
+    if (!light) this.lightDotLayer.draw([], dotColor)
+    this.glowLayer.setBlend(light ? 'light' : 'normal')
     this.glowLayer.setVariant(facet ? 'steps' : 'soft')
-    this.glowLayer.draw(glows, attr?.glowAlpha ?? 0)
+    this.glowLayer.draw(glows, light ? 1 : (attr?.glowAlpha ?? 0))
+    // 光: 現在地の光（三人称）と、地平線の光（一人称）。--current に強さを掛けた色
+    const auras: { sx: number; sy: number; w: number; h: number; color: Rgb }[] = []
+    if (light) {
+      const cc = readColor(...WORD_VARS.current)
+      const tint = (g: number): Rgb => ({ r: cc.r * g, g: cc.g * g, b: cc.b * g })
+      if (center && lm.glow > 0) {
+        const e = lf?.arrive ?? 1
+        const s = LIGHT_AURA_SIZE * (1 + LIGHT_ARRIVE_SIZE * (1 - e))
+        auras.push({ sx: center.x, sy: center.y, w: s, h: s, color: tint(LIGHT_AURA_ALPHA * lm.glow * (1 + LIGHT_ARRIVE_ALPHA * (1 - e))) })
+      }
+      const hy = view3 && lm.horizon > 0 ? horizonY(view3) : null
+      if (hy !== null && hy > -LIGHT_HORIZON_H && hy < size.h + LIGHT_HORIZON_H) {
+        auras.push({ sx: size.w / 2, sy: hy, w: size.w * LIGHT_HORIZON_W, h: LIGHT_HORIZON_H, color: tint(LIGHT_HORIZON_ALPHA * lm.horizon) })
+      }
+    }
+    this.auraLayer.setVariant('aura')
+    this.auraLayer.draw(auras, 1)
     // 粒子: 色に濃さを掛けて、足し合わせて描く（2.5D は菱形の2面）
+    this.particleLayer.setBlend(light ? 'light' : 'add')
     this.particleLayer.setVariant(facet ? 'diamond' : 'soft')
     this.particleLayer.draw(
       (frame.particles ?? []).map((p) => ({
@@ -737,6 +879,9 @@ export class GlView {
     this.dotLayer.dispose()
     this.dotHaloLayer.dispose()
     this.glowLayer.dispose()
+    this.auraLayer.dispose()
+    this.lightDotLayer.dispose()
+    this.lightDotGeometry.dispose()
     this.particleLayer.dispose()
     this.fxLayer.dispose()
     this.tagLayer.dispose()
