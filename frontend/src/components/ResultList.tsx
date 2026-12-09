@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { formatDate, type ResultSummary } from '../api'
 import { decorItem } from '../decor'
 import { renderThumbs, whenSettled } from '../gl/thumbs'
@@ -6,7 +6,9 @@ import { renderVials } from '../gl/vial'
 import { BackIcon } from '../icons'
 import { thumbScene, type Size } from '../layout'
 import { BOARD_H, BOTTLE_H, BOTTLE_W, HOLE_GAP, HOLE_H, HOLE_W, holeShape, pickDecor, seededRandom, shelfLayout, type Rect } from '../shelf'
+import { glLook } from '../stage'
 import type { Tuning } from '../tuning'
+import { useLumen } from '../lumen'
 import { BOTTLE_LABEL, keptItems, vialScene } from '../vial'
 import { ShelfTooltip } from './ShelfTooltip'
 
@@ -64,7 +66,9 @@ export function ResultList({ results, tuning, size, colorsKey, onOpen, onBack }:
   const [seed] = useState(() => Math.floor(Math.random() * 2 ** 31))
   const decorOf = (row: number) => pickDecor(row, seededRandom(seed + row * 7919))
 
-  const { attr, effect, vial, cut, look } = tuning
+  const { attr, effect, vial, cut } = tuning
+  const lumen = useLumen()
+  const look = useMemo(() => glLook(tuning.look, lumen, 'done'), [tuning.look, lumen])
   useEffect(() => {
     if (!results || results.length === 0) return
     let cancelled = false

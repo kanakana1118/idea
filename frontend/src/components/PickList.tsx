@@ -6,6 +6,8 @@ type Props = {
   onRemove: (index: number) => void // 1つ（その1回分）だけ外す
   onClear: () => void // 全部外す
   onCut: () => void // 削る画面へ進む
+  hint?: string | null // いま手がかりを出している言葉（C7。後の段が使う。今は受け取るだけ）
+  onHint?: (word: string | null) => void // 行に当てた・外したことを知らせる（C7。後の段が使う）
 }
 
 /** 画面の左の列: ピックの履歴（押した順。同じ言葉も1行ずつ。最後が現在地）→ 全部外す。「削るへ進む」は右下に別に置く */

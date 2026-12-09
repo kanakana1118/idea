@@ -14,6 +14,8 @@ import { VialPanel } from './components/VialPanel'
 import { ResumeChoice } from './components/ResumeChoice'
 import { Snackbar } from './components/Snackbar'
 import { Status } from './components/Status'
+import { Backdrop } from './components/Backdrop'
+import { StageRail } from './components/StageRail'
 import { FlaskEntry } from './components/FlaskEntry'
 import { SealOverlay } from './components/SealOverlay'
 import { ZoomButtons } from './components/ZoomButtons'
@@ -21,10 +23,11 @@ import { colorByWord } from './attrColor'
 import { BackIcon, ShelvesIcon } from './icons'
 import { exportFileName, resultText, savePng } from './export'
 import { keptItems } from './vial'
-import { PANEL_W } from './layout'
+import { CUT_BOTTOM, CUT_TOP, PANEL_W } from './layout'
+import { LumenContext } from './lumen'
 import { STAGE_MS } from './motion'
 import { refineMix, stageOf } from './stage'
-import { COLOR_STYLE_ID, FILE_TUNING, stageCss, type Tuning } from './tuning'
+import { COLOR_STYLE_ID, FILE_TUNING, lumenOf, stageCss, type Tuning } from './tuning'
 import {
   LEVEL_COUNT,
   MAX_MEMO,
@@ -129,11 +132,18 @@ function App() {
     }
   }, [tuning, notify])
 
-  // 見た目（デバッグ画面の「網と星座の見た目」）: <html> の data-look（波紋の形）・data-tag（お気に入りの印）。CSS が切り替える
+  // 見た目（デバッグ画面の「網と星座の見た目」）: <html> の data-look（波紋の形）・data-tag（お気に入りの印）・data-design（classic｜lumen）。CSS が切り替える
   useEffect(() => {
     document.documentElement.dataset.look = tuning.look.style
     document.documentElement.dataset.tag = tuning.look.tag
-  }, [tuning.look.style, tuning.look.tag])
+    document.documentElement.dataset.design = tuning.look.design
+  }, [tuning.look.style, tuning.look.tag, tuning.look.design])
+
+  // 提案（lumen）の数。classic のときは null（足す要素を出さない）。部品は useLumen() で受け取る
+  const lumen = lumenOf(tuning)
+  // 一覧と絵の相互の手がかり（C7）と、削るへ進む前の「蒸発」の間（R0）。土台の段では、持って渡すだけ
+  const [hint, setHint] = useState<string | null>(null)
+  const [leaving] = useState(false)
 
   // 画面モード: <html> に data-stage（純化のときは --refine-mix も）を付けると、index.css の色と角の丸みが切り替わる。
   // 切り替わった直後の STAGE_MS のあいだだけ data-switching を付けて、滑らかに移す
@@ -150,6 +160,11 @@ function App() {
   }, [stage, mix])
 
   // 知らせ（M3 の snackbar は同時に1つ。エラーなどの知らせを優先し、なければ「全部外す」の元に戻す）
+  // 純化の背景の、星座を置く四角（CutView と同じ場所）
+  const cutArea = useMemo(() => ({ x: PANEL_W, y: CUT_TOP, w: Math.max(1, size.w - PANEL_W * 2), h: Math.max(1, size.h - CUT_TOP - CUT_BOTTOM) }), [size])
+  // 準備の背景の星: 絞り込みの残る語数の割合（数えている途中は null）。「続きから」の画面は 1
+  const keepRatio = idea.screen !== 'prep' ? 1 : idea.filterCount && idea.filterCount.total > 0 ? idea.filterCount.count / idea.filterCount.total : null
+
   const snack = idea.notice
     ? { text: idea.notice }
     : idea.screen === 'net' && idea.undo
@@ -157,222 +172,230 @@ function App() {
       : null
 
   return (
-    <main className="app">
-      {(idea.screen === 'net' || (idea.screen === 'result' && idea.resultMode === 'net')) && (
-        <NetView idea={idea} size={size} colorsKey={colorsKey} />
-      )}
-      <header className="top">
-        {idea.screen === 'net' && idea.work ? (
-          <>
-            <p className="title">{idea.work.start_words.join('・')}</p>
-            <md-text-button onClick={idea.restart}>
-              <md-icon slot="icon">
-                <BackIcon />
-              </md-icon>
-              始まりに戻る
-            </md-text-button>
-          </>
-        ) : null}
-        {idea.screen === 'cut' && idea.work ? (
-          <>
-            <p className="title">{idea.work.start_words.join('・')}</p>
-            <md-text-button onClick={idea.backToNet}>
-              <md-icon slot="icon">
-                <BackIcon />
-              </md-icon>
-              網に戻る
-            </md-text-button>
-          </>
-        ) : null}
-        {idea.screen === 'result' && idea.resultWork ? (
-          <>
-            <p className="title">{idea.resultWork.start_words.join('・')}</p>
-            <md-text-button onClick={idea.backToResults}>
-              <md-icon slot="icon">
-                <BackIcon />
-              </md-icon>
-              一覧へ
-            </md-text-button>
-            <md-tabs
-              className="mode-tabs"
-              aria-label="見せ方"
-              activeTabIndex={idea.resultMode === 'stars' ? 0 : 1}
-              onchange={(e) => idea.setResultMode((e.currentTarget as unknown as { activeTabIndex: number }).activeTabIndex === 0 ? 'stars' : 'net')}
-            >
-              <md-secondary-tab>星座</md-secondary-tab>
-              <md-secondary-tab>当時の網</md-secondary-tab>
-            </md-tabs>
-          </>
-        ) : null}
-        {idea.screen !== 'results' && idea.screen !== 'result' && (
-          <md-text-button onClick={idea.openResults}>
-            <md-icon slot="icon">
-              <ShelvesIcon />
-            </md-icon>
-            完成品
-          </md-text-button>
+    <LumenContext.Provider value={lumen}>
+      <main className="app">
+        {lumen && <Backdrop stage={stage} size={size} ratio={keepRatio} area={cutArea} grid={lumen.grid} />}
+        {(idea.screen === 'net' || (idea.screen === 'result' && idea.resultMode === 'net')) && (
+          <NetView idea={idea} size={size} colorsKey={colorsKey} hint={hint} onHint={setHint} leaving={leaving} />
         )}
-        <Status health={idea.health} backendDown={idea.backendDown} />
-      </header>
-      {idea.screen === 'resume' && idea.draft && (
-        <ResumeChoice
-          work={idea.draft}
-          busy={idea.busy}
-          onContinue={idea.continueDraft}
-          onDiscard={() => void idea.discardDraft()}
-        />
-      )}
-      {idea.screen === 'prep' && (
-        <Prep
-          inputs={idea.inputs}
-          candidates={idea.candidates}
-          candidatesFailed={idea.candidatesFailed}
-          homeIndex={idea.homeIndex}
-          homeReady={idea.homeReady}
-          level={idea.level}
-          levels={LEVEL_COUNT}
-          busy={idea.busy}
-          onChange={idea.setInput}
-          onAdd={idea.addInput}
-          onRemove={idea.removeInput}
-          onHome={idea.setHome}
-          onCandidate={idea.addCandidate}
-          favorites={idea.favorites}
-          onReroll={idea.rerollCandidates}
-          onLevel={idea.setLevel}
-          filter={idea.filter}
-          filterCount={idea.filterCount}
-          onFilter={idea.toggleFilter}
-          onFilterClear={idea.clearFilter}
-          onGenerate={() => void idea.generate()}
-        />
-      )}
-      {idea.screen === 'net' && (
-        <>
-          <PickList picks={idea.picks} onRemove={idea.removePick} onClear={() => void idea.clearPicks()} onCut={idea.goCut} />
-          <ZoomButtons
-            left
-            first={idea.viewMode === 'first'}
-            onToggleView={idea.toggleView}
-            onIn={() => (idea.viewMode === 'first' ? idea.dollyBy(1.5, true) : idea.zoom(1.5, undefined, true))}
-            onOut={() => (idea.viewMode === 'first' ? idea.dollyBy(1 / 1.5, true) : idea.zoom(1 / 1.5, undefined, true))}
-            onAll={idea.showAll}
-            onText={idea.showText}
+        <header className="top">
+          {idea.screen === 'net' && idea.work ? (
+            <>
+              <p className="title">{idea.work.start_words.join('・')}</p>
+              <md-text-button onClick={idea.restart}>
+                <md-icon slot="icon">
+                  <BackIcon />
+                </md-icon>
+                始まりに戻る
+              </md-text-button>
+            </>
+          ) : null}
+          {idea.screen === 'cut' && idea.work ? (
+            <>
+              <p className="title">{idea.work.start_words.join('・')}</p>
+              <md-text-button onClick={idea.backToNet}>
+                <md-icon slot="icon">
+                  <BackIcon />
+                </md-icon>
+                網に戻る
+              </md-text-button>
+            </>
+          ) : null}
+          {idea.screen === 'result' && idea.resultWork ? (
+            <>
+              <p className="title">{idea.resultWork.start_words.join('・')}</p>
+              <md-text-button onClick={idea.backToResults}>
+                <md-icon slot="icon">
+                  <BackIcon />
+                </md-icon>
+                一覧へ
+              </md-text-button>
+              <md-tabs
+                className="mode-tabs"
+                aria-label="見せ方"
+                activeTabIndex={idea.resultMode === 'stars' ? 0 : 1}
+                onchange={(e) => idea.setResultMode((e.currentTarget as unknown as { activeTabIndex: number }).activeTabIndex === 0 ? 'stars' : 'net')}
+              >
+                <md-secondary-tab>星座</md-secondary-tab>
+                <md-secondary-tab>当時の網</md-secondary-tab>
+              </md-tabs>
+            </>
+          ) : null}
+          {idea.screen !== 'results' && idea.screen !== 'result' && (
+            <md-text-button onClick={idea.openResults}>
+              <md-icon slot="icon">
+                <ShelvesIcon />
+              </md-icon>
+              完成品
+            </md-text-button>
+          )}
+          <Status health={idea.health} backendDown={idea.backendDown} />
+          {lumen && <StageRail stage={stage} />}
+        </header>
+        {idea.screen === 'resume' && idea.draft && (
+          <ResumeChoice
+            work={idea.draft}
+            busy={idea.busy}
+            onContinue={idea.continueDraft}
+            onDiscard={() => void idea.discardDraft()}
           />
-        </>
-      )}
-      {idea.screen === 'results' && (
-        <ResultList
-          results={idea.results}
-          tuning={tuning}
-          size={size}
-          colorsKey={colorsKey}
-          onOpen={(id) => void idea.openResult(id)}
-          onBack={idea.closeResults}
-        />
-      )}
-      {idea.screen === 'result' && idea.resultWork && (
-        <>
-          {idea.resultWork.result && (
-            <ResultPanel result={idea.resultWork.result} favorites={idea.favoriteSet} onFavorite={idea.toggleFavorite} />
-          )}
-          {idea.resultWork.result && (
-            <VialPanel result={idea.resultWork.result} items={resultItems} tuning={tuning} colorsKey={colorsKey} busy={exporting} onSave={() => void savePicture()} onCopy={() => void copyText()} />
-          )}
-          {idea.resultMode === 'net' ? (
+        )}
+        {idea.screen === 'prep' && (
+          <Prep
+            inputs={idea.inputs}
+            candidates={idea.candidates}
+            candidatesFailed={idea.candidatesFailed}
+            homeIndex={idea.homeIndex}
+            homeReady={idea.homeReady}
+            level={idea.level}
+            levels={LEVEL_COUNT}
+            busy={idea.busy}
+            onChange={idea.setInput}
+            onAdd={idea.addInput}
+            onRemove={idea.removeInput}
+            onHome={idea.setHome}
+            onCandidate={idea.addCandidate}
+            favorites={idea.favorites}
+            onReroll={idea.rerollCandidates}
+            onLevel={idea.setLevel}
+            filter={idea.filter}
+            filterCount={idea.filterCount}
+            onFilter={idea.toggleFilter}
+            onFilterClear={idea.clearFilter}
+            onGenerate={() => void idea.generate()}
+          />
+        )}
+        {idea.screen === 'net' && (
+          <>
+            <PickList picks={idea.picks} onRemove={idea.removePick} onClear={() => void idea.clearPicks()} onCut={idea.goCut} hint={hint} onHint={setHint} />
             <ZoomButtons
-              onIn={() => idea.zoom(1.5, undefined, true)}
-              onOut={() => idea.zoom(1 / 1.5, undefined, true)}
+              left
+              first={idea.viewMode === 'first'}
+              onToggleView={idea.toggleView}
+              onIn={() => (idea.viewMode === 'first' ? idea.dollyBy(1.5, true) : idea.zoom(1.5, undefined, true))}
+              onOut={() => (idea.viewMode === 'first' ? idea.dollyBy(1 / 1.5, true) : idea.zoom(1 / 1.5, undefined, true))}
               onAll={idea.showAll}
               onText={idea.showText}
             />
-          ) : (
-            idea.resultStars && (
-              <CutView
-                picks={idea.resultWork.picks}
-                targets={idea.resultStars.targets}
-                cut={idea.resultStars.cut}
-                starts={idea.resultWork.start_words}
-                size={size}
-                left={PANEL_W}
-                right={PANEL_W}
-                startFont={tuning.text.startFont}
-                wordFont={tuning.text.wordFont}
-                cutTuning={tuning.cut}
-                minScale={tuning.camera.minScale}
-                colorsKey={colorsKey}
-                glows={resultGlows}
-                attrTuning={tuning.attr}
-                look={tuning.look}
-                favorites={idea.favoriteSet}
+          </>
+        )}
+        {idea.screen === 'results' && (
+          <ResultList
+            results={idea.results}
+            tuning={tuning}
+            size={size}
+            colorsKey={colorsKey}
+            onOpen={(id) => void idea.openResult(id)}
+            onBack={idea.closeResults}
+          />
+        )}
+        {idea.screen === 'result' && idea.resultWork && (
+          <>
+            {idea.resultWork.result && (
+              <ResultPanel result={idea.resultWork.result} favorites={idea.favoriteSet} onFavorite={idea.toggleFavorite} />
+            )}
+            {idea.resultWork.result && (
+              <VialPanel result={idea.resultWork.result} items={resultItems} tuning={tuning} colorsKey={colorsKey} busy={exporting} onSave={() => void savePicture()} onCopy={() => void copyText()} />
+            )}
+            {idea.resultMode === 'net' ? (
+              <ZoomButtons
+                onIn={() => idea.zoom(1.5, undefined, true)}
+                onOut={() => idea.zoom(1 / 1.5, undefined, true)}
+                onAll={idea.showAll}
+                onText={idea.showText}
               />
-            )
-          )}
-        </>
-      )}
-      {idea.screen === 'cut' && idea.work && (
-        <CutList
-          targets={idea.cutTargets}
-          cut={idea.cut}
-          remaining={idea.remaining}
-          maxWords={MAX_RESULT_WORDS}
-          onToggle={idea.toggleCut}
-          favorites={idea.favoriteSet}
-          onFavorite={idea.toggleFavorite}
-        />
-      )}
-      {idea.screen === 'cut' && idea.work && (
-        <MemoPanel
-          memo={idea.memo}
-          maxLength={MAX_MEMO}
-          remaining={idea.remaining}
-          maxWords={MAX_RESULT_WORDS}
-          busy={idea.busy}
-          onChange={idea.setMemo}
-          onComplete={() => void idea.completeCurrent()}
-        />
-      )}
-      {idea.screen === 'cut' && idea.work && (
-        <CutView
-          picks={idea.picks}
-          targets={idea.cutTargets}
-          cut={idea.cut}
-          starts={idea.work.start_words}
-          size={size}
-          left={PANEL_W}
-          right={PANEL_W}
-          startFont={tuning.text.startFont}
-          wordFont={tuning.text.wordFont}
-          cutTuning={tuning.cut}
-          minScale={tuning.camera.minScale}
-          colorsKey={colorsKey}
-          glows={cutGlows}
-          attrTuning={tuning.attr}
-          look={tuning.look}
-          favorites={idea.favoriteSet}
-          onToggle={idea.toggleCut}
-        />
-      )}
-      {debugOpen && (
-        <DebugPanel
-          tuning={tuning}
-          stage={stage}
-          dirty={dirty}
-          canRebuild={idea.screen === 'net' && idea.work !== null}
-          busy={idea.busy}
-          onChange={setTuning}
-          onReset={() => setTuning(saved)}
-          onSave={() => void saveTuning()}
-          onRebuild={() => void idea.rebuild()}
-          onClose={() => setDebugOpen(false)}
-        />
-      )}
-      <ConfirmDialog confirm={idea.confirm} onAnswer={idea.answerConfirm} />
-      <BottleDialog choice={idea.bottleChoice} tuning={tuning} colorsKey={colorsKey} onAnswer={idea.answerBottle} />
-      {idea.entry && <FlaskEntry entry={idea.entry} tuning={tuning} size={size} onDone={idea.finishEntry} />}
-      {idea.seal && <SealOverlay seal={idea.seal} tuning={tuning} size={size} onClosed={idea.sealClosed} onEnd={idea.sealEnd} />}
-      <Snackbar content={snack} />
-    </main>
+            ) : (
+              idea.resultStars && (
+                <CutView
+                  picks={idea.resultWork.picks}
+                  targets={idea.resultStars.targets}
+                  cut={idea.resultStars.cut}
+                  starts={idea.resultWork.start_words}
+                  size={size}
+                  left={PANEL_W}
+                  right={PANEL_W}
+                  startFont={tuning.text.startFont}
+                  wordFont={tuning.text.wordFont}
+                  cutTuning={tuning.cut}
+                  minScale={tuning.camera.minScale}
+                  colorsKey={colorsKey}
+                  glows={resultGlows}
+                  attrTuning={tuning.attr}
+                  look={tuning.look}
+                  favorites={idea.favoriteSet}
+                />
+              )
+            )}
+          </>
+        )}
+        {idea.screen === 'cut' && idea.work && (
+          <CutList
+            targets={idea.cutTargets}
+            cut={idea.cut}
+            remaining={idea.remaining}
+            maxWords={MAX_RESULT_WORDS}
+            onToggle={idea.toggleCut}
+            favorites={idea.favoriteSet}
+            onFavorite={idea.toggleFavorite}
+            hint={hint}
+            onHint={setHint}
+          />
+        )}
+        {idea.screen === 'cut' && idea.work && (
+          <MemoPanel
+            memo={idea.memo}
+            maxLength={MAX_MEMO}
+            remaining={idea.remaining}
+            maxWords={MAX_RESULT_WORDS}
+            busy={idea.busy}
+            onChange={idea.setMemo}
+            onComplete={() => void idea.completeCurrent()}
+          />
+        )}
+        {idea.screen === 'cut' && idea.work && (
+          <CutView
+            picks={idea.picks}
+            targets={idea.cutTargets}
+            cut={idea.cut}
+            starts={idea.work.start_words}
+            size={size}
+            left={PANEL_W}
+            right={PANEL_W}
+            startFont={tuning.text.startFont}
+            wordFont={tuning.text.wordFont}
+            cutTuning={tuning.cut}
+            minScale={tuning.camera.minScale}
+            colorsKey={colorsKey}
+            glows={cutGlows}
+            attrTuning={tuning.attr}
+            look={tuning.look}
+            favorites={idea.favoriteSet}
+            onToggle={idea.toggleCut}
+            hint={hint}
+            onHint={setHint}
+          />
+        )}
+        {debugOpen && (
+          <DebugPanel
+            tuning={tuning}
+            stage={stage}
+            dirty={dirty}
+            canRebuild={idea.screen === 'net' && idea.work !== null}
+            busy={idea.busy}
+            onChange={setTuning}
+            onReset={() => setTuning(saved)}
+            onSave={() => void saveTuning()}
+            onRebuild={() => void idea.rebuild()}
+            onClose={() => setDebugOpen(false)}
+          />
+        )}
+        <ConfirmDialog confirm={idea.confirm} onAnswer={idea.answerConfirm} />
+        <BottleDialog choice={idea.bottleChoice} tuning={tuning} colorsKey={colorsKey} onAnswer={idea.answerBottle} />
+        {idea.entry && <FlaskEntry entry={idea.entry} tuning={tuning} size={size} onDone={idea.finishEntry} />}
+        {idea.seal && <SealOverlay seal={idea.seal} tuning={tuning} size={size} onClosed={idea.sealClosed} onEnd={idea.sealEnd} />}
+        <Snackbar content={snack} />
+      </main>
+    </LumenContext.Provider>
   )
 }
 

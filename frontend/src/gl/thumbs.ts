@@ -1,12 +1,12 @@
 // 棚のカードの星座の絵。Three.js の描画（GlView）を1つだけ作って、カードごとに描いて画像（data URL）にする。
 // カードごとに描画を作ると、ブラウザの WebGL の上限（16個ほど）にかかるため。
 import { segmentGroups, type ThumbScene } from '../layout'
-import type { LookTuning } from '../tuning'
+import type { GlLook } from '../stage'
 import type { LineBatch } from './lines'
 import { GlView } from './view'
 
 /** 星座の絵を、場面（thumbScene）ごとに1枚の画像（PNG の data URL）にする。WebGL が使えないときは null */
-export function renderThumbs(scenes: ThumbScene[], look?: LookTuning): string[] | null {
+export function renderThumbs(scenes: ThumbScene[], look?: GlLook): string[] | null {
   if (scenes.length === 0) return []
   const canvas = document.createElement('canvas')
   let view: GlView

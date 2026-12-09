@@ -5,7 +5,8 @@ import { renderThumbs } from './gl/thumbs'
 import { renderVials } from './gl/vial'
 import { FONT_FAMILY } from './gl/text'
 import { thumbScene, type Size } from './layout'
-import type { Tuning } from './tuning'
+import { glLook } from './stage'
+import { lumenOf, type Tuning } from './tuning'
 import { vialScene, type VialItem } from './vial'
 import type { Bottle } from './bottles'
 import { BOTTLE_LABEL } from './bottles'
@@ -127,7 +128,7 @@ export async function renderExport(input: ExportInput, tuning: Tuning): Promise<
       dotAlpha: tuning.cut.dotAlpha,
       look: { size, pad: 24, font: 18, lineScale: 2 },
     }),
-  ], tuning.look)
+  ], glLook(tuning.look, lumenOf(tuning), 'done'))
   if (star) ctx.drawImage(await load(star[0]), L.star.x, L.star.y, L.star.w, L.star.h)
 
   const T = L.text

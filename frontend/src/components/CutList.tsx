@@ -9,6 +9,8 @@ type Props = {
   onToggle: (word: string) => void // 外す ⇄ 戻す
   favorites: ReadonlySet<string> // お気に入りの言葉
   onFavorite: (word: string) => void // お気に入りに足す ⇄ 外す
+  hint?: string | null // いま手がかりを出している言葉（C7。後の段が使う。今は受け取るだけ）
+  onHint?: (word: string | null) => void // 行に当てた・外したことを知らせる（C7。後の段が使う）
 }
 
 /** 削る画面の左: 残っている語数「N / 10語」と、言葉の一覧（押すと外す ⇄ 戻す。星座の言葉を押すのと同じ） */

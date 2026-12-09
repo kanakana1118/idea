@@ -32,7 +32,8 @@ import type { ParticleDraw } from '../effects'
 import { fanFaces, regularPolygon, splitFlames, toneColor, type Poly, type Pt, type Tone } from '../facets'
 import { pixelsPerUnit, type FirstView } from '../first'
 import { SELL_FILL_PATH } from '../icons'
-import type { LookTuning } from '../tuning'
+import { FILE_TUNING } from '../tuning'
+import type { GlLook } from '../stage'
 import { DOT_RADIUS, TAG_H, TAG_STRING, TAG_W, wordSize, type Camera, type DotDraw, type LabelDraw, type Size, type TagDraw } from '../layout'
 import { readColor, type Rgba } from './color'
 import { disposeFillObject, makeFillObject, styleFillObject, type FillBatch, type FillObject } from './fills'
@@ -111,7 +112,7 @@ function makeTagGeometry(): BufferGeometry {
   return merged
 }
 
-const FLAT_LOOK: LookTuning = { style: 'flat', shade: 0.25, tag: 'tag' }
+const FLAT_LOOK: GlLook = { style: 'flat', shade: 0.25, tag: 'tag', lumen: FILE_TUNING.lumen }
 const SYMBOL_SIZE = 14 // お気に入りの印（sell）の大きさ（px）
 const SYMBOL_CENTER: Pt = [4, -12] // 印の中心の、言葉の右下の付け根からのずれ（px。three の y は上向き）
 
@@ -411,7 +412,7 @@ export class GlView {
   private batches: LineBatch[] | null = null
   private fills: FillObject[] = [] // 止めた炎（塗りつぶし）
   private fillSource: FillBatch[] | null = null // 置かれた炎（2.5D に分ける前）
-  private look: LookTuning = FLAT_LOOK // 見た目（2.5D か今の見た目か・明暗の差・お気に入りの印）。setLook で替える
+  private look: GlLook = FLAT_LOOK // 見た目（描き方・明暗の差・お気に入りの印・lumen の数）。setLook で替える
   private liveFills: FillObject[] = [] // 動いている炎。毎回作り直す
   private live: LineObject[] = [] // 動いている線（伸びている途中の線・動いている辿った線）。毎回作り直す
   private texts = new TextImages()
@@ -470,8 +471,8 @@ export class GlView {
       })
   }
 
-  /** 見た目を決める（2.5D か今の見た目か・明暗の差・お気に入りの印）。描く前に、毎回渡してよい（変わったときだけ作り直す） */
-  setLook(look: LookTuning) {
+  /** 見た目を決める（描き方・明暗の差・お気に入りの印・lumen の数）。描く前に、毎回渡してよい（変わったときだけ作り直す）。light・etch は、後の段が描き分ける（今は flat と同じ） */
+  setLook(look: GlLook) {
     const restyled = look.style !== this.look.style
     this.look = look
     if (restyled && this.fillSource) {

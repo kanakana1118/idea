@@ -17,8 +17,22 @@ export type ColorKey = (typeof COLOR_KEYS)[number]
 /** 画面モードごとの色。純化の accent は「黄と灰の混ぜ方」なので、accent の代わりに、混ぜる灰（accentBase）を持つ */
 export type StageColors = Partial<Record<ColorKey, string>>
 
-/** 網と星座の見た目（021）。style＝2.5D（facet）か今の見た目（flat）・shade＝面の明暗の差・tag＝お気に入りの印（013 の荷札か、Material Symbols の sell） */
-export type LookTuning = { style: 'facet' | 'flat'; shade: number; tag: 'tag' | 'symbol' }
+/** 網と星座の見た目（021）。design＝今の見た目（classic）か提案（lumen。docs/ideas/20261210-ui-lumen.md）・style＝2.5D（facet）か今の見た目（flat）・shade＝面の明暗の差・tag＝お気に入りの印（013 の荷札か、Material Symbols の sell） */
+export type LookTuning = { design: 'classic' | 'lumen'; style: 'facet' | 'flat'; shade: number; tag: 'tag' | 'symbol' }
+
+/** 提案（lumen）の数（tuning.json の lumen。範囲と意味は TUNING_FIELDS。0 にすると、その項目が消える） */
+export type LumenTuning = {
+  glow: number // 光の強さ（点・線のにじみ、現在地の光）
+  falloff: number // 遠くの暗さ（現在地から遠い言葉・線を暗くする量）
+  lantern: number // ランタンで、ほかを沈める量
+  horizon: number // 一人称の地平線の光
+  trail: number // カテゴリの演出の残像の数
+  wipeMs: number // 形の窓の長さ（ms）
+  enterMs: number // 削る画面で、星座がほどける長さ（ms）
+  bottleGlow: number // 棚の瓶の灯り
+  gloss: number // 瓶の照りの濃さ
+  grid: number // 純化の経緯線の濃さ
+}
 
 /** 一人称視点（017）の数（tuning.json の first。範囲と意味は TUNING_FIELDS） */
 export type FirstTuning = {
@@ -52,6 +66,7 @@ export type Tuning = {
   shelf: ShelfTuning
   look: LookTuning
   first: FirstTuning
+  lumen: LumenTuning
   colors: { yellow: string; red: string; stages: Record<Stage, StageColors> }
 }
 
@@ -88,13 +103,24 @@ export type NumberField = { kind: 'number'; group: Group; path: Path; label: str
 export type ChoiceField = { kind: 'choice'; group: Group; path: Path; label: string; options: [string, string][]; now: boolean }
 export type Field = NumberField | ChoiceField
 /** now は「その場で効く」（false は、次の生成・作り直しで効く） */
-export type Group = '網' | '線' | '文字とカメラ' | '削る' | '属性の色' | 'エフェクト' | '小瓶' | '棚' | '網と星座の見た目' | '一人称'
+export type Group = '網' | '線' | '文字とカメラ' | '削る' | '属性の色' | 'エフェクト' | '小瓶' | '棚' | '網と星座の見た目' | '一人称' | '提案'
 
 const num = (group: Group, path: Path, label: string, min: number, max: number, step: number, now = true): NumberField => ({
   kind: 'number', group, path, label, min, max, step, now,
 })
 
 export const TUNING_FIELDS: Field[] = [
+  { kind: 'choice', group: '提案', path: ['look', 'design'], label: '見た目（classic＝今・lumen＝提案）', options: [['classic', 'classic'], ['lumen', 'lumen']], now: true },
+  num('提案', ['lumen', 'glow'], '光の強さ', 0, 2, 0.05),
+  num('提案', ['lumen', 'falloff'], '遠くの暗さ', 0, 0.9, 0.05),
+  num('提案', ['lumen', 'lantern'], 'ランタンで、ほかを沈める量', 0, 0.9, 0.05),
+  num('提案', ['lumen', 'horizon'], '一人称の地平線の光', 0, 1, 0.05),
+  num('提案', ['lumen', 'trail'], '演出の残像の数', 0, 5, 1),
+  num('提案', ['lumen', 'wipeMs'], '形の窓の長さ（ms）', 0, 1500, 50),
+  num('提案', ['lumen', 'enterMs'], '星座がほどける長さ（ms）', 0, 1500, 50),
+  num('提案', ['lumen', 'bottleGlow'], '棚の瓶の灯り', 0, 1, 0.05),
+  num('提案', ['lumen', 'gloss'], '瓶の照りの濃さ', 0, 1, 0.05),
+  num('提案', ['lumen', 'grid'], '純化の経緯線の濃さ', 0, 1, 0.05),
   num('網', ['net', 'branches'], '枝の本数', 1, 8, 1, false),
   ...Array.from({ length: RANDOM_LEVELS }, (_, i) =>
     num('網', ['net', 'randomRates', i], `意外な枝の確率（段 ${i}）`, 0, 1, 0.01, false),
@@ -220,6 +246,9 @@ export function cleanTuning(raw: unknown, fallback: Tuning = FILE): Tuning {
     },
   }
 }
+
+/** lumen のときの数（classic のときは null） */
+export const lumenOf = (t: Pick<Tuning, 'look' | 'lumen'>): LumenTuning | null => (t.look.design === 'lumen' ? t.lumen : null)
 
 /** ファイル（tuning.json）の値。ブラウザで読み直すと、いつもここから始まる */
 export const FILE_TUNING: Tuning = cleanTuning(tuningJson)

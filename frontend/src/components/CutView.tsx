@@ -3,6 +3,8 @@ import type { PickItem } from '../api'
 import type { Rgb } from '../attrColor'
 import {
   BONE_WIDTH,
+  CUT_BOTTOM,
+  CUT_TOP,
   DOT_HIT,
   TRAIL_ALPHA,
   TRAIL_WIDTH,
@@ -22,6 +24,8 @@ import {
 } from '../layout'
 import type { LineBatch } from '../gl/lines'
 import { useGlView } from '../gl/useGlView'
+import { useLumen } from '../lumen'
+import { glLook } from '../stage'
 import type { Tuning } from '../tuning'
 
 type Props = {
@@ -42,10 +46,9 @@ type Props = {
   look: Tuning['look'] // 見た目（2.5D か今の見た目か・お気に入りの印）
   favorites: ReadonlySet<string> // お気に入りの言葉（荷札を付ける。外した語の点にも）
   onToggle?: (word: string) => void // 省くと、読むだけ（完成品のページ。押しても変わらず、残した語にカーソルの変化も無い）
+  hint?: string | null // いま手がかりを出している言葉（C7。後の段が使う。今は受け取るだけ）
+  onHint?: (word: string | null) => void // 絵の上の言葉に当てた・外したことを知らせる（C7。後の段が使う）
 }
-
-const TOP = 70 // 上の欄の高さ（px）。星座は、その下に収める
-const BOTTOM = 16
 
 /**
  * 削る: 星座だけを Three.js で描く。星は、重ならないように押し広げて大きく置く（cutLayout）。
@@ -67,21 +70,24 @@ export function CutView({
   colorsKey,
   glows,
   attrTuning,
-  look,
+  look: lookTuning,
   favorites,
   onToggle,
 }: Props) {
   const { gap, maxScale, dotAlpha, hoverAlpha, boneAlpha } = cutTuning
+  // 描き方: 削る画面（onToggle がある）は refine、完成品のページの星座（読むだけ）は done
+  const lumen = useLumen()
+  const look = useMemo(() => glLook(lookTuning, lumen, onToggle ? 'refine' : 'done'), [lookTuning, lumen, onToggle])
 
   // 言葉ごとの画面の位置（外す・戻すでは変わらない）
   const places = useMemo(() => {
     const startSet = new Set(starts)
-    const area = { w: Math.max(1, size.w - left - right), h: Math.max(1, size.h - TOP - BOTTOM) }
+    const area = { w: Math.max(1, size.w - left - right), h: Math.max(1, size.h - CUT_TOP - CUT_BOTTOM) }
     const items = targets.map((p) => ({ word: p.word, x: p.x, y: p.y, font: startSet.has(p.word) ? startFont : wordFont }))
     const at = cutLayout(items, area, { gap, maxScale, minScale })
     const map = new Map<string, Point & { font: number; start: boolean }>()
     targets.forEach((p, i) => {
-      map.set(p.word, { x: at[i].x + left, y: at[i].y + TOP, font: items[i].font, start: startSet.has(p.word) })
+      map.set(p.word, { x: at[i].x + left, y: at[i].y + CUT_TOP, font: items[i].font, start: startSet.has(p.word) })
     })
     return map
   }, [targets, starts, size, left, right, startFont, wordFont, gap, maxScale, minScale])

@@ -20,6 +20,8 @@ import type { FillBatch } from '../gl/fills'
 import type { LineBatch } from '../gl/lines'
 import { readColor } from '../gl/color'
 import { useGlView } from '../gl/useGlView'
+import { useLumen } from '../lumen'
+import { glLook } from '../stage'
 import { EASE, GROW_MS, HOVER_LEAVE_MS, reducedMotion } from '../motion'
 import type { Size, useIdea } from '../useIdea'
 import { Ripples, type Ripple } from './Ripples'
@@ -38,18 +40,30 @@ const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 const TEXT_INPUTS = /^(INPUT|TEXTAREA|SELECT|MD-.*-TEXT-FIELD|MD-SLIDER|MD-TABS)$/i // ←→ キーを、見回しに使わない部品
 const NO_TURN = '.debug-panel, [role="dialog"], md-dialog'
 
+type Props = {
+  idea: Idea
+  size: Size
+  colorsKey: string
+  hint?: string | null // いま手がかりを出している言葉（C7 のランタン。後の段が使う。今は受け取るだけ）
+  onHint?: (word: string | null) => void // 言葉に当てた・外したことを知らせる（C7。後の段が使う）
+  leaving?: boolean // 削るへ進む前の「蒸発」の間（R0。後の段が使う）
+}
+
 /**
  * 網。Three.js で描く。ドラッグで移動、ホイールとピンチで拡大縮小。言葉を押すと、ピックになる（波紋が出る）。
  * 網の画面（screen が net）では、マウスを乗せた言葉（無ければ現在地）のそばに虫眼鏡を出し、ピックで辿った線が伸びる。
  * 一人称（017。探索の網で viewMode が first）では、奥行きのあるカメラで描く。ドラッグで見回し（左右＝向き・上下＝見下ろす角度）、
  * ホイール・ピンチで寄る引く、←→ キーで 15° ずつ回る。三人称（今の真上のカメラ）は、そのまま
  */
-export function NetView({ idea, size, colorsKey }: { idea: Idea; size: Size; colorsKey: string }) {
+export function NetView({ idea, size, colorsKey }: Props) {
   const { camera, markers, lines, trailLines, nearLines, labelMode, current, grow, endGrow, pan, zoom, pickWord } = idea
-  const { favoriteSet, toggleFavorite, attrTuning, lookTuning: look, effectTuning: fx, attrsByWord, picks } = idea
+  const { favoriteSet, toggleFavorite, attrTuning, lookTuning, effectTuning: fx, attrsByWord, picks } = idea
   const { firstCam, firstTuning: ft, lookBy, dollyBy, turnBy, fxRuns, dropFxRun, vialTuning } = idea
   const explore = idea.screen === 'net' // 完成品のページは、読むだけ（虫眼鏡・波紋・伸びは無し）
   const first = explore && idea.viewMode === 'first' // 一人称（探索の網だけ）
+  // 描き方: 探索は explore、完成品のページの「当時の網」は done
+  const lumen = useLumen()
+  const look = useMemo(() => glLook(lookTuning, lumen, explore ? 'explore' : 'done'), [lookTuning, lumen, explore])
   const pointers = useRef(new Map<number, Point>())
   const travel = useRef(new Map<number, number>()) // ポインターごとの動いた距離（押したのか、動かしたのかを分ける）
   const [hover, setHover] = useState<string | null>(null) // マウスを乗せている言葉
