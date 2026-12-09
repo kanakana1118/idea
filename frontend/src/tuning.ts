@@ -32,6 +32,7 @@ export type LumenTuning = {
   bottleGlow: number // 棚の瓶の灯り
   gloss: number // 瓶の照りの濃さ
   settle: number // 粒を積む（0＝今までの置き方・1＝瓶とフラスコの中に落として積む）
+  fly: number // 準備の円の点が、フラスコへ飛ぶ（0＝口の上から落ちる・1＝円の点の位置から弧を描いて口へ集まり、落ちる）
   grid: number // 純化の経緯線の濃さ
 }
 
@@ -122,6 +123,7 @@ export const TUNING_FIELDS: Field[] = [
   num('提案', ['lumen', 'bottleGlow'], '棚の瓶の灯り', 0, 1, 0.05),
   num('提案', ['lumen', 'gloss'], '瓶の照りの濃さ', 0, 1, 0.05),
   num('提案', ['lumen', 'settle'], '粒を積む（0＝今までの置き方）', 0, 1, 1),
+  num('提案', ['lumen', 'fly'], '円の点がフラスコへ飛ぶ（0＝口の上から落ちる）', 0, 1, 1),
   num('提案', ['lumen', 'grid'], '純化の経緯線の濃さ', 0, 1, 0.05),
   num('網', ['net', 'branches'], '枝の本数', 1, 8, 1, false),
   ...Array.from({ length: RANDOM_LEVELS }, (_, i) =>

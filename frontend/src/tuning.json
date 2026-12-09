@@ -92,6 +92,7 @@
     "bottleGlow": 0.5,
     "gloss": 0.6,
     "settle": 1,
+    "fly": 1,
     "grid": 0.5
   },
   "colors": {

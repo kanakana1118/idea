@@ -47,7 +47,7 @@ export function PrepDial({ inputs, homeIndex, level, ratio, busy, onHome }: Prop
       ))}
       {shape.words.map((w) => (
         <g key={`word-${w.index}`} className={w.home ? 'dial-word dial-home' : 'dial-word'}>
-          <circle className="dial-dot" cx={w.pt.x} cy={w.pt.y} r={w.radius} />
+          <circle className="dial-dot" cx={w.pt.x} cy={w.pt.y} r={w.radius} data-word={inputs[w.index]?.trim()} />
           <text className="dial-name" x={w.nameX} y={w.nameY} textAnchor={w.anchor} fontSize={w.nameSize}>
             {w.name}
           </text>

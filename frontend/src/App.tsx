@@ -17,6 +17,7 @@ import { Status } from './components/Status'
 import { Backdrop } from './components/Backdrop'
 import { StageRail } from './components/StageRail'
 import { FlaskEntry } from './components/FlaskEntry'
+import { readDialDots, type DialDot } from './dialDots'
 import { SealOverlay } from './components/SealOverlay'
 import { ZoomButtons } from './components/ZoomButtons'
 import { colorByWord } from './attrColor'
@@ -148,6 +149,7 @@ function App() {
   const hint = hintAt !== null && hintAt.screen === idea.screen ? hintAt.word : null
   const setHint = useCallback((word: string | null) => setHintAt(word === null ? null : { word, screen: idea.screen }), [idea.screen])
   const [leaving, setLeaving] = useState(false)
+  const [flyFrom, setFlyFrom] = useState<Record<string, DialDot> | null>(null) // 「生成する」を押したときの、準備の円の点（lumen の P2。フラスコの粒の出発点）
 
   // 画面モード: <html> に data-stage（純化のときは --refine-mix も）を付けると、index.css の色と角の丸みが切り替わる。
   // 切り替わった直後の STAGE_MS のあいだだけ data-switching を付けて、滑らかに移す
@@ -327,7 +329,10 @@ function App() {
             filterCount={idea.filterCount}
             onFilter={idea.toggleFilter}
             onFilterClear={idea.clearFilter}
-            onGenerate={() => void idea.generate()}
+            onGenerate={() => {
+              setFlyFrom(lumen && lumen.fly > 0 ? readDialDots() : null)
+              void idea.generate()
+            }}
           />
         )}
         {idea.screen === 'net' && (
@@ -463,7 +468,7 @@ function App() {
         )}
         <ConfirmDialog confirm={idea.confirm} onAnswer={idea.answerConfirm} />
         <BottleDialog choice={idea.bottleChoice} tuning={tuning} colorsKey={colorsKey} onAnswer={idea.answerBottle} />
-        {idea.entry && <FlaskEntry entry={idea.entry} tuning={tuning} size={size} onDone={idea.finishEntry} />}
+        {idea.entry && <FlaskEntry entry={idea.entry} tuning={tuning} size={size} from={flyFrom} onDone={idea.finishEntry} />}
         {idea.seal && <SealOverlay seal={idea.seal} tuning={tuning} size={size} onClosed={idea.sealClosed} onEnd={idea.sealEnd} />}
         <Snackbar content={snack} />
       </main>
