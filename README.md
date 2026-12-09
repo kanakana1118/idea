@@ -203,7 +203,7 @@ PR を出したとき・PR に push したときに、GitHub がテストとビ�
 ## メモ
 
 - UI/UX のデザイン案「lumen」（2026-12-10。Mac・M1。**案。決まったことではない**。中身は [docs/ideas/20261210-ui-lumen.md](docs/ideas/20261210-ui-lumen.md)）
-  - 切り替えは `tuning.json` の `look.design`（`classic`＝今までの見た目｜`lumen`＝案。デバッグ画面の「網と星座の見た目」）。`<html data-design>` が付き、案の CSS（`frontend/src/design/*.css`）は全部 `:root[data-design='lumen']` で始まる。`index.css` は変えていない。`classic` は、足した機能（019 の案のボタン）のほかは main と同じ絵
+  - 切り替えは `tuning.json` の `look.design`（`classic`＝今までの見た目｜`lumen`＝案。デバッグ画面の「提案」のいちばん上）。`<html data-design>` が付き、案の CSS（`frontend/src/design/*.css`）は全部 `:root[data-design='lumen']` で始まる。`index.css` は変えていない。`classic` は、足した機能（019 の案のボタン）のほかは main と同じ絵
   - 案の数は `tuning.json` の `lumen`＝デバッグ画面の「提案」。0 にすると、その項目だけ消える（1つずつ、採る・採らないを決められる）
   - 描き方は段階で変わる（`stage.ts` の `glStyle`）: 探索＝光（`light`）・純化＝線刻（`etch`）・完成＝2.5D（`facet`）
   - 透明なキャンバスの上で光を足し合わせるときは、three の `CustomBlending` で、色は `SrcAlpha, One`・アルファは `Zero, One`（`gl/light.ts` の `lightBlend`）。ふつうの `AdditiveBlending` だと、キャンバスのアルファが増えて、後ろの CSS の背景と重ねたときに白くなる
