@@ -29,6 +29,7 @@ import {
   type Size,
   type TagDraw,
 } from '../layout'
+import { readColor } from '../gl/color'
 import type { LineBatch } from '../gl/lines'
 import { useGlView } from '../gl/useGlView'
 import { useLumen } from '../lumen'
@@ -80,6 +81,11 @@ const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
 const NO_LINES: LineBatch[] = []
 const HINT_PAD = 4 // 手がかりの輪を、文字の四角の外へ離す距離（px）
 const HINT_DOT = 7 // 外した語（輪）に手がかりを出すときの、四角の一辺（px）
+const SWAP_MS = 200 // 外す・戻すとき、その言葉の文字と輪が入れ替わる時間（ms。lumen の削る画面）
+const SWAP_MIN = 0.01 // 入れ替わりの途中で、これ以下の濃さのものは描かない
+
+/** 1つの言葉の、文字と輪の濃さ（入れ替わりの前後を、この形で持つ）。glow は文字のにじみの強さ（0〜1） */
+type WordLook = { text: number; dot: number; glow: number }
 
 type Pos = (word: string) => Point | undefined
 
@@ -187,6 +193,8 @@ export function CutView({
   const gold = useRef<number | null>(null) // 金が走り始めた時刻
   const ringRef = useRef<HTMLDivElement>(null)
   const cutSet = useMemo(() => new Set(cut), [cut])
+  // 外す・戻すの入れ替わり中の言葉: 変わる前の濃さと、始まった時刻（最初に描いたコマで決める）
+  const swaps = useRef(new Map<string, { from: WordLook; start: number | null }>())
 
   // 言葉ごとの画面の位置（外す・戻すでは変わらない）
   const places = useMemo(() => {
@@ -252,42 +260,65 @@ export function CutView({
   const [hover, setHover] = useState<string | null>(null)
   const hoverWord = hover !== null && cutSet.has(hover) ? hover : null
 
-  // 言葉（文字・点）と、押せる四角。pos は言葉の位置、fade は文字・点の濃さの倍率（入るときの動きで 0→1）
+  // 言葉が落ち着いたときの、文字と輪の濃さ（入れ替わりの前後の絵。buildWords の出し分けと同じ）
+  const lookOf = useCallback(
+    (word: string, cuts: ReadonlySet<string>, hovered: string | null): WordLook =>
+      !cuts.has(word)
+        ? { text: 1, dot: 0, glow: 1 }
+        : etch && hovered === word
+          ? { text: hoverAlpha, dot: 0, glow: 0 }
+          : { text: 0, dot: dotAlpha, glow: 0 },
+    [etch, hoverAlpha, dotAlpha],
+  )
+
+  // 言葉（文字・点）と、押せる四角。pos は言葉の位置、fade は文字・点の濃さの倍率（入るときの動きで 0→1）。
+  // shown は、入れ替わり中の言葉の、いま見せる文字・輪の濃さ（押せる四角と荷札は、入れ替わったあとの形のまま）
   const buildWords = useCallback(
-    (pos: Pos, fade: number) => {
+    (pos: Pos, fade: number, shown?: ReadonlyMap<string, WordLook>) => {
       const labels: LabelDraw[] = []
       const dots: DotDraw[] = []
       const hits: Hit[] = []
       const tags: TagDraw[] = []
+      const bg = shown && shown.size > 0 ? readColor('--bg', '#0b0d14') : null
       for (const p of targets) {
         const pl = places.get(p.word)
         const at = pos(p.word)
         if (!pl || !at) continue
         const box = wordSize(p.word, pl.font)
-        const label = (alpha: number): LabelDraw => ({
-          text: p.word,
-          font: pl.font,
-          bold: pl.start,
-          color: 'text',
-          alpha: alpha * fade,
-          sx: at.x,
-          sy: at.y,
-          glow: alpha === 1 ? (glows.get(p.word) ?? null) : null, // 残す語だけ（外した語のカーソルを当てた文字には付けない）
-        })
+        // glowK は、にじみの強さ。1 未満は、地の色へ寄せて薄くする（にじみは、濃さを持たず普通に重ねる層なので、色で薄くする）
+        const label = (alpha: number, glowK: number): LabelDraw => {
+          const g = glowK > SWAP_MIN ? (glows.get(p.word) ?? null) : null
+          return {
+            text: p.word,
+            font: pl.font,
+            bold: pl.start,
+            color: 'text',
+            alpha: alpha * fade,
+            sx: at.x,
+            sy: at.y,
+            glow: g && bg && glowK < 1 ? { r: bg.r + (g.r - bg.r) * glowK, g: bg.g + (g.g - bg.g) * glowK, b: bg.b + (g.b - bg.b) * glowK } : g,
+          }
+        }
+        const sw = shown?.get(p.word)
+        const dot = { sx: at.x, sy: at.y, alpha: dotAlpha * fade }
         if (!cutSet.has(p.word)) {
-          labels.push(label(1))
+          if (!sw) labels.push(label(1, 1))
           hits.push({ text: p.word, x: at.x, y: at.y, w: box.w, h: box.h })
           if (favorites.has(p.word)) tags.push(labelTag({ text: p.word, font: pl.font, sx: at.x, sy: at.y, alpha: fade }))
         } else {
-          const dot = { sx: at.x, sy: at.y, alpha: dotAlpha * fade }
-          if (!(etch && hoverWord === p.word)) dots.push(dot) // 線刻は、文字を出すとき、輪を重ねない
+          if (!sw && !(etch && hoverWord === p.word)) dots.push(dot) // 線刻は、文字を出すとき、輪を重ねない
           if (favorites.has(p.word)) tags.push(dotTag(dot))
           if (hoverWord === p.word) {
-            labels.push(label(hoverAlpha))
+            if (!sw) labels.push(label(hoverAlpha, 0)) // 残す語だけ光らせる（外した語のカーソルを当てた文字には付けない）
             hits.push({ text: p.word, x: at.x, y: at.y, w: box.w, h: box.h })
           } else {
             hits.push({ text: p.word, x: at.x, y: at.y, w: DOT_HIT * 2, h: DOT_HIT * 2 })
           }
+        }
+        // 入れ替わり中: 文字と輪を、見せる濃さで両方描く
+        if (sw) {
+          if (sw.text > SWAP_MIN) labels.push(label(sw.text, sw.glow))
+          if (sw.dot > SWAP_MIN) dots.push({ sx: at.x, sy: at.y, alpha: sw.dot * fade })
         }
       }
       return { labels, dots, hits, tags }
@@ -344,6 +375,29 @@ export function CutView({
           frameWords = buildWords(pos, clamp01(t / ETCH_TEXT_MS))
         }
       }
+      // 外す・戻すの入れ替わり（enter の途中は出さない）: 変わる前の濃さから、いまの落ち着く濃さへ SWAP_MS で移す
+      if (!animating && swaps.current.size > 0) {
+        const shown = new Map<string, WordLook>()
+        for (const [word, sw] of swaps.current) {
+          sw.start ??= now
+          const t = (now - sw.start) / SWAP_MS
+          if (t >= 1) {
+            swaps.current.delete(word)
+            continue
+          }
+          const k = EASE.standard(clamp01(t))
+          const to = lookOf(word, cutSet, hoverWord)
+          shown.set(word, {
+            text: sw.from.text + (to.text - sw.from.text) * k,
+            dot: sw.from.dot + (to.dot - sw.from.dot) * k,
+            glow: sw.from.glow + (to.glow - sw.from.glow) * k,
+          })
+        }
+        if (shown.size > 0) {
+          more = true
+          frameWords = buildWords(pos, 1, shown)
+        }
+      }
       // 金が走る（R5）
       let run: LineBatch[] = NO_LINES
       if (gold.current !== null) {
@@ -377,6 +431,38 @@ export function CutView({
     return more
   })
   useEffect(() => redraw(), [redraw, batches, words, size, colorsKey, attrTuning, look])
+
+  // 外す・戻すの入れ替わり: 外した／残すが変わった言葉を見つけて、変わる前の濃さを控える。描き直しは、控えたあとに頼む
+  // （描くのは次の描画の時なので、最初のコマは、必ず変わる前の濃さから始まる）。
+  // カーソルを当てた・外しただけの変化、初めて現れたとき、入るときの動きの途中、動きを減らす設定では、入れ替えない
+  const prevShape = useRef({ targets, cutSet, hoverWord })
+  useEffect(() => {
+    const prev = prevShape.current
+    prevShape.current = { targets, cutSet, hoverWord }
+    if (prev.targets !== targets || prev.cutSet === cutSet) return
+    if (!etch || !onToggle || enter.current !== null || reducedMotion()) return
+    const now = performance.now()
+    let changed = false
+    for (const p of targets) {
+      const w = p.word
+      if (prev.cutSet.has(w) === cutSet.has(w)) continue
+      // 入れ替わりの途中で、また変わったときは、いま見えている濃さから始める
+      const running = swaps.current.get(w)
+      const before = lookOf(w, prev.cutSet, prev.hoverWord)
+      let from = before
+      if (running) {
+        const k = running.start === null ? 0 : EASE.standard(clamp01((now - running.start) / SWAP_MS))
+        from = {
+          text: running.from.text + (before.text - running.from.text) * k,
+          dot: running.from.dot + (before.dot - running.from.dot) * k,
+          glow: running.from.glow + (before.glow - running.from.glow) * k,
+        }
+      }
+      swaps.current.set(w, { from, start: null })
+      changed = true
+    }
+    if (changed) redraw()
+  }, [targets, cutSet, hoverWord, etch, onToggle, lookOf, redraw])
 
   // 入るときの動き: この画面が現れたときの1回だけ
   useEffect(() => {
