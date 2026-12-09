@@ -112,6 +112,34 @@
   white-space: nowrap;
 }
 
+/* 019 掛け合わせの選ぶモード: 完成のひし形から準備の丸へ戻る、細い点線の弧（道しるべの下側。押せない） */
+:root[data-design='lumen'] .stage-rail li.stage-rail-loop {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+}
+
+:root[data-design='lumen'] .stage-rail li.stage-rail-loop::before {
+  content: none;
+}
+
+:root[data-design='lumen'] .stage-rail-loop svg {
+  display: block;
+  overflow: visible;
+}
+
+:root[data-design='lumen'] .stage-rail-loop path {
+  fill: none;
+  stroke: color-mix(in srgb, var(--text) 45%, transparent);
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
+}
+
+:root[data-design='lumen'] .stage-rail-loop .stage-rail-loop-tip {
+  stroke-dasharray: none;
+}
+
 /* 段階の形の輪郭（どの地の上でも見えるよう、--text の 45% の細い線） */
 :root[data-design='lumen'] .stage-glyph {
   display: block;

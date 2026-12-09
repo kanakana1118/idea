@@ -201,6 +201,26 @@ function App() {
     }, LEAVE_MS)
   }, [lumenOn, wipe, goCut])
 
+  // 掛け合わせ（019）の選ぶモード: 選んだ完成品の id（押した順）。選ぶモードでないときは null。完成品のページの「この瓶と掛け合わせる」が、棚に戻して始めるので、ここに持つ
+  const [picking, setPicking] = useState<number[] | null>(null)
+  const { startWith, backToResults } = idea
+  /** 「この言葉で始める」: 準備の画面へ（作りかけがあれば、「初めから」と同じ確認。移る操作は形の窓で包む） */
+  const onBlendStart = useCallback(
+    async (words: string[], level: number) => {
+      const ok = await startWith(words, level, (op) => wipe(op))
+      if (ok) setPicking(null)
+      return ok
+    },
+    [startWith, wipe],
+  )
+  const openedResultId = idea.resultWork?.result?.id
+  const onBlendFrom = useCallback(() => {
+    if (openedResultId === undefined) return
+    setPicking([openedResultId])
+    backToResults()
+  }, [openedResultId, backToResults])
+  const blendable = (idea.results?.length ?? 0) >= 2
+
   // 知らせ（M3 の snackbar は同時に1つ。エラーなどの知らせを優先し、なければ「全部外す」の元に戻す）
   // 純化の背景の、星座を置く四角（CutView と同じ場所）
   const cutArea = useMemo(() => ({ x: PANEL_W, y: CUT_TOP, w: Math.max(1, size.w - PANEL_W * 2), h: Math.max(1, size.h - CUT_TOP - CUT_BOTTOM) }), [size])
@@ -272,7 +292,7 @@ function App() {
             </md-text-button>
           )}
           <Status health={idea.health} backendDown={idea.backendDown} />
-          {lumen && <StageRail stage={stage} />}
+          {lumen && <StageRail stage={stage} loop={idea.screen === 'results' && picking !== null} />}
         </header>
         {idea.screen === 'resume' && idea.draft && (
           <ResumeChoice
@@ -328,7 +348,14 @@ function App() {
             size={size}
             colorsKey={colorsKey}
             onOpen={(id) => void idea.openResult(id)}
-            onBack={() => wipe(idea.closeResults, 0.75)}
+            onBack={() => {
+              setPicking(null)
+              wipe(idea.closeResults, 0.75)
+            }}
+            picking={picking}
+            onPicking={setPicking}
+            level={idea.level}
+            onStart={onBlendStart}
           />
         )}
         {idea.screen === 'result' && idea.resultWork && (
@@ -337,7 +364,7 @@ function App() {
               <ResultPanel result={idea.resultWork.result} favorites={idea.favoriteSet} onFavorite={idea.toggleFavorite} />
             )}
             {idea.resultWork.result && (
-              <VialPanel result={idea.resultWork.result} items={resultItems} startWords={idea.resultWork.start_words} tuning={tuning} colorsKey={colorsKey} busy={exporting} onSave={() => void savePicture()} onCopy={() => void copyText()} />
+              <VialPanel result={idea.resultWork.result} items={resultItems} startWords={idea.resultWork.start_words} tuning={tuning} colorsKey={colorsKey} busy={exporting} onSave={() => void savePicture()} onCopy={() => void copyText()} onBlend={blendable ? onBlendFrom : undefined} />
             )}
             {idea.resultMode === 'net' ? (
               <ZoomButtons

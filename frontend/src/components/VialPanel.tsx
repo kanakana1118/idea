@@ -16,12 +16,13 @@ type Props = {
   busy: boolean // PNG を作っている間
   onSave: () => void
   onCopy: () => void
+  onBlend?: () => void // 「この瓶と掛け合わせる」（019。完成品が2つ以上あるときだけ渡す）
 }
 
 const W = 180 // 小瓶の絵の幅（高さは 1.5 倍）
 
-/** 完成品のページの右の欄: 小瓶の絵・瓶の名前・「PNG を保存」（filled tonal）・「文章をコピー」（outlined）。ボタンの強さは M3 の Buttons の順 */
-export function VialPanel({ result, items, startWords = [], tuning, colorsKey, busy, onSave, onCopy }: Props) {
+/** 完成品のページの右の欄: 小瓶の絵・瓶の名前・「PNG を保存」（filled tonal）・「文章をコピー」（outlined）・「この瓶と掛け合わせる」（text。019）。ボタンの強さは M3 の Buttons の順 */
+export function VialPanel({ result, items, startWords = [], tuning, colorsKey, busy, onSave, onCopy, onBlend }: Props) {
   const [src, setSrc] = useState<string | null>(null)
   const { attr, effect, vial } = tuning
   const label = BOTTLE_LABEL[result.bottle]
@@ -75,6 +76,7 @@ export function VialPanel({ result, items, startWords = [], tuning, colorsKey, b
         </md-icon>
         文章をコピー
       </md-outlined-button>
+      {onBlend && <md-text-button onClick={onBlend}>この瓶と掛け合わせる</md-text-button>}
     </aside>
   )
 }

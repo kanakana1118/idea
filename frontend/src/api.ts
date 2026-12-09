@@ -244,6 +244,18 @@ export async function removeFavorite(word: string): Promise<Favorite[]> {
   return res.favorites
 }
 
+/** 掛け合わせで生まれた言葉。parents は、[a の語, b の語] */
+export type BlendWord = { word: string; parents: [string, string] }
+
+/** 019 掛け合わせ: 完成品 a・b（id）の残した語から、新しい始まりの言葉（最大5つ）。level は意外さ（0〜4）、seed を変えると別の言葉が出る */
+export function blendWords(a: number, b: number, level: number, seed: number): Promise<{ words: BlendWord[] }> {
+  return request<{ words: BlendWord[] }>('/api/blend', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ a, b, level, seed }),
+  })
+}
+
 /** 日時（日本時間の ISO 形式）を「YYYY-MM-DD HH:mm」にする */
 export function formatDate(iso: string): string {
   return `${iso.slice(0, 10)} ${iso.slice(11, 16)}`

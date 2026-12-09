@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { formatDate, type ResultSummary } from '../api'
+import { blendWords, formatDate, type BlendWord, type ResultSummary } from '../api'
 import { bottleShape } from '../bottles'
 import { decorItem } from '../decor'
 import { renderThumbs, whenSettled } from '../gl/thumbs'
@@ -10,7 +10,11 @@ import { BOARD_H, BOTTLE_H, BOTTLE_W, HOLE_GAP, HOLE_H, HOLE_W, holeShape, pickD
 import { glLook } from '../stage'
 import type { Tuning } from '../tuning'
 import { useLumen } from '../lumen'
+import { reducedMotion } from '../motion'
+import { LEVEL_COUNT } from '../useIdea'
 import { BOTTLE_LABEL, glowRgb, keptItems, vialScene } from '../vial'
+import { BlendBar } from './BlendBar'
+import { BlendDialog } from './BlendDialog'
 import { ShelfTooltip } from './ShelfTooltip'
 
 type Props = {
@@ -20,6 +24,13 @@ type Props = {
   colorsKey: string // 色を変えたら変わる値（変わったら絵を描き直す）
   onOpen: (workId: number) => void
   onBack: () => void
+  /** 掛け合わせ（019）の選ぶモード: 選んだ完成品の id（押した順）。選ぶモードでないときは null。持つのは App（完成品のページからの近道で使うため） */
+  picking: number[] | null
+  onPicking: (ids: number[] | null) => void
+  /** 今の準備の意外さ（帯のつまみの初めの値） */
+  level: number
+  /** 「この言葉で始める」: 準備の画面へ。移れたら true（作りかけを消す確認で「やめる」なら false） */
+  onStart: (words: string[], level: number) => Promise<boolean>
 }
 
 const TIP_LEAVE_MS = 300 // 離れてから、ポップアップが消えるまで（M3 の 1.5 秒より短くした）
@@ -28,6 +39,8 @@ const DECOR_MAX_SCALE = 1.7
 const GLOW_W = 150 // 瓶の灯り（lumen の D2）の大きさ（px）
 const GLOW_H = 170
 const GLOW_ALPHA = 0.7 // 灯りの濃さの元（× bottleGlow）
+const PICK_PAD = 6 // 選んだ瓶の輪が、瓶より外へ出る大きさ（px）
+const FUSE_MS = 800 // 掛け合わせる演出（lumen）の長さ。2つの絵が寄り、光が灯ってから、窓が開く
 
 type Hover = { id: number; anchor: Rect }
 
@@ -61,11 +74,17 @@ function DecorSide({ ids, side, width }: { ids: string[]; side: 'left' | 'right'
  * 瓶にカーソル・焦点を当てると、簡単な詳細（始まりの言葉・星座・日付）がポップアップで出る。段の左右の端に、段ごとのカテゴリの飾りが並ぶ。
  * 瓶の絵と星座の絵は、Three.js の描画1つで全部描いて画像にして貼る（gl/vial.ts・gl/thumbs.ts）
  */
-export function ResultList({ results, tuning, size, colorsKey, onOpen, onBack }: Props) {
+export function ResultList({ results, tuning, size, colorsKey, onOpen, onBack, picking, onPicking, level, onStart }: Props) {
   const [bottles, setBottles] = useState<Map<number, string>>(() => new Map())
   const [stars, setStars] = useState<Map<number, string>>(() => new Map())
   const [hover, setHover] = useState<Hover | null>(null)
   const leaveTimer = useRef<number | undefined>(undefined)
+  // 掛け合わせ（019）: 帯のつまみの値・混ざる演出の間・窓（取ってくる状態と言葉）
+  const [blendLevel, setBlendLevel] = useState(level)
+  const [fusing, setFusing] = useState(false)
+  const [blend, setBlend] = useState<{ open: boolean; seed: number; status: 'loading' | 'done' | 'error'; words: BlendWord[] }>({ open: false, seed: 0, status: 'loading', words: [] })
+  const blendRun = useRef(0) // 取ってくる順番（古い答えは捨てる）
+  const fuseTimer = useRef<number | undefined>(undefined)
   // 段の飾り: 棚を開いたときに種を決め、開いている間は変えない（開き直すと引き直す）。段ごとの飾りは、種と段の番号から決まる
   const [seed] = useState(() => Math.floor(Math.random() * 2 ** 31))
   const decorOf = (row: number) => pickDecor(row, seededRandom(seed + row * 7919))
@@ -106,8 +125,81 @@ export function ResultList({ results, tuning, size, colorsKey, onOpen, onBack }:
     return () => window.removeEventListener('keydown', onKey)
   }, [hover])
   useEffect(() => () => window.clearTimeout(leaveTimer.current), [])
+  useEffect(
+    () => () => {
+      window.clearTimeout(fuseTimer.current)
+      blendRun.current++
+    },
+    [],
+  )
+
+  // 選んだ瓶（棚にある完成品だけ。押した順）
+  const sel = useMemo(() => (picking && results ? picking.filter((id) => results.some((r) => r.id === id)).slice(0, 2) : []), [picking, results])
+  const pickMode = picking !== null
+  // Esc で選ぶモードをやめる（窓・演出の間は、窓の側が受ける）
+  const busyRef = useRef(false)
+  useEffect(() => {
+    busyRef.current = fusing || blend.open
+  }, [fusing, blend.open])
+  useEffect(() => {
+    if (!pickMode) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !busyRef.current) onPicking(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [pickMode, onPicking])
+
+  /** 瓶を押す（選ぶモード）: 選ぶ・もう一度押すと外す・3つ目は古いほうと入れ替える */
+  const toggleSel = (id: number) => {
+    if (sel.includes(id)) onPicking(sel.filter((v) => v !== id))
+    else onPicking(sel.length >= 2 ? [sel[1], id] : [...sel, id])
+  }
+  const startPick = () => {
+    setHover(null)
+    setBlendLevel(level)
+    onPicking([])
+  }
+  const cancelPick = () => {
+    blendRun.current++
+    window.clearTimeout(fuseTimer.current)
+    setFusing(false)
+    setBlend((b) => ({ ...b, open: false }))
+    onPicking(null)
+  }
+  /** 言葉を取ってくる（古い答えは捨てる） */
+  const fetchBlend = (seed: number) => {
+    const run = ++blendRun.current
+    setBlend((b) => ({ ...b, seed, status: 'loading' }))
+    blendWords(sel[0], sel[1], blendLevel, seed)
+      .then((res) => run === blendRun.current && setBlend((b) => ({ ...b, status: 'done', words: res.words })))
+      .catch(() => run === blendRun.current && setBlend((b) => ({ ...b, status: 'error', words: [] })))
+  }
+  /** 「掛け合わせる」: 通信を始め、演出（lumen のとき。約 0.8 秒）と並べて、窓を開く */
+  const doBlend = () => {
+    if (sel.length < 2 || fusing) return
+    fetchBlend(0)
+    if (lumen && !reducedMotion()) {
+      setFusing(true)
+      fuseTimer.current = window.setTimeout(() => {
+        setFusing(false)
+        setBlend((b) => ({ ...b, open: true }))
+      }, FUSE_MS)
+    } else setBlend((b) => ({ ...b, open: true }))
+  }
+  /** 窓を閉じて、選ぶモードへ戻る */
+  const closeBlend = () => {
+    blendRun.current++
+    setBlend((b) => ({ ...b, open: false }))
+  }
+  // 「この言葉で始める」: 作りかけを消す確認が出るので、その間は窓を閉じておく（重ねると、後ろの文字が透けて読みにくい）。やめたら窓を開け直す
+  const startWith = async (words: string[]) => {
+    setBlend((b) => ({ ...b, open: false }))
+    if (!(await onStart(words, blendLevel))) setBlend((b) => ({ ...b, open: true }))
+  }
 
   const show = (id: number, el: HTMLElement) => {
+    if (pickMode) return // 選ぶモードの間は、ポップアップを出さない
     window.clearTimeout(leaveTimer.current)
     const cell = el.closest('.shelf-cell') ?? el
     const r = cell.getBoundingClientRect()
@@ -145,8 +237,16 @@ export function ResultList({ results, tuning, size, colorsKey, onOpen, onBack }:
     )
   }
 
+  const slots = [0, 1].map((i) => (sel[i] !== undefined ? (results?.find((r) => r.id === sel[i]) ?? null) : null))
+  const glows = slots.map((r) => {
+    if (!lumen || !r) return null
+    const c = glowRgb(keptItems(r.words, r.attrs), attr.chroma)
+    return [c.r, c.g, c.b].map((v) => Math.round(v * 255)).join(' ')
+  })
+
   return (
-    <section className="results-screen" onScroll={() => setHover(null)}>
+    <>
+    <section className={pickMode ? 'results-screen picking' : 'results-screen'} onScroll={() => setHover(null)}>
       <header className="results-head">
         <h1>完成品</h1>
         <md-text-button onClick={onBack}>
@@ -155,6 +255,11 @@ export function ResultList({ results, tuning, size, colorsKey, onOpen, onBack }:
           </md-icon>
           戻る
         </md-text-button>
+        {!pickMode && (
+          <md-filled-tonal-button className="blend-start" disabled={!results || results.length < 2} onClick={startPick}>
+            掛け合わせる
+          </md-filled-tonal-button>
+        )}
       </header>
       {results === null ? (
         <p className="hint">読み込み中…</p>
@@ -188,7 +293,8 @@ export function ResultList({ results, tuning, size, colorsKey, onOpen, onBack }:
                             style={{ left: (HOLE_W - BOTTLE_W) / 2, top: hole.floorY - BOTTLE_H, width: BOTTLE_W, height: BOTTLE_H }}
                             aria-label={`${r.start_words.join('・')}（${formatDate(r.created_at)}）の${BOTTLE_LABEL[r.bottle]}`}
                             aria-describedby={hover?.id === r.id ? 'shelf-tip' : undefined}
-                            onClick={() => onOpen(r.work_id)}
+                            aria-pressed={pickMode ? sel.includes(r.id) : undefined}
+                            onClick={() => (pickMode ? toggleSel(r.id) : onOpen(r.work_id))}
                             onPointerEnter={(e) => show(r.id, e.currentTarget)}
                             onPointerLeave={leave}
                             onFocus={(e) => show(r.id, e.currentTarget)}
@@ -198,6 +304,15 @@ export function ResultList({ results, tuning, size, colorsKey, onOpen, onBack }:
                             <md-ripple />
                             <md-focus-ring />
                           </button>
+                        )}
+                        {r && sel.includes(r.id) && (
+                          <span
+                            className="shelf-pick"
+                            style={{ left: (HOLE_W - BOTTLE_W) / 2 - PICK_PAD, top: hole.floorY - BOTTLE_H - PICK_PAD, width: BOTTLE_W + PICK_PAD * 2, height: BOTTLE_H + PICK_PAD * 2 }}
+                            aria-hidden="true"
+                          >
+                            <span className="shelf-pick-no">{sel.indexOf(r.id) + 1}</span>
+                          </span>
                         )}
                       </div>
                     ))}
@@ -218,7 +333,23 @@ export function ResultList({ results, tuning, size, colorsKey, onOpen, onBack }:
           </div>
         </>
       )}
-      {hover && hovered && <ShelfTooltip anchor={hover.anchor} viewport={size} startWords={hovered.start_words} date={hovered.created_at} star={stars.get(hovered.id)} />}
+      {!pickMode && hover && hovered && <ShelfTooltip anchor={hover.anchor} viewport={size} startWords={hovered.start_words} date={hovered.created_at} star={stars.get(hovered.id)} />}
     </section>
+    {pickMode && (
+      <BlendBar
+        slots={slots}
+        images={bottles}
+        glow={glows}
+        level={blendLevel}
+        levels={LEVEL_COUNT}
+        fusing={fusing}
+        busy={blend.open}
+        onLevel={setBlendLevel}
+        onCancel={cancelPick}
+        onBlend={doBlend}
+      />
+    )}
+    <BlendDialog open={pickMode && blend.open} status={blend.status} words={blend.words} onReroll={() => fetchBlend(blend.seed + 1)} onCancel={closeBlend} onStart={(w) => void startWith(w)} />
+    </>
   )
 }
