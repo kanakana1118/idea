@@ -144,7 +144,7 @@ CLAUDE.md        Claude Code 用（AGENTS.md を読み込む）
 GEMINI.md        Antigravity 用（計画の写し方と、Windows のセットアップへの案内）
 embedder/        言葉をベクトルにするサーバー（main.py。OpenAI 互換の /v1/embeddings）
 backend/         FastAPI（app/ ルート・DB（版と自動の移し方）・embedder 呼び出し・cos類似度・網を作る tree.py・ピックと削る picks.py・seed、data/ 語彙表と出典（NOTICE.md・licenses/ ライセンスの写し）、scripts/ 語彙表を作るスクリプトと属性の推定を比べる attr_eval.py、tests/（data/ はテスト用の語彙表））
-frontend/        React + TypeScript + Vite（src/api.ts 通信、layout.ts 網の配置・線の太さ・カメラの計算（虫眼鏡の置き場所・線の伸びの計算も）、stage.ts 画面モード、motion.ts 動きの数、tuning.json・tuning.ts 調整できる数と画面モードの色（デバッグ画面で変える）、useIdea.ts 状態と操作、first.ts 一人称のカメラと写し方、firstFx.ts 一人称のカテゴリの演出、entry.ts フラスコに入る演出、index.css 画面モードごとの角の丸み、gl/ Three.js で描く道具（view・text・lines・color・useGlView・vial・seal・polys）、vial.ts・bottles.ts・figures.ts・facets.ts 小瓶の計算、shelf.ts・decor.ts 棚、export.ts 書き出し、md.ts・md-jsx.d.ts・icons.tsx Material Web、NOTICE.md・licenses/ frontend のライセンス、components/ 部品）
+frontend/        React + TypeScript + Vite（src/api.ts 通信、layout.ts 網の配置・線の太さ・カメラの計算（虫眼鏡の置き場所・線の伸びの計算も）、stage.ts 画面モード、motion.ts 動きの数、tuning.json・tuning.ts 調整できる数と画面モードの色（デバッグ画面で変える）、useIdea.ts 状態と操作、first.ts 一人称のカメラと写し方、firstFx.ts 一人称のカテゴリの演出、entry.ts フラスコに入る演出、index.css 画面モードごとの角の丸み、gl/ Three.js で描く道具（view・text・lines・color・useGlView・vial・seal・polys）、vial.ts・bottles.ts・figures.ts・facets.ts 小瓶の計算、shelf.ts・decor.ts 棚、export.ts 書き出し、md.ts・md-jsx.d.ts・icons.tsx Material Web、NOTICE.md・licenses/ frontend のライセンス、design/・lumen.ts・wipe.ts・dial.ts・backdrop.ts デザイン案 lumen（案）、components/ 部品）
 local/           このPCだけに置くもの（デザインのイメージ図など。`.gitignore` で共有しない。無くても動く）
 prototypes/      過去の試作の丸ごとの写し（000-hello/・001-ui-proposal/。直さない。動かし方は中の README）
 docs/
@@ -202,6 +202,15 @@ PR を出したとき・PR に push したときに、GitHub がテストとビ�
 
 ## メモ
 
+- UI/UX のデザイン案「lumen」（2026-12-10。Mac・M1。**案。決まったことではない**。中身は [docs/ideas/20261210-ui-lumen.md](docs/ideas/20261210-ui-lumen.md)）
+  - 切り替えは `tuning.json` の `look.design`（`classic`＝今までの見た目｜`lumen`＝案。デバッグ画面の「網と星座の見た目」）。`<html data-design>` が付き、案の CSS（`frontend/src/design/*.css`）は全部 `:root[data-design='lumen']` で始まる。`index.css` は変えていない。`classic` は、足した機能（019 の案のボタン）のほかは main と同じ絵
+  - 案の数は `tuning.json` の `lumen`＝デバッグ画面の「提案」。0 にすると、その項目だけ消える（1つずつ、採る・採らないを決められる）
+  - 描き方は段階で変わる（`stage.ts` の `glStyle`）: 探索＝光（`light`）・純化＝線刻（`etch`）・完成＝2.5D（`facet`）
+  - 透明なキャンバスの上で光を足し合わせるときは、three の `CustomBlending` で、色は `SrcAlpha, One`・アルファは `Zero, One`（`gl/light.ts` の `lightBlend`）。ふつうの `AdditiveBlending` だと、キャンバスのアルファが増えて、後ろの CSS の背景と重ねたときに白くなる
+  - 段階の切り替えの「形の窓」は、ブラウザの View Transitions（画面の前と後を撮って、間を動かす機能。`wipe.ts`。ライブラリではない）。新しい画面の側は生きた絵なので、窓の中で、入るときの動きがそのまま見える。使えないブラウザでは、今までの色の混ざり
+  - 019 掛け合わせ（案）: `POST /api/blend`（`backend/app/blend.py`。DB の形は変えない・embedder は呼ばない）と、棚の「掛け合わせる」。演出は仮
+  - 撮影: ヘッドレス Chrome を何度も動かすと、OS のスワップ（メモリの足りない分をディスクに逃がす場所）が増えて、ディスクの空きが 0.1GB まで減ることがあった（時間がたつと戻る）。場面を選んで、少しずつ撮る
+  - 見つけた不具合（`classic`。直していない）: 準備の画面で絞り込みを開くと、上が切れて戻れない（[docs/tasks.md](docs/tasks.md) の「バグ」）
 - 018 準備画面の絞り込み（2026-11-29。Mac・M1）
   - 絞り込みは `backend/app/filters.py`。`POST /api/works` の `filter`（category・element・hue・emotions。同じ属性の中は OR・属性どうしは AND）と、`POST /api/words/count`（`{count, total}`）。条件は `works.settings.filter` に残る（DB の形は変えていない）。属性の無い語は、条件があると外れる。始まりの言葉は、いつも網に入る
   - 4元素は `word_attrs` の列ではなく、熱冷・湿乾から決める（`filters.element_of`。画面の `effects.ts` の `elementOf` と同じ分け方・閾値 0）
