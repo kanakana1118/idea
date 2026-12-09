@@ -217,9 +217,14 @@ md-text-button.blend-reroll {
   --md-dialog-container-color: var(--panel);
 }
 
-/* 帯: ガラスの板（地と縁は base.css の .panel の規則）。縁の線は、板の縁の細い線だけにする */
+/* 帯: ガラスの板（縁は base.css の .panel の規則）。縁の線は、板の縁の細い線だけにする。
+   低い画面では棚の札の上に重なるので、地は、ほかの板より濃くして、下の札が透けないようにする */
 :root[data-design='lumen'] .blend-bar {
   border-color: transparent;
+}
+
+:root[data-design='lumen'] .panel.blend-bar {
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
 }
 
 :root[data-design='lumen'] .blend-slot {

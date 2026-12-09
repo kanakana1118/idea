@@ -131,9 +131,10 @@
   overflow-wrap: anywhere;
 }
 
+/* 小さい文字なので、--trail（地との比 3.3:1）ではなく、文字の色を薄めた色（約 6:1）にする */
 :root[data-design='lumen'] :is(.specimen-date, .specimen-bottle) {
   font-size: 11px;
-  color: var(--trail);
+  color: color-mix(in srgb, var(--text) 62%, transparent);
 }
 
 :root[data-design='lumen'] .specimen-date {

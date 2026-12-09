@@ -164,14 +164,14 @@
 
 /* 題は長いと「…」で切る（最大 28vw）。まん中の道しるべにかからない幅までにする。完成品のページは、左に見せ方の切り替えもあるので、さらに狭く */
 :root[data-design='lumen'] .top .title {
-  max-width: min(28vw, max(120px, calc(50vw - 340px)));
+  max-width: min(28vw, max(120px, calc(50vw - 355px)));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 :root[data-design='lumen'] .top:has(.mode-tabs) .title {
-  max-width: min(28vw, max(120px, calc(50vw - 440px)));
+  max-width: min(28vw, max(120px, calc(50vw - 455px)));
 }
 
 /* 上の帯の下に、スクロールした中身が入り込んでも、道しるべに重ならないよう、帯のあたりで薄れさせる */

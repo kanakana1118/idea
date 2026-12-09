@@ -143,7 +143,10 @@ function App() {
   // 提案（lumen）の数。classic のときは null（足す要素を出さない）。部品は useLumen() で受け取る
   const lumen = lumenOf(tuning)
   // 一覧と絵の相互の手がかり（C7）と、削るへ進む前の「蒸発」の間（R0）。土台の段では、持って渡すだけ
-  const [hint, setHint] = useState<string | null>(null)
+  // 手がかりは、当てた画面の言葉として持つ（画面が替わったら無かったことにする。当てていた行・言葉が無くなると、離れた知らせ＝pointerleave・blur が来ず、次の画面に残るため）
+  const [hintAt, setHintAt] = useState<{ word: string; screen: string } | null>(null)
+  const hint = hintAt !== null && hintAt.screen === idea.screen ? hintAt.word : null
+  const setHint = useCallback((word: string | null) => setHintAt(word === null ? null : { word, screen: idea.screen }), [idea.screen])
   const [leaving, setLeaving] = useState(false)
 
   // 画面モード: <html> に data-stage（純化のときは --refine-mix も）を付けると、index.css の色と角の丸みが切り替わる。

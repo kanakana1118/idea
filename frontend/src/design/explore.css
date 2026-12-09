@@ -91,6 +91,13 @@
   }
 }
 
+/* 動きを減らす設定: 「×」はすぐ出入りする（足した動きを出さない） */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-design='lumen'] .pick-track .pick-remove {
+    transition: none;
+  }
+}
+
 /* ---- E7 左下のボタンを1つのガラスの板に（components/ZoomButtons.tsx）。あいだに細い区切り ---- */
 :root[data-design='lumen'] .zoom-buttons {
   align-items: center;

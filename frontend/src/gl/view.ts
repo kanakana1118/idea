@@ -120,7 +120,7 @@ const LIGHT_HORIZON_W = 1.4 // 地平線の光の幅（画面の幅の倍）
 const LIGHT_HORIZON_H = 160 // 地平線の光の高さ（px）
 const LIGHT_HORIZON_ALPHA = 0.18 // 地平線の光の強さ（× horizon。初期値の 0.5 で「言われれば分かる」くらい）
 const LIGHT_EDGE_ALPHA = 1 // 文字の縁の濃さ（いちばん内側。下の線を消す量）
-const LIGHT_TEXT_MIN = 0.45 // 暗くした文字の濃さの下限（地の色との差を保つ。読めること）
+const LIGHT_TEXT_MIN = 0.75 // 暗くした文字の濃さの下限（地の色との差を保つ。読めること。0.45 では、遠い言葉の地との比が 1.9:1 まで落ちた。0.75 で約 3.3:1。遠さは、主に線と点で見せる）
 const LIGHT_DOT_MIN = 0.2 // 暗くした点の濃さの下限
 
 // 線刻（etch）の数
