@@ -1,1 +1,216 @@
-/* lumen の準備（P1・P2） の規則。全部 :root[data-design='lumen'] で始める（中身は後の段） */
+/* lumen の準備（P1。docs/ideas/20261210-ui-lumen.md）の規則。全部 :root[data-design='lumen'] で始める。
+   section.start.start-lumen の中は、調合の円（PrepDial）と、今までの中身（div.prep-form）の2つ。
+   classic の DOM と見た目は変えない（ここの規則は classic では当たらない） */
+
+/* ---- 並び: 幅 900px 以上は2列（左＝円・右＝入力。あいだ 56px。全体をまん中に） ----
+   縦がはみ出すときは、上から並べて、スクロールで全部見られる（safe center。入りきるときだけまん中に寄る） */
+:root[data-design='lumen'] .start.start-lumen {
+  display: grid;
+  grid-template-columns: minmax(0, 420px) minmax(0, 440px);
+  gap: 0 56px;
+  justify-content: center;
+  align-content: safe center;
+  align-items: center;
+  padding-top: 64px; /* 上の帯（高さ 48px ほど）に隠れない */
+}
+
+:root[data-design='lumen'] .start-lumen > * {
+  width: auto;
+  min-width: 0;
+}
+
+/* 円: 行の上に置いて、画面のまん中の高さに留める（sticky）。入力が長くてスクロールするときも、円が見えたまま。行より外へは出ない */
+:root[data-design='lumen'] .prep-dial {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  aspect-ratio: 1;
+  align-self: start;
+  justify-self: center;
+  position: sticky;
+  top: max(0px, calc(50vh - 274px)); /* sticky の位置は、上の余白（64px）の内側から数える。円の上端が、画面のまん中の高さ - 210px */
+}
+
+/* 900px 未満: 円を上に小さく（240px）、入力をその下に */
+@media (max-width: 899.98px) {
+  :root[data-design='lumen'] .start.start-lumen {
+    grid-template-columns: minmax(0, 440px);
+    row-gap: 16px;
+  }
+
+  :root[data-design='lumen'] .prep-dial {
+    width: 240px;
+    height: 240px; /* グリッドの行の高さに数えられるよう、高さも決める */
+    position: static;
+  }
+}
+
+/* ---- 入力: 左寄せ・幅 440px。かたまりの間に細い線 ---- */
+:root[data-design='lumen'] .prep-form {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+:root[data-design='lumen'] .prep-form h1 {
+  text-align: left;
+}
+
+:root[data-design='lumen'] .prep-form .hint {
+  text-align: left;
+}
+
+:root[data-design='lumen'] .prep-form h1 + .hint {
+  padding: 8px 0 16px;
+}
+
+:root[data-design='lumen'] .prep-form > :is(.candidates, .favorites, .filter, .slider, .actions) {
+  padding-block: 16px;
+  border-top: 1px solid var(--hair);
+}
+
+/* 「歩き始める言葉の欄に…」は、生成のかたまりの頭に置く（線はその上） */
+:root[data-design='lumen'] .prep-form > .slider + .hint {
+  padding-top: 16px;
+  border-top: 1px solid var(--hair);
+}
+
+:root[data-design='lumen'] .prep-form > .hint + .actions {
+  padding-top: 12px;
+  border-top: 0;
+}
+
+:root[data-design='lumen'] .prep-form :is(.candidates, .favorites) {
+  align-items: flex-start;
+}
+
+:root[data-design='lumen'] .prep-form .filter {
+  justify-content: flex-start;
+}
+
+:root[data-design='lumen'] .prep-form :is(.filter-body, .filter-group) {
+  align-items: flex-start;
+}
+
+:root[data-design='lumen'] .prep-form md-chip-set {
+  justify-content: flex-start;
+}
+
+:root[data-design='lumen'] .prep-form .actions {
+  justify-content: flex-start;
+}
+
+/* ---- 調合の円（components/PrepDial.tsx。光るのは中身＝点と線だけ。枠の輪は細い線） ---- */
+:root[data-design='lumen'] .dial-ticks line {
+  stroke: var(--hair);
+  stroke-width: 1;
+}
+
+:root[data-design='lumen'] .dial-arc {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+:root[data-design='lumen'] .dial-arc-wait {
+  stroke: var(--hair);
+  stroke-dasharray: 2 6;
+}
+
+:root[data-design='lumen'] :is(.dial-line, .dial-twig) {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1;
+  stroke-linecap: round;
+}
+
+:root[data-design='lumen'] .dial-spoke.dial-home :is(.dial-line, .dial-twig) {
+  stroke: color-mix(in srgb, var(--text) 70%, transparent);
+}
+
+:root[data-design='lumen'] .dial-core {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+:root[data-design='lumen'] .dial-core-dot {
+  fill: var(--text);
+}
+
+:root[data-design='lumen'] .dial-empty {
+  fill: none;
+  stroke: var(--text);
+  stroke-opacity: 0.25;
+  stroke-width: 1;
+}
+
+:root[data-design='lumen'] .dial-dot {
+  fill: var(--accent);
+}
+
+:root[data-design='lumen'] .dial-home .dial-dot {
+  fill: var(--current);
+}
+
+:root[data-design='lumen'] .dial-name {
+  fill: var(--text);
+  pointer-events: none;
+  user-select: none;
+}
+
+:root[data-design='lumen'] .dial-home .dial-name {
+  fill: var(--current);
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+/* 点の押しやすい当たり（半径 16。透明）。キーボードの焦点は置かない（丸いボタンが本体） */
+:root[data-design='lumen'] .dial-hit {
+  fill: transparent;
+  cursor: pointer;
+  pointer-events: all;
+  outline: none;
+}
+
+/* ---- 動き: 要素が現れたとき1回だけ（置いておくだけで動き続けるものは無い） ---- */
+@keyframes dial-pop {
+  from {
+    transform: scale(0);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+@keyframes dial-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+:root[data-design='lumen'] .dial-dot {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dial-pop 200ms var(--ease-emph) both; /* 点が現れる */
+}
+
+:root[data-design='lumen'] :is(.dial-line, .dial-twig) {
+  stroke-dasharray: 1;
+  animation: dial-draw 300ms var(--ease-emph) both; /* 線が点から中心へ伸びる */
+}
+
+:root[data-design='lumen'] .dial-twig {
+  animation-duration: 200ms; /* 小枝が 30ms ずつずれて出る */
+  animation-delay: calc(var(--i) * 30ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-design='lumen'] .dial-dot,
+  :root[data-design='lumen'] :is(.dial-line, .dial-twig) {
+    animation: none;
+  }
+}

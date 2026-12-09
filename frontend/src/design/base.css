@@ -148,7 +148,7 @@
 
 /* 上の帯の下に、スクロールした中身が入り込んでも、道しるべに重ならないよう、帯のあたりで薄れさせる */
 :root[data-design='lumen'] :is(.start:not(.resume), .results-screen) {
-  mask-image: linear-gradient(to bottom, transparent 24px, #000 56px);
+  mask-image: linear-gradient(to bottom, transparent 48px, #000 64px); /* 帯の高さ（48px）までは見せない。中身の始まり（64px）からは全部見せる */
 }
 
 /* ---- C3 書体（18px 以上の見出し・題だけ明朝体。小さい見出しは今の書体のまま） ---- */
