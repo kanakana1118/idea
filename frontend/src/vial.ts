@@ -26,6 +26,7 @@ import {
   type Tone,
 } from './facets'
 import { FIGURE_OF, figureShape, type FigureId } from './figures'
+import { settle, type SettleBody } from './settle'
 
 export { BOTTLES, BOTTLE_LABEL, DEFAULT_BOTTLE, isBottle, type Bottle } from './bottles'
 
@@ -61,7 +62,7 @@ export type Piece = {
   back: boolean // 奥の粒は、少し小さく・暗く、先に描く
   rgb: Rgb
 }
-export type VialScene = { bottle: Bottle; layers: Layer[]; pieces: Piece[] }
+export type VialScene = { bottle: Bottle; layers: Layer[]; pieces: Piece[]; settled?: boolean } // settled: 粒を積んだ（lumen の D6。落ちるとき、口を通ってから横へ広がる）
 
 const NEUTRAL_LIGHTNESS = 5 // 属性が無い語の層の明るさ
 const FIGURE_SCALE = 1.7 // 最初の語の形は、「大」の粒の何倍か
@@ -111,8 +112,110 @@ function gemSides(attrs: WordAttrs | null, threshold: number): { sides: number; 
   }
 }
 
-/** 粒を置く。高さは選んだ順（1つ目が一番下。最初の語は2段分）。横は語から決まる乱数 */
-export function placePieces(items: VialItem[], bottle: Bottle, chroma: number, lighten: number, effect: Pick<EffectTuning, 'threshold'>): Piece[] {
+/** 積む置き方の指定（lumen の D6）。pieceScale は、描くときに粒の半径に掛かる数（tuning.vial.pieceScale）。report には、決まった「試す順」の番号が渡る */
+export type StackOpts = { pieceScale: number; report?: (tried: number) => void }
+
+/** 積むときの「試す順」（最初に全部の粒が置けた所で決める）。大きさは、全部の粒に同じ割合で掛ける。ceiling が true なら液面より下に収める */
+export const SETTLE_TRIES: { below: boolean; scale: number }[] = [
+  { below: true, scale: 1 },
+  { below: true, scale: 0.92 },
+  { below: true, scale: 0.85 },
+  { below: true, scale: 0.78 },
+  { below: true, scale: 0.72 },
+  { below: false, scale: 0.72 },
+  { below: false, scale: 0.64 },
+  { below: false, scale: 0.56 },
+  { below: false, scale: 0.48 },
+  { below: false, scale: 0.4 },
+  { below: false, scale: 0.33 },
+]
+const SETTLE_MARGIN = 0.025 // 粒の形の点と、瓶の内側の壁との間
+const SETTLE_DEPTH_OVERLAP = 0.3 // 奥と手前の粒が、重なってよい割合
+
+/** 最初の語のカテゴリの形（描くときと、壁の判定で同じ形を使う） */
+const pieceFigure = (p: Pick<Piece, 'figure' | 'word'>) => (p.figure === null ? null : figureShape(p.figure, (i) => unit(p.word, 10 + i)))
+
+/** 粒の描く半径（pieceScale と奥の粒の小ささを掛けたもの。composeVial と同じ） */
+const drawRadius = (p: Pick<Piece, 'r' | 'back'>, pieceScale: number) => p.r * pieceScale * (p.back ? 0.85 : 1)
+
+const SETTLE_STEP = 0.05 // 壁の判定で、粒の輪郭の点を、これより粗くしない（壁の凹んだ角が辺に食い込むのを見逃さないため）
+
+/** 点の並び（closed なら最後から最初へも）を、点の間が SETTLE_STEP 以下になるように細かくする */
+function densify(line: Pt[], closed: boolean): Pt[] {
+  const out: Pt[] = []
+  const n = line.length
+  for (let i = 0; i < (closed ? n : n - 1); i++) {
+    const a = line[i]
+    const b = line[(i + 1) % n]
+    const k = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / SETTLE_STEP))
+    for (let j = 0; j < k; j++) out.push([a[0] + ((b[0] - a[0]) * j) / k, a[1] + ((b[1] - a[1]) * j) / k])
+  }
+  if (!closed && n > 0) out.push(line[n - 1])
+  return out
+}
+
+/** 積む計算に渡す粒の形。大きさ scale を全部の粒に掛ける */
+function settleBody(p: Piece, pieceScale: number, scale: number): SettleBody {
+  const r = drawRadius(p, pieceScale) * scale
+  const fig = p.kind === 'figure' ? pieceFigure(p) : null
+  if (fig) {
+    // カテゴリの形: 全部の面と線の点（辺の途中も）。間合いは、形の中心からの最大の距離 × 0.8
+    const pts: Pt[] = []
+    let far = 0
+    const lines: { pts: Pt[]; closed: boolean }[] = [...fig.parts.map((part) => ({ pts: part.pts, closed: true })), ...fig.lines.map((l) => ({ pts: l, closed: false }))]
+    for (const line of lines) {
+      for (const [x, y] of line.pts) far = Math.max(far, Math.hypot(x, y))
+      for (const [x, y] of densify(line.pts.map(([x, y]) => [x * r, y * r] as const), line.closed)) pts.push([x, y])
+    }
+    return { pts, r: far * r * 0.8, back: p.back, pick: unit(p.word, 4) }
+  }
+  // 宝石: 頂点と辺の途中。間合いは、外接円と内接円の間
+  return { pts: densify(regularPolygon(p.sides, r, p.rotation), true), r: (r * (1 + Math.cos(Math.PI / p.sides))) / 2, back: p.back, pick: unit(p.word, 4) }
+}
+
+/** 粒を、瓶に落として積む。決まった大きさと位置を入れた粒を返す（粒の順・形・色は base のまま） */
+function stackPieces(base: Piece[], bottle: Bottle, pieceScale: number, report?: (tried: number) => void): Piece[] {
+  const shape = bottleShape(bottle)
+  const opts = (below: boolean) => ({ ceiling: below ? shape.liquid.top : null, margin: SETTLE_MARGIN, depthOverlap: SETTLE_DEPTH_OVERLAP })
+  let placed: ReturnType<typeof settle> = []
+  let tried = 0
+  for (; tried < SETTLE_TRIES.length; tried++) {
+    const t = SETTLE_TRIES[tried]
+    placed = settle(shape.inner, base.map((p) => settleBody(p, pieceScale, t.scale)), opts(t.below))
+    if (placed.every((c) => c !== null)) break
+  }
+  const last = SETTLE_TRIES[Math.min(tried, SETTLE_TRIES.length - 1)]
+  report?.(tried)
+  return base.map((p, i) => {
+    let at = placed[i] ?? null
+    // それでも置けない粒: ほかの粒との重なりを許して、瓶の中のいちばん低い所へ。それも無理なら、今までの位置
+    if (at === null) at = settle(shape.inner, [settleBody(p, pieceScale, last.scale)], opts(false))[0]
+    return at === null ? { ...p, r: p.r * last.scale } : { ...p, x: at[0], y: at[1], r: p.r * last.scale }
+  })
+}
+
+const STACK_CACHE_MAX = 300
+const stackCache = new Map<string, Piece[]>() // 積んだ答え。数が増えすぎたら、古いものから捨てる
+
+/** 覚えた答えを全部捨てる（時間を測るとき・テスト用） */
+export const clearStackCache = () => stackCache.clear()
+
+/**
+ * 粒を置く。stack が無いときは、高さは選んだ順（1つ目が一番下。最初の語は2段分）・横は語から決まる乱数（今までの置き方）。
+ * stack があるときは、選んだ順に1つずつ瓶に落として積む（1つ目がいちばん下。settle.ts）。同じ入力なら、いつも同じ並び
+ */
+export function placePieces(items: VialItem[], bottle: Bottle, chroma: number, lighten: number, effect: Pick<EffectTuning, 'threshold'>, stack?: StackOpts): Piece[] {
+  if (stack) {
+    const key = JSON.stringify([bottle, chroma, lighten, effect.threshold, stack.pieceScale, items])
+    const hit = stack.report ? undefined : stackCache.get(key)
+    if (hit) return hit
+    const out = stackPieces(placePieces(items, bottle, chroma, lighten, effect), bottle, stack.pieceScale, stack.report)
+    if (!stack.report) {
+      if (stackCache.size >= STACK_CACHE_MAX) stackCache.delete(stackCache.keys().next().value as string)
+      stackCache.set(key, out)
+    }
+    return out
+  }
   const shape = bottleShape(bottle)
   const { bottom, top } = shape.liquid
   const slots = items.length > 0 ? items.length + 1 : 0 // 最初の語は2段分
@@ -159,12 +262,14 @@ export function placePieces(items: VialItem[], bottle: Bottle, chroma: number, l
   })
 }
 
-/** 小瓶の場面を作る */
-export function vialScene(items: VialItem[], bottle: Bottle, tuning: { attr: AttrTuning; effect: EffectTuning; vial: VialTuning }): VialScene {
+/** 小瓶の場面を作る。settle が true なら、粒を積む（lumen の D6）。classic と、つまみが 0 のときは false（今までの置き方） */
+export function vialScene(items: VialItem[], bottle: Bottle, tuning: { attr: AttrTuning; effect: EffectTuning; vial: VialTuning }, settle = false): VialScene {
+  const stack = settle ? { pieceScale: tuning.vial.pieceScale } : undefined
   return {
     bottle,
     layers: liquidLayers(items, tuning.attr.chroma),
-    pieces: placePieces(items, bottle, tuning.attr.chroma, tuning.vial.pieceLighten, tuning.effect),
+    pieces: placePieces(items, bottle, tuning.attr.chroma, tuning.vial.pieceLighten, tuning.effect, stack),
+    ...(settle ? { settled: true } : {}),
   }
 }
 
@@ -331,9 +436,16 @@ export function composeVial(scene: VialScene, pose: VialPose, colors: VialColors
     const drop = state?.drop ?? 0
     const rounding = state?.rounding ?? 0
     const y = p.y - drop * (p.y - startY)
-    const r = p.r * tuning.pieceScale * (p.back ? 0.85 : 1)
+    // 積んだ粒（lumen の D6）は、瓶の口を通って首を抜けてから、落ち着く位置へ横に寄る（レトルトは今までどおり）
+    let x = p.x
+    if (scene.settled && scene.bottle !== 'retort' && drop > 0) {
+      const y0 = shape.mouth[1] + 0.25
+      const t = p.y > y0 + 1e-6 ? Math.min(1, Math.max(0, (y - y0) / (p.y - y0))) : 1
+      x = shape.mouth[0] + (p.x - shape.mouth[0]) * (t * t * (3 - 2 * t))
+    }
+    const r = drawRadius(p, tuning.pieceScale)
     const base = p.back ? mix(p.rgb, BLACK, 0.25) : p.rgb
-    pushPiece(list, p, { x: p.x, y }, r, base, rounding, shade, line, w, alpha)
+    pushPiece(list, p, { x, y }, r, base, rounding, shade, line, w, alpha)
   }
 
   // lumen（D1）: ガラスの照り。粒の上に重ねる（瓶の内側に切り抜かれる）
@@ -391,7 +503,7 @@ function pushPiece(
 ): void {
   const faceColor = (tone: Tone) => rgba(toneColor(base, tone, shade * 1.5), alpha)
   if (p.kind === 'figure' && p.figure !== null) {
-    const fig = figureShape(p.figure, (i) => unit(p.word, 10 + i))
+    const fig = pieceFigure(p) ?? { parts: [], lines: [] }
     const place = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [at.x + x * r, at.y + y * r] as const)
     for (const part of fig.parts) {
       const outline = place(part.pts.length >= 4 ? roundedOutline(part.pts, rounding, 3) : part.pts)

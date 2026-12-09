@@ -28,20 +28,21 @@ export function VialPanel({ result, items, startWords = [], tuning, colorsKey, b
   const label = BOTTLE_LABEL[result.bottle]
   const lumen = useLumen()
   const gloss = lumen?.gloss ?? 0 // lumen の瓶の照り（classic は 0＝今の絵）
+  const settle = (lumen?.settle ?? 0) > 0 // lumen の粒を積む置き方（classic は false＝今の絵）
 
   useEffect(() => {
     let cancelled = false
     const stop = whenSettled(() => {
       if (cancelled) return
       const t = { attr, effect, vial }
-      const urls = renderVials([{ scene: vialScene(items, result.bottle, t), w: W }], vial, window.devicePixelRatio || 1, gloss)
+      const urls = renderVials([{ scene: vialScene(items, result.bottle, t, settle), w: W }], vial, window.devicePixelRatio || 1, gloss)
       setSrc(urls ? urls[0] : null)
     })
     return () => {
       cancelled = true
       stop()
     }
-  }, [items, result.bottle, attr, effect, vial, colorsKey, gloss])
+  }, [items, result.bottle, attr, effect, vial, colorsKey, gloss, settle])
 
   return (
     <aside className="side-panel right panel vial-panel" aria-label="小瓶と書き出し">

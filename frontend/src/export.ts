@@ -174,7 +174,7 @@ export async function renderExport(input: ExportInput, tuning: Tuning): Promise<
   const t = { attr: tuning.attr, effect: tuning.effect, vial: tuning.vial }
   const lumen = lumenOf(tuning) // lumen のときだけ、瓶の照り・後ろの光・枠・明朝体（D1・D5）
   if (lumen) paintGlow(ctx, L.bottle, input, tuning, lumen.bottleGlow)
-  const bottle = renderVials([{ scene: vialScene(input.items, input.bottle, t), w: L.bottle.w }], tuning.vial, 1, lumen?.gloss ?? 0)
+  const bottle = renderVials([{ scene: vialScene(input.items, input.bottle, t, (lumen?.settle ?? 0) > 0), w: L.bottle.w }], tuning.vial, 1, lumen?.gloss ?? 0)
   if (bottle) ctx.drawImage(await load(bottle[0]), L.bottle.x, L.bottle.y, L.bottle.w, L.bottle.h)
 
   const size: Size = { w: L.star.w, h: L.star.h }

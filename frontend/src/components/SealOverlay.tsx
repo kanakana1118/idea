@@ -41,7 +41,7 @@ export function SealOverlay({ seal, tuning, size, onClosed, onEnd }: Props) {
       latest.current.onEnd()
       return
     }
-    const plan = prepareSeal(seal.items, seal.bottle, latest.current.tuning)
+    const plan = prepareSeal(seal.items, seal.bottle, latest.current.tuning, (latest.current.lumen?.settle ?? 0) > 0)
     const start = performance.now()
     let closed = false
     let frame = 0

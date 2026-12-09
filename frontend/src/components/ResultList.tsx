@@ -93,6 +93,7 @@ export function ResultList({ results, tuning, size, colorsKey, onOpen, onBack, p
   const lumen = useLumen()
   const look = useMemo(() => glLook(tuning.look, lumen, 'done'), [tuning.look, lumen])
   const gloss = lumen?.gloss ?? 0 // 瓶の照り（classic は 0＝今の絵）
+  const settle = (lumen?.settle ?? 0) > 0 // 粒を積む置き方（classic は false＝今の絵）
   useEffect(() => {
     if (!results || results.length === 0) return
     let cancelled = false
@@ -101,7 +102,7 @@ export function ResultList({ results, tuning, size, colorsKey, onOpen, onBack, p
       const t = { attr, effect, vial }
       const dpr = window.devicePixelRatio || 1
       const v = renderVials(
-        results.map((r) => ({ scene: vialScene(keptItems(r.words, r.attrs), r.bottle, t), w: BOTTLE_W })),
+        results.map((r) => ({ scene: vialScene(keptItems(r.words, r.attrs), r.bottle, t, settle), w: BOTTLE_W })),
         vial,
         dpr,
         gloss,
@@ -114,7 +115,7 @@ export function ResultList({ results, tuning, size, colorsKey, onOpen, onBack, p
       cancelled = true
       stop()
     }
-  }, [results, attr, effect, vial, cut.dotAlpha, look, colorsKey, gloss])
+  }, [results, attr, effect, vial, cut.dotAlpha, look, colorsKey, gloss, settle])
 
   useEffect(() => {
     if (!hover) return

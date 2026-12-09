@@ -8,6 +8,8 @@
 //   3. 網ができるまで、たまった粒がゆっくり明滅する
 //   4. 網ができて、落ちるのが終わったら、口へ寄る（0.8 秒。emphasized）。口を抜けて、暗くなる
 import type { Rgb } from './attrColor'
+import { bottleShape } from './bottles'
+import { settle } from './settle'
 import { EASE } from './motion'
 import { fanFaces, mix, regularPolygon, rgba, toneColor, WHITE, type Poly, type Pt } from './facets'
 import { FLASK_MOUTH, composeVial, placeDrawList, type VialColors, type VialScene, type VialTuning } from './vial'
@@ -41,6 +43,7 @@ export type EntryOpts = {
   readyAt: number // 網ができた時刻（ms。演出の始まりから）。続きからは 0
   entryMs: number // tuning.json の first.entryMs
   size: { w: number; h: number } // 画面の大きさ（px）
+  settle?: boolean // 粒を、丸い胴の底に積む（lumen の D6）。無い・false なら、底の弧に横1列
 }
 
 /** 粒1つ。x, y はフラスコの単位の座標、r は半径（単位）、alpha は濃さ */
@@ -61,6 +64,23 @@ function restAt(i: number, count: number): Pt {
   const dx = (i - (count - 1) / 2) * 0.26
   const floor = BODY_CENTER_Y + Math.sqrt(Math.max(0, BODY_INNER_R * BODY_INNER_R - dx * dx))
   return [FLASK_CENTER_X + dx, floor - PARTICLE_R * 1.15]
+}
+
+const GLOW_MAX = 1.12 // 明滅でいちばん大きいときの粒の大きさ（倍）
+const stacked = new Map<number, Pt[]>() // 数ごとの、積んだ位置
+
+/** count 個の粒を、丸い胴の底に積んだ位置（lumen の D6。壁から出ない。明滅でいちばん大きいときの八角形で見る）。置けなければ restAt */
+function stackAt(count: number): Pt[] {
+  let hit = stacked.get(count)
+  if (!hit) {
+    const r = PARTICLE_R * GLOW_MAX
+    const pts = regularPolygon(8, r, Math.PI / 8) // entryDraw が描くのと同じ向き
+    const bodies = Array.from({ length: count }, (_, i) => ({ pts, r: (r * (1 + Math.cos(Math.PI / 8))) / 2, back: false, pick: (0.37 + i * 0.618) % 1 }))
+    const placed = settle(bottleShape('flask').inner, bodies, { ceiling: null, margin: 0.03, depthOverlap: 0 })
+    hit = placed.map((c, i) => c ?? restAt(i, count))
+    stacked.set(count, hit)
+  }
+  return hit
 }
 
 /** 時刻 ms（演出の始まりから）の1コマ */
@@ -93,7 +113,7 @@ export function entryFrame(ms: number, o: EntryOpts): EntryFrame {
     const t = s - APPEAR - i * STAGGER
     if (t < 0) continue
     const p = clamp01(t / FALL)
-    const rest = restAt(i, o.count)
+    const rest = o.settle ? stackAt(o.count)[i] : restAt(i, o.count)
     const y0 = -0.45 // 口の上
     const y = y0 + (rest[1] - y0) * p * p // 加速して落ちる
     const x = FLASK_CENTER_X + (rest[0] - FLASK_CENTER_X) * smooth((y - 1.0) / (rest[1] - 1.0)) // 首を抜けてから、横へ寄る

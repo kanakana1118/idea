@@ -25,9 +25,9 @@ import type { VialDraw } from './vial'
 
 export type SealPlan = { bottle: Bottle; scene: VialScene; flaskScene: VialScene; backs: boolean[] }
 
-/** 演出の用意（粒の並び・フラスコの中身）。残した語と瓶の形が決まったら1回だけ作る */
-export function prepareSeal(items: VialItem[], bottle: Bottle, tuning: Pick<Tuning, 'attr' | 'effect' | 'vial'>): SealPlan {
-  const scene = vialScene(items, bottle, tuning)
+/** 演出の用意（粒の並び・フラスコの中身）。残した語と瓶の形が決まったら1回だけ作る。settle が true なら、粒を積む（lumen の D6） */
+export function prepareSeal(items: VialItem[], bottle: Bottle, tuning: Pick<Tuning, 'attr' | 'effect' | 'vial'>, settle = false): SealPlan {
+  const scene = vialScene(items, bottle, tuning, settle)
   return { bottle, scene, flaskScene: { bottle: 'flask', layers: scene.layers, pieces: [] }, backs: scene.pieces.map((p) => p.back) }
 }
 

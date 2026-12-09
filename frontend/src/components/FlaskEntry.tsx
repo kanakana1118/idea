@@ -4,7 +4,7 @@ import { entryDraw, entryFrame, lightened } from '../entry'
 import { readColor } from '../gl/color'
 import { VialView, readVialColors } from '../gl/vial'
 import type { Size } from '../layout'
-import type { Tuning } from '../tuning'
+import { lumenOf, type Tuning } from '../tuning'
 import type { Entry } from '../useIdea'
 
 type Props = {
@@ -57,7 +57,7 @@ export function FlaskEntry({ entry, tuning, size, onDone }: Props) {
         if (en.work) return finish(false) // 飛ばす: 網ができていれば、すぐ（降りる動きもなし）。まだなら、できしだい
       } else if (view) {
         const ready = readyAt !== null
-        const f = entryFrame(ms, { count: en.words.length, ready, readyAt: readyAt ?? 0, entryMs: tn.first.entryMs, size: sz })
+        const f = entryFrame(ms, { count: en.words.length, ready, readyAt: readyAt ?? 0, entryMs: tn.first.entryMs, size: sz, settle: (lumenOf(tn)?.settle ?? 0) > 0 })
         const accentC = readColor('--accent', '#b9b9c6')
         const accent: Rgb = { r: accentC.r, g: accentC.g, b: accentC.b }
         const targets = en.words.map((word) => {
