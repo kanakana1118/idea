@@ -84,3 +84,12 @@
 :root[data-design='lumen'] .memo-panel > md-filled-button {
   align-self: stretch;
 }
+
+/* ---- C7 絵の側: 一覧の行に当てた言葉のまわりの輪（components/CutView.tsx）。角ばった四角（純化の丸み） ---- */
+:root[data-design='lumen'] .cut-hint-ring {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1.5px solid var(--accent);
+  border-radius: 0;
+  pointer-events: none;
+}

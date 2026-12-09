@@ -24,7 +24,7 @@ import { readColor } from '../gl/color'
 import { useGlView } from '../gl/useGlView'
 import { useLumen } from '../lumen'
 import { glLook } from '../stage'
-import { EASE, GROW_MS, HOVER_LEAVE_MS, reducedMotion } from '../motion'
+import { EASE, GROW_MS, HOVER_LEAVE_MS, LEAVE_MS, reducedMotion } from '../motion'
 import type { Size, useIdea } from '../useIdea'
 import { Ripples, type Ripple } from './Ripples'
 import { WordTools } from './WordTools'
@@ -38,6 +38,7 @@ const MAX_RIPPLES = 8
 const LIVE_TAIL = 3 // 動き続ける辿った線の本数（直近の3本。伸びている線も数える。それ以前の線は止めた形で描く）
 const FROZEN_T = GROW_MS / 1000 // 止めた形の時刻（秒）。「伸びるときだけ」では、伸び終わった形がこれ
 
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 const TEXT_INPUTS = /^(INPUT|TEXTAREA|SELECT|MD-.*-TEXT-FIELD|MD-SLIDER|MD-TABS)$/i // ←→ キーを、見回しに使わない部品
 const NO_TURN = '.debug-panel, [role="dialog"], md-dialog'
@@ -50,8 +51,8 @@ type Props = {
   size: Size
   colorsKey: string
   hint?: string | null // いま手がかりを出している言葉（C7）。光のとき、マウスを乗せた言葉と同じランタンを当てる
-  onHint?: (word: string | null) => void // 言葉に当てた・外したことを知らせる（C7。後の段が使う）
-  leaving?: boolean // 削るへ進む前の「蒸発」の間（R0。後の段が使う）
+  onHint?: (word: string | null) => void // ピック済みの言葉に当てた・外したことを知らせる（C7。lumen の探索の網。軌跡のその行の地が変わる）
+  leaving?: boolean // 削るへ進む前の「蒸発」の間（R0。ピックしていない言葉・点・網の線が、LEAVE_MS で消える。lumen）
 }
 
 /**
@@ -60,7 +61,7 @@ type Props = {
  * 一人称（017。探索の網で viewMode が first）では、奥行きのあるカメラで描く。ドラッグで見回し（左右＝向き・上下＝見下ろす角度）、
  * ホイール・ピンチで寄る引く、←→ キーで 15° ずつ回る。三人称（今の真上のカメラ）は、そのまま
  */
-export function NetView({ idea, size, colorsKey, hint }: Props) {
+export function NetView({ idea, size, colorsKey, hint, onHint, leaving = false }: Props) {
   const { camera, markers, lines, trailLines, nearLines, labelMode, current, grow, endGrow, pan, zoom, pickWord } = idea
   const { favoriteSet, toggleFavorite, attrTuning, lookTuning, effectTuning: fx, attrsByWord, picks } = idea
   const { firstCam, firstTuning: ft, lookBy, dollyBy, turnBy, fxRuns, dropFxRun, vialTuning } = idea
@@ -77,6 +78,8 @@ export function NetView({ idea, size, colorsKey, hint }: Props) {
   const [ripples, setRipples] = useState<Ripple[]>([])
   const rippleId = useRef(0)
   const arrival = useRef<{ word: string | null | undefined; start: number }>({ word: undefined, start: -Infinity }) // 光: 現在地に着いた時刻
+  const leaveStart = useRef<number | null>(null) // 蒸発が始まった時刻
+  const keepWords = useMemo(() => new Set(picks.map((p) => p.word)), [picks]) // 蒸発しない言葉（ピックした言葉）
 
   // 一人称の視点と、世界の点を画面へ写す関数（三人称は、省いて、今の真上のカメラ）
   const view3 = useMemo(() => (first ? firstView(firstCam, size, ft.fov, ft.fade) : null), [first, firstCam, size, ft.fov, ft.fade])
@@ -115,6 +118,19 @@ export function NetView({ idea, size, colorsKey, hint }: Props) {
     const batches: LineBatch[] = coords.length > 0 ? [{ width: LANTERN_WIDTH, alpha: LANTERN_ALPHA, coords: Float32Array.from(coords), color: 'current' }] : []
     return { lit: new Set([word, ...words]), batches }
   }, [lightOn, explore, look.lumen.lantern, hoverShown, hover, hint, idea.work, markers, first, current])
+  // 探索の網のピック済みの言葉に当てたら、軌跡のその行に手がかりを出す（C7。lumen。自分が出した手がかりだけ、外れたときに消す）
+  const sentHint = useRef<string | null>(null)
+  useEffect(() => {
+    if (!lumen || !explore || !onHint) return
+    const next = hoverShown && hover !== null && keepWords.has(hover) ? hover : null
+    if (next !== null) {
+      sentHint.current = next
+      onHint(next)
+    } else if (sentHint.current !== null) {
+      sentHint.current = null
+      onHint(null)
+    }
+  }, [lumen, explore, onHint, hoverShown, hover, keepWords])
   /** 現在地の世界の座標（光の源・遠くの暗さの中心） */
   const currentAt = useMemo(() => {
     const m = markers.find((x) => x.current)
@@ -210,6 +226,16 @@ export function NetView({ idea, size, colorsKey, hint }: Props) {
     const now = performance.now()
     const t = now / 1000
     let more = false
+    // 蒸発（R0）: ピックしていない言葉・点・網の線の濃さが、LEAVE_MS で 0 へ（辿った線・ピックした言葉は残る）
+    let vanish = 1
+    if (leaving) {
+      leaveStart.current ??= now
+      const p = clamp01((now - leaveStart.current) / LEAVE_MS)
+      vanish = 1 - p
+      if (p < 1) more = true
+    } else {
+      leaveStart.current = null
+    }
     // 光: 現在地が変わった・網を開いたときから、光が落ち着くまで（三人称だけ。動きを減らす設定では出さない）
     let arrive = 1
     if (lightOn) {
@@ -270,16 +296,18 @@ export function NetView({ idea, size, colorsKey, hint }: Props) {
         }
         if (run.stopAt !== undefined && active === 0) dropFxRun(run.id) // 進んだあとの流れは、出ている演出が全部終わったら外す
       }
-      if (elements.length > 0) fxDraw = fxPolys(elements, view3, { r: 1, g: 1, b: 1 }, vialTuning.facetShade, ft.fxAlpha)
+      if (elements.length > 0) fxDraw = fxPolys(elements, view3, { r: 1, g: 1, b: 1 }, vialTuning.facetShade, ft.fxAlpha * vanish)
       more = true
     }
     const light = lightOn ? { at: first ? null : currentAt, length: FIRST_LENGTH, arrive, lit: first ? null : (lantern?.lit ?? null) } : undefined
-    view.render({ size, camera, view3: view3 ?? undefined, labels: plan.labels, dots: plan.dots, tags: plan.tags, attr: attrTuning, particles, fx: fxDraw, light })
+    const labels = vanish < 1 ? plan.labels.map((l) => (keepWords.has(l.text) ? l : { ...l, alpha: l.alpha * vanish })) : plan.labels
+    const dots = vanish < 1 ? plan.dots.map((d) => (d.text !== undefined && keepWords.has(d.text) ? d : { ...d, alpha: d.alpha * vanish })) : plan.dots
+    view.render({ size, camera, view3: view3 ?? undefined, labels, dots, tags: plan.tags, attr: attrTuning, particles, fx: fxDraw, light, lineFade: vanish })
     return more
   })
 
   // カメラ・網・画面の大きさ・伸びる線・色・エフェクトの数が変わったら、次の描画の時に1回だけ描く
-  useEffect(() => redraw(), [redraw, camera, view3, plan, batches, staticFills, size, growing, colorsKey, attrTuning, look, fx, attrsByWord, picks, liveTrail, fxRuns, lantern, currentAt, lightOn])
+  useEffect(() => redraw(), [redraw, camera, view3, plan, batches, staticFills, size, growing, colorsKey, attrTuning, look, fx, attrsByWord, picks, liveTrail, fxRuns, lantern, currentAt, lightOn, leaving])
 
   useEffect(() => {
     // ホイールは、ページのスクロールやブラウザの拡大を止めるため、passive にしない

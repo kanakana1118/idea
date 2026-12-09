@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { BottleDialog } from './components/BottleDialog'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { CutList } from './components/CutList'
@@ -25,7 +25,7 @@ import { exportFileName, resultText, savePng } from './export'
 import { keptItems } from './vial'
 import { CUT_BOTTOM, CUT_TOP, PANEL_W } from './layout'
 import { LumenContext } from './lumen'
-import { STAGE_MS } from './motion'
+import { LEAVE_MS, reducedMotion, STAGE_MS } from './motion'
 import { runWipe, trackWipeOrigin } from './wipe'
 import { refineMix, stageOf } from './stage'
 import { COLOR_STYLE_ID, FILE_TUNING, lumenOf, stageCss, type Tuning } from './tuning'
@@ -144,7 +144,7 @@ function App() {
   const lumen = lumenOf(tuning)
   // 一覧と絵の相互の手がかり（C7）と、削るへ進む前の「蒸発」の間（R0）。土台の段では、持って渡すだけ
   const [hint, setHint] = useState<string | null>(null)
-  const [leaving] = useState(false)
+  const [leaving, setLeaving] = useState(false)
 
   // 画面モード: <html> に data-stage（純化のときは --refine-mix も）を付けると、index.css の色と角の丸みが切り替わる。
   // 切り替わった直後の STAGE_MS のあいだだけ data-switching を付けて、滑らかに移す
@@ -179,6 +179,27 @@ function App() {
     },
     [wipeMs, wipeBusy],
   )
+
+  // 削るへ進む（R0）: lumen では、網のピックしていない言葉・点・線を LEAVE_MS で消してから、形の窓で移る（待っている間の二度押しは無視する）。
+  // lumen でない・動きを減らす設定では、すぐ移る。蒸発の印（leaving）は、移る操作と同じときに戻す（窓の前の絵が、元に戻らないように）
+  const leaveTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(leaveTimer.current), [])
+  const { goCut } = idea
+  const onCut = useCallback(() => {
+    if (leaveTimer.current !== undefined) return
+    if (!lumenOn || reducedMotion()) {
+      wipe(goCut)
+      return
+    }
+    setLeaving(true)
+    leaveTimer.current = window.setTimeout(() => {
+      leaveTimer.current = undefined
+      wipe(() => {
+        goCut()
+        setLeaving(false)
+      })
+    }, LEAVE_MS)
+  }, [lumenOn, wipe, goCut])
 
   // 知らせ（M3 の snackbar は同時に1つ。エラーなどの知らせを優先し、なければ「全部外す」の元に戻す）
   // 純化の背景の、星座を置く四角（CutView と同じ場所）
@@ -288,7 +309,7 @@ function App() {
         )}
         {idea.screen === 'net' && (
           <>
-            <PickList picks={idea.picks} onRemove={idea.removePick} onClear={() => void idea.clearPicks()} onCut={() => wipe(idea.goCut)} glows={cutGlows} hint={hint} onHint={setHint} />
+            <PickList picks={idea.picks} onRemove={idea.removePick} onClear={() => void idea.clearPicks()} onCut={onCut} glows={cutGlows} hint={hint} onHint={setHint} />
             <ZoomButtons
               left
               first={idea.viewMode === 'first'}

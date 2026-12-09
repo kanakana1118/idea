@@ -657,8 +657,16 @@ export type CutOptions = { gap: number; maxScale: number; minScale: number }
  * 入力が同じなら、いつも同じ答え（乱数は使わない）
  */
 export function cutLayout(items: CutItem[], area: Size, opts: CutOptions): Point[] {
+  return cutLayoutFrom(items, area, opts).to
+}
+
+/**
+ * cutLayout と同じ置き方。to が押し広げたあとの位置（cutLayout の戻り値と同じ）。
+ * from は、押し広げる前の位置（網にあった形を、そのまま縮めて area の真ん中に置いたもの。lumen の入るときの動きの始まり）
+ */
+export function cutLayoutFrom(items: CutItem[], area: Size, opts: CutOptions): { to: Point[]; from: Point[] } {
   const n = items.length
-  if (n === 0) return []
+  if (n === 0) return { to: [], from: [] }
   const xs = items.map((i) => i.x)
   const ys = items.map((i) => i.y)
   const minX = Math.min(...xs) - CUT_MARGIN
@@ -673,6 +681,7 @@ export function cutLayout(items: CutItem[], area: Size, opts: CutOptions): Point
   const cy = (minY + maxY) / 2
   const px = items.map((i) => (i.x - cx) * scale + area.w / 2)
   const py = items.map((i) => (i.y - cy) * scale + area.h / 2)
+  const from = items.map((_, i) => ({ x: px[i], y: py[i] }))
   const hw = items.map((i) => (wordSize(i.word, i.font).w + opts.gap) / 2) // 四角の半分の幅・高さ
   const hh = items.map((i) => (wordSize(i.word, i.font).h + opts.gap) / 2)
 
@@ -708,7 +717,76 @@ export function cutLayout(items: CutItem[], area: Size, opts: CutOptions): Point
     keepIn()
     if (!moved) break
   }
-  return items.map((_, i) => ({ x: px[i], y: py[i] }))
+  return { to: items.map((_, i) => ({ x: px[i], y: py[i] })), from }
+}
+
+// ---- lumen の純化「線刻」（R1）: 線は言葉の四角の手前で止まる ----
+
+export const ETCH_GAP = 5 // 線が、言葉の四角（wordSize）の手前で止まる距離（px）
+export const ETCH_RING = 3 // 外した語の中抜きの輪の半径（px。線の太さ 1px）
+export const ETCH_RING_GAP = 2 // 線が、輪の手前で止まる距離（px）
+export const ETCH_MIN_LEN = 2 // 切ったあとの長さがこれ未満の線は描かない（px）
+export const ETCH_TRAIL_WIDTH = 1.2 // 辿った線（残す語どうし）
+export const ETCH_BONE_WIDTH = 0.8 // 外した語につながる線
+
+/** 線の端の、止まる範囲。四角（hw, hh は半分の幅・高さ）か、円（round。hw が半径） */
+export type EtchEnd = { hw: number; hh: number; round: boolean }
+
+/** 残す語の端（文字の四角を ETCH_GAP だけ広げた四角） */
+export function etchTextEnd(text: string, font: number): EtchEnd {
+  const box = wordSize(text, font)
+  return { hw: box.w / 2 + ETCH_GAP, hh: box.h / 2 + ETCH_GAP, round: false }
+}
+
+/** 外した語の端（輪の半径 + ETCH_RING_GAP の円） */
+export const ETCH_RING_END: EtchEnd = { hw: ETCH_RING + ETCH_RING_GAP, hh: ETCH_RING + ETCH_RING_GAP, round: true }
+
+/** 線の中心から端の縁までの、線の長さに対する割合（線は、その端の中から出ていく） */
+function etchExit(end: EtchEnd, dx: number, dy: number): number {
+  const len = Math.hypot(dx, dy)
+  if (len === 0) return 0
+  if (end.round) return end.hw / len
+  return Math.min(end.hw / Math.max(Math.abs(dx), 1e-9), end.hh / Math.max(Math.abs(dy), 1e-9))
+}
+
+export type EtchLine = {
+  index: number // 辿った順（同じ語どうしの線・位置の無い語の線は数えない。短くて描かない線は数える）
+  kind: 'trail' | 'bone' // 両端とも残す語＝trail・片方でも外した語＝bone
+  x1: number // 両端を切ったあとの線
+  y1: number
+  x2: number
+  y2: number
+  ok: boolean // 切ったあとの長さが ETCH_MIN_LEN 以上か（false なら描かない）
+}
+
+/**
+ * 線刻の線: picks の続く2語ごとに、両端を言葉の手前で切った線（辿った順）。
+ * at は、言葉の位置と端の範囲（無い語は、その線を飛ばす）。cut は外した語
+ */
+export function etchLines(picks: { word: string }[], at: (word: string) => (Point & { end: EtchEnd }) | undefined, cut: ReadonlySet<string>): EtchLine[] {
+  const out: EtchLine[] = []
+  picks.slice(1).forEach((b, i) => {
+    const a = picks[i]
+    if (a.word === b.word) return
+    const p = at(a.word)
+    const q = at(b.word)
+    if (!p || !q) return
+    const dx = q.x - p.x
+    const dy = q.y - p.y
+    const len = Math.hypot(dx, dy)
+    const t0 = etchExit(p.end, dx, dy)
+    const t1 = 1 - etchExit(q.end, dx, dy)
+    out.push({
+      index: out.length,
+      kind: cut.has(a.word) || cut.has(b.word) ? 'bone' : 'trail',
+      x1: p.x + dx * t0,
+      y1: p.y + dy * t0,
+      x2: p.x + dx * t1,
+      y2: p.y + dy * t1,
+      ok: (t1 - t0) * len >= ETCH_MIN_LEN,
+    })
+  })
+  return out
 }
 
 // ---- 012 完成「赤」: 棚のカードの星座の絵 ----

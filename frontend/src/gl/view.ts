@@ -20,6 +20,7 @@ import {
   Path,
   PerspectiveCamera,
   PlaneGeometry,
+  RingGeometry,
   SRGBColorSpace,
   Scene,
   Shape,
@@ -34,7 +35,7 @@ import { pixelsPerUnit, type FirstView } from '../first'
 import { SELL_FILL_PATH } from '../icons'
 import { FILE_TUNING } from '../tuning'
 import type { GlLook } from '../stage'
-import { DOT_RADIUS, TAG_H, TAG_STRING, TAG_W, toScreen, wordSize, type Camera, type DotDraw, type LabelDraw, type Point, type Size, type TagDraw } from '../layout'
+import { DOT_RADIUS, ETCH_RING, TAG_H, TAG_STRING, TAG_W, toScreen, wordSize, type Camera, type DotDraw, type LabelDraw, type Point, type Size, type TagDraw } from '../layout'
 import { readColor, type Rgba } from './color'
 import { disposeFillObject, makeFillObject, styleFillObject, type FillBatch, type FillObject } from './fills'
 import { brightness, eraseBlend, horizonY, lightBlend } from './light'
@@ -54,6 +55,8 @@ const LINE_VARS: Record<LineColor, [string, string]> = {
   line: ['--line', 'rgba(230, 232, 240, 0.3)'],
   accent: ['--accent', '#aab0c8'],
   current: ['--current', '#ffffff'],
+  gold: ['--yellow', '#f2c230'],
+  goldglow: ['--yellow', '#f2c230'],
 }
 const DOT_VAR: [string, string] = ['--trail', '#5d6073']
 const TAG_VAR: [string, string] = ['--fav', '#d9b97a']
@@ -83,6 +86,7 @@ export type Frame = {
   particles?: ParticleDraw[] // 粒子（省くと無し）
   fx?: Poly[] // 一人称のカテゴリの演出の多角形（画面の px。y は下向き。省くと無し。粒子の上・文字の下に描く）
   light?: LightFrame // 光（look.style が light）のときだけ使う（省くと、現在地の光も遠くの暗さもランタンも無し）
+  lineFade?: number // 網の線（--line の線。辿った線は含まない）の濃さの倍率 0〜1（省くと 1。削るへ進む前の「蒸発」。lumen）
 }
 
 /** 光の、その場その場の値（つまみは look.lumen） */
@@ -112,6 +116,9 @@ const LIGHT_HORIZON_ALPHA = 0.18 // 地平線の光の強さ（× horizon。初�
 const LIGHT_EDGE_ALPHA = 1 // 文字の縁の濃さ（いちばん内側。下の線を消す量）
 const LIGHT_TEXT_MIN = 0.45 // 暗くした文字の濃さの下限（地の色との差を保つ。読めること）
 const LIGHT_DOT_MIN = 0.2 // 暗くした点の濃さの下限
+
+// 線刻（etch）の数
+const ETCH_RING_WIDTH = 1 // 外した語の輪の線の太さ（px）
 
 /** お気に入りの荷札の形: 紐の付け根（0, 0）から細い紐が右下へ垂れ、その先に、上の角を落とした札（穴つき）がぶら下がる。画面の px（y は three の向きに合わせて上向き） */
 function makeTagGeometry(): BufferGeometry {
@@ -452,6 +459,20 @@ class GlowLayer {
   }
 }
 
+/** 金のしずくの芯の色: --yellow に --text を 15% 混ぜる（紙の地で沈まないように少し濃く） */
+function goldColor(): Rgba {
+  const y = readColor(...LINE_VARS.gold)
+  const t = readColor(...WORD_VARS.text)
+  const k = 0.15
+  return { r: y.r * (1 - k) + t.r * k, g: y.g * (1 - k) + t.g * k, b: y.b * (1 - k) + t.b * k, a: y.a }
+}
+
+/** 線刻の文字の書体: CSS の --font-display（lumen の明朝体）。読めなければ serif */
+function readDisplayFont(): string {
+  const v = getComputedStyle(document.documentElement).getPropertyValue('--font-display').trim()
+  return v || 'serif'
+}
+
 type TextMesh = { mesh: Mesh<PlaneGeometry, MeshBasicMaterial> }
 
 export class GlView {
@@ -484,6 +505,9 @@ export class GlView {
   private dotLayer = new InstanceLayer(this.screen, this.dotGeometry, ORDER_DOTS)
   private lightDotGeometry = new CircleGeometry(DOT_RADIUS * LIGHT_DOT_SCALE, 16) // 光の粒の芯
   private lightDotLayer = new InstanceLayer(this.screen, this.lightDotGeometry, ORDER_DOTS)
+  private etchRingGeometry = new RingGeometry(ETCH_RING - ETCH_RING_WIDTH / 2, ETCH_RING + ETCH_RING_WIDTH / 2, 24) // 線刻: 外した語の中抜きの輪
+  private etchRingLayer = new InstanceLayer(this.screen, this.etchRingGeometry, ORDER_DOTS)
+  private displayFont: string | null = null // 線刻の文字の書体（CSS の --font-display）。描くたびに読み直す
   private tagLayer = new InstanceLayer(this.screen, this.tagGeometry, ORDER_TAGS)
   // 2.5D: 点は3段の面（八角形を扇形に分ける）・点の輪は八角形・荷札は左右の面を重ねる・お気に入りの印（sell）は絵
   private dotTones = ([1, 0, -1] as Tone[]).flatMap((tone) => {
@@ -529,7 +553,7 @@ export class GlView {
       })
   }
 
-  /** 見た目を決める（描き方・明暗の差・お気に入りの印・lumen の数）。描く前に、毎回渡してよい（変わったときだけ作り直す）。light は探索の網の光。etch は、後の段が描き分ける（今は flat と同じ） */
+  /** 見た目を決める（描き方・明暗の差・お気に入りの印・lumen の数）。描く前に、毎回渡してよい（変わったときだけ作り直す）。light は探索の網の光。etch は線刻（削る画面。lumen）。点は中抜きの輪・文字は明朝体 */
   setLook(look: GlLook) {
     const restyled = look.style !== this.look.style
     const relit = (look.style === 'light') !== (this.look.style === 'light')
@@ -663,6 +687,7 @@ export class GlView {
 
     const facet = this.look.style === 'facet'
     const light = this.look.style === 'light'
+    const etch = this.look.style === 'etch'
     const lm = this.look.lumen
     const lf = frame.light
     const shade = this.look.shade
@@ -677,6 +702,7 @@ export class GlView {
       if (lanternSet && text !== undefined && !lanternSet.has(text)) f *= 1 - lm.lantern
       return f
     }
+    const fade = Math.min(1, Math.max(0, frame.lineFade ?? 1))
     const lightLine: LightLine | null = light
       ? { glow: lm.glow, dim: fall > 0 && lf?.at ? { x: lf.at.x, y: lf.at.y, length: lf.length, falloff: fall } : null }
       : null
@@ -685,7 +711,11 @@ export class GlView {
         o.shadow = makeShadow(o, o.mesh.renderOrder - 0.5) // 影の線は、本体の線のすぐ下
         this.world.add(o.shadow)
       }
-      styleLineObject(o, readColor(...LINE_VARS[o.batch.color]), size, facet ? shade : null, worldScale, lightLine)
+      styleLineObject(o, o.batch.color === 'gold' ? goldColor() : readColor(...LINE_VARS[o.batch.color]), size, facet ? shade : null, worldScale, lightLine)
+      if (fade < 1 && o.batch.color === 'line') {
+        o.mesh.material.opacity *= fade // 網の線だけ、薄くする（辿った線・金の線は、そのまま）
+        if (o.halo) o.halo.material.opacity *= fade
+      }
     }
     const fillColor = readColor(...LINE_VARS.accent)
     for (const o of [...this.fills, ...this.liveFills]) styleFillObject(o, fillColor, shade)
@@ -694,9 +724,11 @@ export class GlView {
     const dotColor = readColor(...DOT_VAR)
     // 点: 今の見た目は丸1つ。2.5D は、八角形を扇形に分けた面を、明るい・中・暗いの3段の濃さで塗る
     this.dotLayer.draw(
-      facet || light ? [] : dots.map((d) => ({ sx: d.sx, sy: d.sy, alpha: d.alpha, scale: d.scale, color: d.tint })),
+      facet || light || etch ? [] : dots.map((d) => ({ sx: d.sx, sy: d.sy, alpha: d.alpha, scale: d.scale, color: d.tint })),
       dotColor,
     )
+    // 線刻: 点の代わりに、中抜きの小さな輪
+    this.etchRingLayer.draw(etch ? dots.map((d) => ({ sx: d.sx, sy: d.sy, alpha: d.alpha, scale: d.scale, color: d.tint })) : [], dotColor)
     for (const t of this.dotTones) {
       t.layer.draw(
         facet ? dots.map((d) => ({ sx: d.sx, sy: d.sy, alpha: d.alpha, scale: d.scale, color: toneColor(d.tint ?? dotColor, t.tone, shade) })) : [],
@@ -707,7 +739,7 @@ export class GlView {
     const haloBase = readColor(...WORD_VARS.text)
     const haloColor = { ...haloBase, a: haloBase.a * (attr?.haloAlpha ?? 0) * DOT_HALO_ALPHA }
     const sinking = dots.filter((d) => sinks(d.tint))
-    this.dotHaloLayer.draw(facet || light ? [] : sinking, haloColor)
+    this.dotHaloLayer.draw(facet || light || etch ? [] : sinking, haloColor)
     this.dotHaloOctLayer.draw(facet ? sinking : [], haloColor)
     // お気に入りの印: 荷札（2.5D は左＝明るい面・右＝暗い面を重ねる）か、sell
     const tagColor = readColor(...TAG_VAR)
@@ -723,6 +755,7 @@ export class GlView {
     const shownLabels = light ? labels.map((l) => ({ ...l, alpha: l.alpha * Math.max(LIGHT_TEXT_MIN, dimOf(l.sx, l.sy, l.text)) })) : labels
     const shownDots = light ? dots.map((d) => ({ ...d, alpha: d.alpha * Math.max(LIGHT_DOT_MIN, dimOf(d.sx, d.sy, d.text)) })) : dots
     // 光: 文字の縁（下の線・にじみを消して、地を見せる）。濃さは、暗くする前の言葉の濃さ（遠さ・ランタンでは落とさない。一人称の地平線のフェードには従う）
+    this.displayFont = etch ? readDisplayFont() : null
     this.drawLabels(shownLabels, attr, sinks, light ? labels.map((l) => l.alpha * LIGHT_EDGE_ALPHA) : null)
     // ピックした語（文字・点）のまわりの光
     const glows: { sx: number; sy: number; w: number; h: number; color: Rgb }[] = []
@@ -827,6 +860,8 @@ export class GlView {
     const colors = new Map<WordColor, Rgba>()
     const n = labels.length
     const haloColor = readColor(...WORD_VARS.text)
+    const family = this.displayFont ?? undefined // 線刻は明朝体（それ以外は今の書体）
+    const fk = family ? 's|' : ''
     labels.forEach((l, i) => {
       let c: Rgba | undefined = l.tint ? { ...l.tint, a: 1 } : colors.get(l.color) // 属性の色の文字は、その色
       if (!c) {
@@ -848,16 +883,16 @@ export class GlView {
       }
       // 背景に沈む色の文字には、細い輪郭光を後ろに付ける
       if (attr && sinks(l.tint)) {
-        const halo = this.texts.get(l.text, l.font, l.bold, this.dpr, false, true)
-        const mesh = this.textMesh(`h|${l.bold ? 'b' : 'n'}|${l.font}|${l.text}`, halo)
+        const halo = this.texts.get(l.text, l.font, l.bold, this.dpr, false, true, family)
+        const mesh = this.textMesh(`h|${fk}${l.bold ? 'b' : 'n'}|${l.font}|${l.text}`, halo)
         mesh.visible = true
         mesh.renderOrder = ORDER_TEXT + (n - i) * 2 - 1
         mesh.position.set(x, y, 0)
         mesh.scale.set(halo.w * k, halo.h * k, 1)
         this.setColor(mesh.material, haloColor, l.alpha * attr.haloAlpha)
       }
-      const image = this.texts.get(l.text, l.font, l.bold, this.dpr, dark)
-      const mesh = this.textMesh(`${dark ? 'd' : 'l'}|${l.bold ? 'b' : 'n'}|${l.font}|${l.text}`, image)
+      const image = this.texts.get(l.text, l.font, l.bold, this.dpr, dark, false, family)
+      const mesh = this.textMesh(`${dark ? 'd' : 'l'}|${fk}${l.bold ? 'b' : 'n'}|${l.font}|${l.text}`, image)
       mesh.visible = true
       mesh.renderOrder = ORDER_TEXT + (n - i) * 2 // 強い言葉（先頭）を上に
       mesh.position.set(x, y, 0)
@@ -894,6 +929,8 @@ export class GlView {
     this.auraLayer.dispose()
     this.lightDotLayer.dispose()
     this.lightDotGeometry.dispose()
+    this.etchRingLayer.dispose()
+    this.etchRingGeometry.dispose()
     this.particleLayer.dispose()
     this.fxLayer.dispose()
     this.tagLayer.dispose()

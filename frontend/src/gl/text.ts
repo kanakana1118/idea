@@ -23,12 +23,15 @@ export class TextImages {
   private cache = new Map<string, TextImage>()
   private measure = document.createElement('canvas').getContext('2d')
 
-  /** dark は、文字の色が暗いか（暗い色なら、黒で描いて形をとる）。halo は、文字のまわりの細い縁だけの絵（文字の中は抜く。大きさは同じ） */
-  get(text: string, font: number, bold: boolean, dpr: number, dark: boolean, halo = false): TextImage {
-    const key = `${dpr}|${halo ? 'h' : dark ? 'd' : 'l'}|${bold ? 'b' : 'n'}|${font}|${text}`
+  /**
+   * dark は、文字の色が暗いか（暗い色なら、黒で描いて形をとる）。halo は、文字のまわりの細い縁だけの絵（文字の中は抜く。大きさは同じ）。
+   * family は書体（CSS の font-family の並び。省くと FONT_FAMILY。lumen の線刻は明朝体）。キャッシュのキーにも入れる
+   */
+  get(text: string, font: number, bold: boolean, dpr: number, dark: boolean, halo = false, family?: string): TextImage {
+    const key = `${dpr}|${halo ? 'h' : dark ? 'd' : 'l'}|${bold ? 'b' : 'n'}|${font}|${family ?? ''}|${text}`
     const hit = this.cache.get(key)
     if (hit) return hit
-    const css = `${bold ? '700 ' : ''}${font}px ${FONT_FAMILY}`
+    const css = `${bold ? '700 ' : ''}${font}px ${family ?? FONT_FAMILY}`
     let width = font * [...text].length
     if (this.measure) {
       this.measure.font = css

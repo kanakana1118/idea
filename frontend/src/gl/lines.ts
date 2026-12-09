@@ -9,15 +9,16 @@ import type { LineGroup } from '../layout'
 import type { Rgba } from './color'
 import { brightness, glowBlend, lightBlend } from './light'
 
-/** 線の色の名前（CSS の変数に対応する）。current は、ランタンで灯る線（光のとき） */
-export type LineColor = 'line' | 'accent' | 'current'
+/** 線の色の名前（CSS の変数に対応する）。current は、ランタンで灯る線（光のとき）。gold は、線刻の「金が走る」のしずくの芯（--yellow を --text と少し混ぜた色）・goldglow はそのにじみ（--yellow） */
+export type LineColor = 'line' | 'accent' | 'current' | 'gold' | 'goldglow'
 /**
  * tint は、混ぜる属性の色。tintMix（0〜1）は、その混ぜる強さ（省くと、色は変えない）。
  * worldWidth は、太さを世界の座標の長さで決める（省くと、width を画面の px で。一人称の光の道は、奥ほど細く見える）。
+ * soft は、縁へ向かって薄れるやわらかい線（ふつうの重ね。線刻の金のにじみ）。
  * tints は、線ごとの両端の色（1本につき [r, g, b, k, r, g, b, k]。r, g, b は sRGB の 0〜1、k は混ぜるか 0〜1。
  * 基本の色に、k × tintMix だけ混ぜる。端から端へのグラデーションになる）。tint とは一緒に使わない
  */
-export type LineBatch = LineGroup & { color: LineColor; tint?: Rgb; tintMix?: number; worldWidth?: number; tints?: Float32Array }
+export type LineBatch = LineGroup & { color: LineColor; tint?: Rgb; tintMix?: number; worldWidth?: number; tints?: Float32Array; soft?: boolean }
 
 /**
  * halo は光（light）のにじみ（同じ形の、太く、外へやわらかく薄れる線を、全部の芯の下に敷く。作るのは、光にしたときだけ）。
@@ -41,12 +42,12 @@ const glowWidth = (w: number): number => w * 2 + 4
 /** にじみのいちばん濃い所（芯のすぐ脇）の濃さの倍率（元の太さ w px。太い線ほど、にじみが濃い。× 色ごとの倍率 × glow） */
 const glowPeak = (w: number): number => Math.min(0.9, 0.4 + 0.065 * w)
 // 色ごとのにじみの倍率。辿った線・ランタンの線は、芯が明るいので、にじみは控えめにする
-const GLOW_GAIN: Record<LineColor, number> = { line: 1, accent: 0.6, current: 0.8 }
+const GLOW_GAIN: Record<LineColor, number> = { line: 1, accent: 0.6, current: 0.8, gold: 1, goldglow: 1 }
 const WORLD_GLOW_WIDTH = 2 // 世界の座標の太さの線（一人称の光の道）のにじみの広さ（元の太さの倍。手前で画面を覆わないよう、控えめ）
 const WORLD_GLOW_MIN = 3 // その下限に足す px（遠くでも、にじみが消えないように）
 const WORLD_GLOW_PEAK = 0.36 // そのいちばん濃い所の濃さの倍率（× glow）
 // 光（足し合わせ）で、にじみを出さないとき（glow が 0）の線の濃さの倍率。辿った線は重なりやすく、白くつぶれるので、控えめにする
-const PLAIN_GAIN: Record<LineColor, number> = { line: 1, accent: 0.6, current: 1 }
+const PLAIN_GAIN: Record<LineColor, number> = { line: 1, accent: 0.6, current: 1, gold: 1, goldglow: 1 }
 let stencilRef = 0
 
 // にじみの線の、縁へ向かって薄れる形: LineMaterial の描き方に、線の中心からの距離（0〜1）で濃さを山なり（(1 − d²)²）に落とす数行を足す
@@ -75,7 +76,7 @@ export function makeLineObject(batch: LineBatch, order: number, light = false): 
   }
   const geometry = new LineSegmentsGeometry()
   geometry.setPositions(pos)
-  const material = lineMaterial(batch, !light && batch.worldWidth !== undefined, light) // 光の芯は、画面の px（太さは styleLightLine が決める）
+  const material = batch.soft ? softMaterial(batch) : lineMaterial(batch, !light && batch.worldWidth !== undefined, light) // 光の芯は、画面の px（太さは styleLightLine が決める）
   const mesh = new LineSegments2(geometry, material)
   mesh.frustumCulled = false
   mesh.renderOrder = order
@@ -104,6 +105,20 @@ function lineMaterial(batch: LineBatch, worldUnits: boolean, light = false): Lin
   return lightBlend(material)
 }
 
+/** 縁へ向かって薄れる描き方に替える（足せない three の版では、替えない） */
+function makeSoft(material: LineMaterial) {
+  if (softFragment === null) softFragment = material.fragmentShader.includes(SOFT_MARK) ? material.fragmentShader.replace(SOFT_MARK, SOFT_GLSL + SOFT_MARK) : ''
+  if (softFragment) material.fragmentShader = softFragment
+}
+
+/** やわらかい線の素材（ふつうの重ね。色は素材の色）。線刻の金のにじみ */
+function softMaterial(batch: LineBatch): LineMaterial {
+  const material = new LineMaterial({ linewidth: batch.width, transparent: true, depthTest: false, depthWrite: false })
+  material.fog = true
+  makeSoft(material)
+  return material
+}
+
 /** にじみの線の素材: 縁へ向かって薄れ、明るい方を残す重ね方（つなぎ目・集まる所が、玉にならない） */
 function glowMaterial(batch: LineBatch): LineMaterial {
   const material = new LineMaterial({
@@ -115,8 +130,7 @@ function glowMaterial(batch: LineBatch): LineMaterial {
     vertexColors: true,
   })
   material.fog = true
-  if (softFragment === null) softFragment = material.fragmentShader.includes(SOFT_MARK) ? material.fragmentShader.replace(SOFT_MARK, SOFT_GLSL + SOFT_MARK) : ''
-  if (softFragment) material.fragmentShader = softFragment
+  makeSoft(material)
   return glowBlend(material)
 }
 
