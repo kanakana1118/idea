@@ -130,7 +130,7 @@ export const SETTLE_TRIES: { below: boolean; scale: number }[] = [
   { below: false, scale: 0.33 },
 ]
 const SETTLE_MARGIN = 0.025 // 粒の形の点と、瓶の内側の壁との間
-const SETTLE_DEPTH_OVERLAP = 0.3 // 奥と手前の粒が、重なってよい割合
+const SETTLE_DEPTH_OVERLAP = 0.15 // 奥と手前の粒が、重なってよい割合
 
 /** 最初の語のカテゴリの形（描くときと、壁の判定で同じ形を使う） */
 const pieceFigure = (p: Pick<Piece, 'figure' | 'word'>) => (p.figure === null ? null : figureShape(p.figure, (i) => unit(p.word, 10 + i)))
@@ -167,7 +167,9 @@ function settleBody(p: Piece, pieceScale: number, scale: number): SettleBody {
       for (const [x, y] of line.pts) far = Math.max(far, Math.hypot(x, y))
       for (const [x, y] of densify(line.pts.map(([x, y]) => [x * r, y * r] as const), line.closed)) pts.push([x, y])
     }
-    return { pts, r: far * r * 0.8, back: p.back, pick: unit(p.word, 4) }
+    // 形そのもの（ほかの粒との間合いは、円ではなく形までの距離で見る）。r は予備（相手も形のとき）
+    const solid = { polys: fig.parts.map((part) => part.pts.map(([x, y]) => [x * r, y * r] as const)), lines: fig.lines.map((l) => l.map(([x, y]) => [x * r, y * r] as const)) }
+    return { pts, r: far * r * 0.8, back: p.back, pick: unit(p.word, 4), solid }
   }
   // 宝石: 頂点と辺の途中。間合いは、外接円と内接円の間
   return { pts: densify(regularPolygon(p.sides, r, p.rotation), true), r: (r * (1 + Math.cos(Math.PI / p.sides))) / 2, back: p.back, pick: unit(p.word, 4) }

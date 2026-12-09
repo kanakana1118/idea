@@ -8,6 +8,8 @@ export type SettleBody = {
   r: number // ほかの粒との間合いに使う半径
   back: boolean // 奥の粒か
   pick: number // 0〜1。同じくらい低い候補から1つ選ぶ数（言葉から決まる）
+  /** 粒の形そのもの（粒の中心を原点とした相対の座標）。あれば、相手が円の粒との間合いを、円ではなく形までの距離で見る。polys は閉じた多角形、lines は開いた折れ線 */
+  solid?: { polys: Pt[][]; lines: Pt[][] }
 }
 export type SettleOpts = {
   ceiling: number | null // 粒の上の端が、この y より上（y は下向きなので、小さい y）に出ない。null は制限なし
@@ -22,7 +24,7 @@ const COLS_MIN = 36
 const COL_W = 0.035
 const COARSE = 0.04 // y を粗く探す刻み
 const FINE = 0.005 // 詰める刻み
-const TIE = 0.03 // いちばん低い所から、これ以内なら「同じくらい低い」
+const TIE = 0.01 // いちばん低い所から、これ以内なら「同じくらい低い」
 
 /** 壁までの距離の表: 格子の点ごとの、内側が正の符号つきの距離（単位）。格子の間は線形に補間する */
 type Field = { x0: number; y0: number; nx: number; ny: number; d: Float32Array }
@@ -89,7 +91,25 @@ function depthAt(f: Field, x: number, y: number): number {
   return (d[k] * (1 - u) + d[k + 1] * u) * (1 - v) + (d[k + f.nx] * (1 - u) + d[k + f.nx + 1] * u) * v
 }
 
-type Placed = { x: number; y: number; r: number; back: boolean }
+type Placed = { x: number; y: number; r: number; back: boolean; solid?: SettleBody['solid']; far: number }
+
+/** 形の、原点からいちばん遠い点までの距離（形が無ければ 0） */
+function farOf(solid: SettleBody['solid']): number {
+  let far = 0
+  if (solid) for (const line of [...solid.polys, ...solid.lines]) for (const [x, y] of line) far = Math.max(far, Math.hypot(x, y))
+  return far
+}
+
+/** 点 (x, y)（形の原点からの相対）から、形までの距離。多角形のどれかの内側なら 0 */
+function solidDist(solid: NonNullable<SettleBody['solid']>, x: number, y: number): number {
+  let d = Infinity
+  for (const poly of solid.polys) {
+    if (inside(poly, x, y)) return 0
+    for (let i = 0; i < poly.length; i++) d = Math.min(d, segDist(x, y, poly[i], poly[(i + 1) % poly.length]))
+  }
+  for (const line of solid.lines) for (let i = 0; i + 1 < line.length; i++) d = Math.min(d, segDist(x, y, line[i], line[i + 1]))
+  return d
+}
 
 /** 粒を、順に1つずつ落として積む。戻り値は粒ごとの中心。置ける所が無かった粒は null */
 export function settle(container: Pt[][], bodies: SettleBody[], opts: SettleOpts): (Pt | null)[] {
@@ -111,6 +131,7 @@ export function settle(container: Pt[][], bodies: SettleBody[], opts: SettleOpts
       minY = Math.min(minY, py)
       maxY = Math.max(maxY, py)
     }
+    const far = farOf(body.solid)
     const need = rad + margin // 中心の距離がこれ以上なら、形の点は全部、壁から margin 以上内側
 
     /** (x, y) に置けるか */
@@ -118,10 +139,22 @@ export function settle(container: Pt[][], bodies: SettleBody[], opts: SettleOpts
       if (ceiling !== null && y + minY < ceiling) return false
       for (const o of placed) {
         const k = o.back === body.back ? 1 : 1 - depthOverlap
-        const lim = (o.r + body.r) * k
         const dx = o.x - x
         const dy = o.y - y
-        if (dx * dx + dy * dy < lim * lim) return false
+        if (o.solid && !body.solid) {
+          // 置いた粒が形のとき: 候補の中心から、その形までの距離で見る
+          const lim = body.r * k
+          const reach = o.far + lim
+          if (dx * dx + dy * dy < reach * reach && solidDist(o.solid, -dx, -dy) < lim) return false
+        } else if (body.solid && !o.solid) {
+          // 候補が形のとき: 置いた粒の中心から、候補の形までの距離で見る
+          const lim = o.r * k
+          const reach = far + lim
+          if (dx * dx + dy * dy < reach * reach && solidDist(body.solid, dx, dy) < lim) return false
+        } else {
+          const lim = (o.r + body.r) * k
+          if (dx * dx + dy * dy < lim * lim) return false
+        }
       }
       const c = depthAt(f, x, y)
       if (c >= need) return true
@@ -161,7 +194,7 @@ export function settle(container: Pt[][], bodies: SettleBody[], opts: SettleOpts
     const c = near[Math.min(near.length - 1, Math.floor(Math.min(1, Math.max(0, body.pick)) * near.length))]
     const x = bx0 + ((c + 0.5) * (bx1 - bx0)) / cols
     const y = lows[c]
-    placed.push({ x, y, r: body.r, back: body.back })
+    placed.push({ x, y, r: body.r, back: body.back, solid: body.solid, far })
     out.push([x, y])
   }
   return out
