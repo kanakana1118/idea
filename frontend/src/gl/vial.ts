@@ -160,19 +160,20 @@ export function readVialColors(): VialColors {
 /** 瓶の絵の大きさ（幅 w px。高さは 1.5 倍） */
 export const vialHeight = (w: number) => Math.round(w * 1.5)
 
-/** 1つの瓶を、画面の px の描く部品にする（w は絵の幅。置き場所は (0, 0)） */
-export function vialDrawList(scene: VialScene, pose: VialPose, colors: VialColors, tuning: Pick<VialTuning, 'blendSteps' | 'facetShade' | 'pieceScale'>, w: number): DrawList {
+/** 1つの瓶を、画面の px の描く部品にする（w は絵の幅。置き場所は (0, 0)）。gloss は lumen の照りの濃さ（省くと出さない） */
+export function vialDrawList(scene: VialScene, pose: VialPose, colors: VialColors, tuning: Pick<VialTuning, 'blendSteps' | 'facetShade' | 'pieceScale'>, w: number, gloss = 0): DrawList {
   const px = w / 2
-  return placeDrawList(composeVial(scene, pose, colors, tuning, px), { ox: 0, oy: 0, scale: px })
+  return placeDrawList(composeVial(scene, pose, colors, tuning, px, gloss), { ox: 0, oy: 0, scale: px })
 }
 
 export type VialImageSpec = { scene: VialScene; w: number; pose?: VialPose }
 
 /**
  * 瓶を、1枚ずつの画像（PNG の data URL）にする。画面に出さない canvas を1つだけ作って、順に描く
- * （1つずつ作ると、ブラウザの WebGL の上限（16個ほど）にかかるため。gl/thumbs.ts と同じ）。WebGL が使えないときは null
+ * （1つずつ作ると、ブラウザの WebGL の上限（16個ほど）にかかるため。gl/thumbs.ts と同じ）。WebGL が使えないときは null。
+ * gloss は lumen の照りの濃さ（省く・0 のときは、今までの絵）
  */
-export function renderVials(specs: VialImageSpec[], tuning: Pick<VialTuning, 'blendSteps' | 'facetShade' | 'pieceScale'>, pixelRatio: number): string[] | null {
+export function renderVials(specs: VialImageSpec[], tuning: Pick<VialTuning, 'blendSteps' | 'facetShade' | 'pieceScale'>, pixelRatio: number, gloss = 0): string[] | null {
   if (specs.length === 0) return []
   const canvas = document.createElement('canvas')
   let view: VialView
@@ -184,7 +185,7 @@ export function renderVials(specs: VialImageSpec[], tuning: Pick<VialTuning, 'bl
   try {
     const colors = readVialColors()
     return specs.map((spec) => {
-      const list = vialDrawList(spec.scene, spec.pose ?? RESTING, colors, tuning, spec.w)
+      const list = vialDrawList(spec.scene, spec.pose ?? RESTING, colors, tuning, spec.w, gloss)
       view.render({ size: { w: spec.w, h: vialHeight(spec.w) }, pixelRatio, vials: [{ list }] })
       return canvas.toDataURL('image/png')
     })

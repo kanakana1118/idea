@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { renderVials, whenSettled } from '../gl/vial'
+import { useLumen } from '../lumen'
 import { reducedMotion } from '../motion'
 import type { Tuning } from '../tuning'
 import type { BottleChoice } from '../useIdea'
@@ -30,6 +31,7 @@ export function BottleDialog({ choice, tuning, colorsKey, onAnswer }: Props) {
   const [made, setMade] = useState<{ choice: BottleChoice; urls: string[] } | null>(null)
   const images = made && made.choice === shown ? made.urls : null
   const { attr, effect, vial } = tuning
+  const gloss = useLumen()?.gloss ?? 0 // lumen の瓶の照り（classic は 0＝今の絵）
 
   useEffect(() => {
     if (!choice) return
@@ -37,14 +39,14 @@ export function BottleDialog({ choice, tuning, colorsKey, onAnswer }: Props) {
     const stop = whenSettled(() => {
       if (cancelled) return
       const t = { attr, effect, vial }
-      const urls = renderVials(choice.options.map((b) => ({ scene: vialScene(choice.items, b, t), w: W })), vial, window.devicePixelRatio || 1)
+      const urls = renderVials(choice.options.map((b) => ({ scene: vialScene(choice.items, b, t), w: W })), vial, window.devicePixelRatio || 1, gloss)
       setMade(urls ? { choice, urls } : null)
     })
     return () => {
       cancelled = true
       stop()
     }
-  }, [choice, colorsKey, attr, effect, vial])
+  }, [choice, colorsKey, attr, effect, vial, gloss])
 
   const options = shown?.options ?? []
   const move = (e: React.KeyboardEvent<HTMLDivElement>) => {

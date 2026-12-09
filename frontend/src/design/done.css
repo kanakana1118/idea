@@ -1,1 +1,147 @@
-/* lumen の完成（D1〜D5） の規則。全部 :root[data-design='lumen'] で始める（中身は後の段） */
+/* lumen の完成（D1〜D5） の規則。全部 :root[data-design='lumen'] で始める（classic では何も当たらない）。
+   D1 の照りと液面の線・D5 の書き出しは、絵の中（vial.ts・export.ts）。ここは、棚の灯り（D2）・赤の入れ方（D3）・書体と余白と札（D4） */
+
+/* ---- D2 棚の瓶の灯り（components/ResultList.tsx）。瓶の後ろだけ。色と濃さは、瓶の色と bottleGlow から ResultList が決める ---- */
+:root[data-design='lumen'] .shelf-glow {
+  position: absolute;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  transition: transform 200ms var(--ease-emph);
+}
+
+/* 瓶に当てる・焦点を置くと、少し強まる（広がる） */
+:root[data-design='lumen'] .shelf-glow.lit {
+  transform: scale(1.6);
+}
+
+/* 灯りは、穴の中だけ（穴の下の板や、となりの段へはにじませない） */
+:root[data-design='lumen'] .shelf-holes {
+  overflow: hidden;
+}
+
+/* ---- D3 赤の入れ方。赤はワンポイント（封の輪は gl/seal.ts。形の窓の赤い縁は wipe.css） ---- */
+
+/* 完成品のページの題の前の、赤いひし形（8px） */
+:root[data-design='lumen'][data-stage='done'] .top .title::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 10px;
+  vertical-align: middle;
+  background: var(--red);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+/* 棚と完成品のページの見出しの下の、短い赤い線（幅 40px・1px・赤の 55%） */
+:root[data-design='lumen'] .results-head h1 {
+  position: relative;
+}
+
+:root[data-design='lumen'] .results-head h1::after,
+:root[data-design='lumen'] .result-panel h2:first-of-type::after {
+  content: '';
+  width: 40px;
+  height: 1px;
+  background: color-mix(in srgb, var(--red) 55%, transparent);
+}
+
+:root[data-design='lumen'] .results-head h1::after {
+  position: absolute;
+  left: 0;
+  bottom: -8px;
+}
+
+:root[data-design='lumen'] .result-panel h2:first-of-type::after {
+  display: block;
+  margin-top: 8px;
+}
+
+/* ---- D4 書体と余白・メモの線・標本の札 ---- */
+:root[data-design='lumen'] .results-head {
+  margin-bottom: 28px;
+}
+
+:root[data-design='lumen'] :is(.result-panel, .vial-panel) {
+  padding: 16px 14px;
+}
+
+:root[data-design='lumen'] .result-panel {
+  gap: 12px;
+}
+
+:root[data-design='lumen'] .result-panel li {
+  padding: 3px 0;
+}
+
+/* 日付は、右の標本の札に出す（左の欄では二重にしない） */
+:root[data-design='lumen'] .result-panel .result-date {
+  display: none;
+}
+
+/* メモは、左に細い線 */
+:root[data-design='lumen'] .result-memo-text {
+  padding-left: 10px;
+  border-left: 1px solid var(--hair);
+  line-height: 1.7;
+}
+
+:root[data-design='lumen'] .vial-panel {
+  gap: 14px;
+}
+
+/* 標本の札（瓶の下。角を切った札・細い線・右上に赤いひし形）。瓶の名前は、ここだけに出す */
+:root[data-design='lumen'] .specimen {
+  position: relative;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--hair);
+  border-radius: 10px;
+  corner-shape: bevel;
+  text-align: left;
+}
+
+:root[data-design='lumen'] .specimen-mark {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  width: 8px;
+  height: 8px;
+  background: var(--red);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+:root[data-design='lumen'] .specimen p {
+  margin: 0;
+}
+
+:root[data-design='lumen'] .specimen-title {
+  margin-right: 24px; /* 右上の赤いひし形をよける */
+  font-family: var(--font-display);
+  font-size: 15px;
+  letter-spacing: 0.04em;
+}
+
+/* 言葉の途中では折り返さない（「・」の次で折る） */
+:root[data-design='lumen'] .specimen-word {
+  display: inline-block;
+  overflow-wrap: anywhere;
+}
+
+:root[data-design='lumen'] :is(.specimen-date, .specimen-bottle) {
+  font-size: 11px;
+  color: var(--trail);
+}
+
+:root[data-design='lumen'] .specimen-date {
+  letter-spacing: 0.1em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-design='lumen'] .shelf-glow {
+    transition: none;
+  }
+}

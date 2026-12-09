@@ -7,7 +7,7 @@ import { FONT_FAMILY } from './gl/text'
 import { thumbScene, type Size } from './layout'
 import { glLook } from './stage'
 import { lumenOf, type Tuning } from './tuning'
-import { vialScene, type VialItem } from './vial'
+import { glowRgb, vialScene, type VialItem } from './vial'
 import type { Bottle } from './bottles'
 import { BOTTLE_LABEL } from './bottles'
 import type { PickItem } from './api'
@@ -96,6 +96,62 @@ const css = (name: string, fallback: string): string => {
   return `rgba(${Math.round(c.r * 255)}, ${Math.round(c.g * 255)}, ${Math.round(c.b * 255)}, ${c.a})`
 }
 
+/** 書き出しの飾り（lumen の D5）の位置。内側 28px と 36px に細い二重の枠、下のまん中に赤いひし形（14px） */
+const FRAME_OUTER = 28
+const FRAME_INNER = 36
+const DIAMOND = 14
+const FALLBACK_DISPLAY = "'Hiragino Mincho ProN', 'Yu Mincho', 'YuMincho', 'Noto Serif JP', serif"
+
+/** 明朝体の並び（画面の --font-display と同じ。読めなければ既定の並び） */
+const displayFont = (): string => getComputedStyle(document.documentElement).getPropertyValue('--font-display').trim() || FALLBACK_DISPLAY
+
+/** 小瓶の後ろの、瓶の色のやわらかい光（lumen の D5）。瓶の灯りのつまみ（bottleGlow）が 0 なら無し */
+function paintGlow(ctx: CanvasRenderingContext2D, box: Box, input: ExportInput, tuning: Tuning, strength: number): void {
+  if (strength <= 0) return
+  const c = glowRgb(input.items, tuning.attr.chroma)
+  const rgb = [c.r, c.g, c.b].map((v) => Math.round(v * 255)).join(', ')
+  const cx = box.x + box.w / 2
+  const cy = box.y + box.h * 0.58 // 液体のまん中あたり
+  const r = box.w * 1.05
+  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r)
+  g.addColorStop(0, `rgba(${rgb}, ${(0.5 * strength).toFixed(3)})`)
+  g.addColorStop(0.55, `rgba(${rgb}, ${(0.16 * strength).toFixed(3)})`)
+  g.addColorStop(1, `rgba(${rgb}, 0)`)
+  ctx.fillStyle = g
+  ctx.fillRect(cx - r, cy - r, r * 2, r * 2)
+}
+
+/** 絵の内側の二重の枠と、下のまん中の赤いひし形（lumen の D5）。ひし形のあたりは、枠の線を切って空ける */
+function paintFrame(ctx: CanvasRenderingContext2D, size: number): void {
+  const half = DIAMOND / 2 + 10 // 枠の線を切って空ける、ひし形のまわりの半分の幅
+  const mid = size / 2
+  ctx.lineWidth = 1
+  for (const [inset, alpha] of [[FRAME_OUTER, 0.34], [FRAME_INNER, 0.16]] as const) {
+    const c = readColor('--text', '#ece6e6')
+    ctx.strokeStyle = `rgba(${Math.round(c.r * 255)}, ${Math.round(c.g * 255)}, ${Math.round(c.b * 255)}, ${alpha})`
+    const a = inset + 0.5 // 1px の線を、画素の真ん中に置く
+    const b = size - inset - 0.5
+    ctx.beginPath()
+    ctx.moveTo(mid - half, b)
+    ctx.lineTo(a, b)
+    ctx.lineTo(a, a)
+    ctx.lineTo(b, a)
+    ctx.lineTo(b, b)
+    ctx.lineTo(mid + half, b)
+    ctx.stroke()
+  }
+  const cy = size - (FRAME_OUTER + FRAME_INNER) / 2 - 0.5
+  const d = DIAMOND / 2
+  ctx.fillStyle = css('--red', '#d8443a')
+  ctx.beginPath()
+  ctx.moveTo(mid, cy - d)
+  ctx.lineTo(mid + d, cy)
+  ctx.lineTo(mid, cy + d)
+  ctx.lineTo(mid - d, cy)
+  ctx.closePath()
+  ctx.fill()
+}
+
 const load = (src: string): Promise<HTMLImageElement> =>
   new Promise((resolve, reject) => {
     const img = new Image()
@@ -116,7 +172,9 @@ export async function renderExport(input: ExportInput, tuning: Tuning): Promise<
   ctx.fillRect(0, 0, L.size, L.size)
 
   const t = { attr: tuning.attr, effect: tuning.effect, vial: tuning.vial }
-  const bottle = renderVials([{ scene: vialScene(input.items, input.bottle, t), w: L.bottle.w }], tuning.vial, 1)
+  const lumen = lumenOf(tuning) // lumen のときだけ、瓶の照り・後ろの光・枠・明朝体（D1・D5）
+  if (lumen) paintGlow(ctx, L.bottle, input, tuning, lumen.bottleGlow)
+  const bottle = renderVials([{ scene: vialScene(input.items, input.bottle, t), w: L.bottle.w }], tuning.vial, 1, lumen?.gloss ?? 0)
   if (bottle) ctx.drawImage(await load(bottle[0]), L.bottle.x, L.bottle.y, L.bottle.w, L.bottle.h)
 
   const size: Size = { w: L.star.w, h: L.star.h }
@@ -134,13 +192,14 @@ export async function renderExport(input: ExportInput, tuning: Tuning): Promise<
   const T = L.text
   ctx.textBaseline = 'alphabetic'
   ctx.fillStyle = css('--text', '#ece6e6')
-  ctx.font = `700 ${T.startFont}px ${FONT_FAMILY}`
+  ctx.font = `700 ${T.startFont}px ${lumen ? displayFont() : FONT_FAMILY}`
   ctx.fillText(wrapLines(input.startWords.join('・'), T.maxW, 1, (s) => ctx.measureText(s).width)[0] ?? '', T.x, T.startY)
   ctx.font = `400 ${T.wordsFont}px ${FONT_FAMILY}`
   wrapLines(input.words.join('・'), T.maxW, T.wordsMaxLines, (s) => ctx.measureText(s).width).forEach((line, i) => ctx.fillText(line, T.x, T.wordsY + i * T.wordsLine))
   ctx.fillStyle = css('--trail', '#8a8284')
   ctx.font = `400 ${T.dateFont}px ${FONT_FAMILY}`
   ctx.fillText(formatDate(input.createdAt), T.x, T.dateY)
+  if (lumen) paintFrame(ctx, L.size)
   return canvas
 }
 

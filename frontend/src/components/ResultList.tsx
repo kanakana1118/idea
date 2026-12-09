@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { formatDate, type ResultSummary } from '../api'
+import { bottleShape } from '../bottles'
 import { decorItem } from '../decor'
 import { renderThumbs, whenSettled } from '../gl/thumbs'
 import { renderVials } from '../gl/vial'
@@ -9,7 +10,7 @@ import { BOARD_H, BOTTLE_H, BOTTLE_W, HOLE_GAP, HOLE_H, HOLE_W, holeShape, pickD
 import { glLook } from '../stage'
 import type { Tuning } from '../tuning'
 import { useLumen } from '../lumen'
-import { BOTTLE_LABEL, keptItems, vialScene } from '../vial'
+import { BOTTLE_LABEL, glowRgb, keptItems, vialScene } from '../vial'
 import { ShelfTooltip } from './ShelfTooltip'
 
 type Props = {
@@ -24,6 +25,9 @@ type Props = {
 const TIP_LEAVE_MS = 300 // 離れてから、ポップアップが消えるまで（M3 の 1.5 秒より短くした）
 const DECOR_PAD = 8
 const DECOR_MAX_SCALE = 1.7
+const GLOW_W = 150 // 瓶の灯り（lumen の D2）の大きさ（px）
+const GLOW_H = 170
+const GLOW_ALPHA = 0.7 // 灯りの濃さの元（× bottleGlow）
 
 type Hover = { id: number; anchor: Rect }
 
@@ -69,6 +73,7 @@ export function ResultList({ results, tuning, size, colorsKey, onOpen, onBack }:
   const { attr, effect, vial, cut } = tuning
   const lumen = useLumen()
   const look = useMemo(() => glLook(tuning.look, lumen, 'done'), [tuning.look, lumen])
+  const gloss = lumen?.gloss ?? 0 // 瓶の照り（classic は 0＝今の絵）
   useEffect(() => {
     if (!results || results.length === 0) return
     let cancelled = false
@@ -80,6 +85,7 @@ export function ResultList({ results, tuning, size, colorsKey, onOpen, onBack }:
         results.map((r) => ({ scene: vialScene(keptItems(r.words, r.attrs), r.bottle, t), w: BOTTLE_W })),
         vial,
         dpr,
+        gloss,
       )
       if (v) setBottles(new Map(results.map((r, i) => [r.id, v[i]])))
       const urls = renderThumbs(results.map((r) => thumbScene({ picks: r.picks, startWords: r.start_words, words: r.words, dotAlpha: cut.dotAlpha })), look)
@@ -89,7 +95,7 @@ export function ResultList({ results, tuning, size, colorsKey, onOpen, onBack }:
       cancelled = true
       stop()
     }
-  }, [results, attr, effect, vial, cut.dotAlpha, look, colorsKey])
+  }, [results, attr, effect, vial, cut.dotAlpha, look, colorsKey, gloss])
 
   useEffect(() => {
     if (!hover) return
@@ -118,6 +124,26 @@ export function ResultList({ results, tuning, size, colorsKey, onOpen, onBack }:
   const side = tuning.shelf.sideW
   const cellsW = cols * HOLE_W + (cols - 1) * HOLE_GAP
   const hovered = hover && results ? results.find((r) => r.id === hover.id) : undefined
+  // 瓶の灯り（lumen の D2）: 瓶の色（いちばん下の層）の、やわらかい光。瓶の後ろだけ。当てる・焦点を置くと強まる
+  const glowNode = (r: ResultSummary) => {
+    if (!lumen || lumen.bottleGlow <= 0) return null
+    const c = glowRgb(keptItems(r.words, r.attrs), attr.chroma)
+    const { liquid } = bottleShape(r.bottle)
+    const rgb = [c.r, c.g, c.b].map((v) => Math.round(v * 255)).join(' ')
+    return (
+      <div
+        className={hover?.id === r.id ? 'shelf-glow lit' : 'shelf-glow'}
+        style={{
+          background: `radial-gradient(closest-side, rgb(${rgb} / ${(GLOW_ALPHA * lumen.bottleGlow).toFixed(3)}), transparent)`,
+          left: HOLE_W / 2 - GLOW_W / 2,
+          top: hole.floorY - BOTTLE_H + ((liquid.bottom + liquid.top) / 2 / 3) * BOTTLE_H - GLOW_H / 2, // 瓶の液体のまん中あたり
+          width: GLOW_W,
+          height: GLOW_H,
+        }}
+        aria-hidden="true"
+      />
+    )
+  }
 
   return (
     <section className="results-screen" onScroll={() => setHover(null)}>
@@ -154,6 +180,7 @@ export function ResultList({ results, tuning, size, colorsKey, onOpen, onBack }:
                     </svg>
                     {cells.map((r, c) => (
                       <div className="shelf-cell" key={c} style={{ left: c * HOLE_W, width: HOLE_W, height: HOLE_H }}>
+                        {r && glowNode(r)}
                         {r && (
                           <button
                             type="button"

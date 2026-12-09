@@ -237,8 +237,56 @@ function liquidBands(layers: Layer[], bottom: number, top: number, surface: numb
     .filter((b) => b.ya < b.yb - 1e-6)
 }
 
-/** 小瓶を描く部品にする。px は、1単位が何 px か（線の太さを決める） */
-export function composeVial(scene: VialScene, pose: VialPose, colors: VialColors, tuning: Pick<VialTuning, 'blendSteps' | 'facetShade' | 'pieceScale'>, px: number): DrawList {
+/**
+ * 液体の色で灯るときの色（lumen の D2・D5）。いちばん下の層（語数が最も多い）の色。層が無い・属性の無い語の層（無彩色）なら、淡い白
+ */
+export function glowRgb(items: VialItem[], chroma: number): Rgb {
+  const layers = liquidLayers(items, chroma)
+  const neutral = neutralRgb(chroma)
+  const first = layers[0]
+  if (!first || (first.rgb.r === neutral.r && first.rgb.g === neutral.g && first.rgb.b === neutral.b)) return { r: 0.92, g: 0.92, b: 0.94 }
+  return first.rgb
+}
+
+const GLOSS_FROM = 0.12 // 照りの、胴の高さのどこから
+const GLOSS_TO = 0.62 // どこまで（上から）
+const GLOSS_GAP = 0.06 // 内側の幅の、壁から何割内側か
+const GLOSS_W = 0.05 // 照りの幅（内側の幅の何割か）
+const GLOSS_STEPS = 6
+
+/**
+ * 照り（lumen の D1）: 内側の左の壁に沿った、細い平行四辺形。胴（液体の底〜いっぱいの液面）の上から 12%〜62% の高さ。
+ * 壁の位置は widthAt で測るので、斜めの壁・曲がった壁にも沿う。ぼかさない。作れなければ null
+ */
+export function glossPoly(inner: Pt[][], liquid: { bottom: number; top: number }, px: number): Pt[] | null {
+  const H = liquid.bottom - liquid.top
+  const left: Pt[] = []
+  const right: Pt[] = []
+  for (let i = 0; i <= GLOSS_STEPS; i++) {
+    const y = liquid.top + (GLOSS_FROM + ((GLOSS_TO - GLOSS_FROM) * i) / GLOSS_STEPS) * H
+    let lo = Infinity
+    let hi = -Infinity
+    for (const poly of inner) {
+      const w = widthAt(poly, y)
+      if (w) {
+        lo = Math.min(lo, w[0])
+        hi = Math.max(hi, w[1])
+      }
+    }
+    if (!(hi > lo)) continue
+    const room = hi - lo
+    const xa = lo + GLOSS_GAP * room
+    left.push([xa, y])
+    right.push([xa + Math.max(GLOSS_W * room, 2.2 / px), y])
+  }
+  return left.length >= 2 ? [...left, ...right.reverse()] : null
+}
+
+/**
+ * 小瓶を描く部品にする。px は、1単位が何 px か（線の太さを決める）。
+ * gloss は lumen の照りの濃さ（0 または省くと、照りも液面の線も出さない＝今の絵のまま）
+ */
+export function composeVial(scene: VialScene, pose: VialPose, colors: VialColors, tuning: Pick<VialTuning, 'blendSteps' | 'facetShade' | 'pieceScale'>, px: number, gloss = 0): DrawList {
   const shape = bottleShape(scene.bottle)
   const alpha = pose.alpha ?? 1
   const w = lineWidth(px) / px // 単位に直した線の太さ
@@ -269,6 +317,10 @@ export function composeVial(scene: VialScene, pose: VialPose, colors: VialColors
   if (bands.length > 0) {
     const topRgb = bands[bands.length - 1].rgb
     list.contents.push({ pts: rect(bx0 - 0.1, surface, bx1 + 0.1, surface + 0.045), color: rgba(mix(topRgb, WHITE, 0.45), alpha), convex: true })
+    // lumen（D1）: 液面の 1px の線（液体の色を白へ寄せた色）
+    if (gloss > 0) {
+      list.contents.push({ pts: rect(bx0 - 0.1, surface, bx1 + 0.1, surface + 1 / px), color: rgba(mix(topRgb, WHITE, 0.78), Math.min(1, gloss * 1.6) * alpha), convex: true })
+    }
   }
 
   // 粒: 奥のものを先に。落ちている粒は、上から。丸 → 角は rounding（1＝丸い・0＝鋭い）
@@ -282,6 +334,16 @@ export function composeVial(scene: VialScene, pose: VialPose, colors: VialColors
     const r = p.r * tuning.pieceScale * (p.back ? 0.85 : 1)
     const base = p.back ? mix(p.rgb, BLACK, 0.25) : p.rgb
     pushPiece(list, p, { x: p.x, y }, r, base, rounding, shade, line, w, alpha)
+  }
+
+  // lumen（D1）: ガラスの照り。粒の上に重ねる（瓶の内側に切り抜かれる）
+  if (gloss > 0) {
+    const g = glossPoly(shape.inner, shape.liquid, px)
+    if (g) {
+      // 明るい面にしたいので、文字の色が暗い（純化の紙の地）ときは白にする
+      const lum = 0.299 * textRgb.r + 0.587 * textRgb.g + 0.114 * textRgb.b
+      list.contents.push({ pts: g, color: rgba(lum > 0.5 ? textRgb : WHITE, 0.55 * gloss * alpha) })
+    }
   }
 
   // 瓶: 外の線・内側の線（ガラスの厚み）・折れ目・栓・赤い飾り

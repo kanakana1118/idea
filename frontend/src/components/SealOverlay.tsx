@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { prepareSeal, sealView } from '../gl/seal'
 import { VialView, readVialColors } from '../gl/vial'
 import type { Size } from '../layout'
+import { useLumen } from '../lumen'
 import type { Tuning } from '../tuning'
 import type { Seal } from '../useIdea'
 
@@ -21,9 +22,10 @@ export function SealOverlay({ seal, tuning, size, onClosed, onEnd }: Props) {
   const rootRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const skip = useRef(false)
-  const latest = useRef({ tuning, size, onClosed, onEnd })
+  const lumen = useLumen() // lumen のときだけ、瓶の照りと封の輪（D1・D3）
+  const latest = useRef({ tuning, size, onClosed, onEnd, lumen })
   useEffect(() => {
-    latest.current = { tuning, size, onClosed, onEnd }
+    latest.current = { tuning, size, onClosed, onEnd, lumen }
   })
 
   useEffect(() => {
@@ -45,8 +47,8 @@ export function SealOverlay({ seal, tuning, size, onClosed, onEnd }: Props) {
     let frame = 0
 
     const draw = (t: number): boolean => {
-      const { tuning: tn, size: sz } = latest.current
-      const v = sealView(plan, t, sz, tn, readVialColors())
+      const { tuning: tn, size: sz, lumen: lm } = latest.current
+      const v = sealView(plan, t, sz, tn, readVialColors(), lm)
       view.render({ size: sz, pixelRatio: window.devicePixelRatio || 1, vials: v.vials, extra: v.extra })
       root.style.opacity = String(v.opacity)
       if (v.frame.red && !closed) {

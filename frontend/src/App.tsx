@@ -157,7 +157,10 @@ function App() {
     root.dataset.stage = stage
     if (mix === null) root.style.removeProperty('--refine-mix')
     else root.style.setProperty('--refine-mix', String(mix))
-    if (root.dataset.wipe !== undefined) return
+    if (root.dataset.wipe !== undefined) {
+      delete root.dataset.switching // 前の切り替えの途中なら、ここで終える（残ると、色の移りを待つ絵＝棚の瓶などが描かれない）
+      return
+    }
     root.dataset.switching = ''
     const timer = window.setTimeout(() => delete root.dataset.switching, STAGE_MS + 50)
     return () => window.clearTimeout(timer)
@@ -313,7 +316,7 @@ function App() {
               <ResultPanel result={idea.resultWork.result} favorites={idea.favoriteSet} onFavorite={idea.toggleFavorite} />
             )}
             {idea.resultWork.result && (
-              <VialPanel result={idea.resultWork.result} items={resultItems} tuning={tuning} colorsKey={colorsKey} busy={exporting} onSave={() => void savePicture()} onCopy={() => void copyText()} />
+              <VialPanel result={idea.resultWork.result} items={resultItems} startWords={idea.resultWork.start_words} tuning={tuning} colorsKey={colorsKey} busy={exporting} onSave={() => void savePicture()} onCopy={() => void copyText()} />
             )}
             {idea.resultMode === 'net' ? (
               <ZoomButtons
