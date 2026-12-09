@@ -144,7 +144,7 @@ CLAUDE.md        Claude Code 用（AGENTS.md を読み込む）
 GEMINI.md        Antigravity 用（計画の写し方と、Windows のセットアップへの案内）
 embedder/        言葉をベクトルにするサーバー（main.py。OpenAI 互換の /v1/embeddings）
 backend/         FastAPI（app/ ルート・DB（版と自動の移し方）・embedder 呼び出し・cos類似度・網を作る tree.py・ピックと削る picks.py・seed、data/ 語彙表と出典（NOTICE.md・licenses/ ライセンスの写し）、scripts/ 語彙表を作るスクリプトと属性の推定を比べる attr_eval.py、tests/（data/ はテスト用の語彙表））
-frontend/        React + TypeScript + Vite（src/api.ts 通信、layout.ts 網の配置・線の太さ・カメラの計算（虫眼鏡の置き場所・線の伸びの計算も）、stage.ts 画面モード、motion.ts 動きの数、tuning.json・tuning.ts 調整できる数と画面モードの色（デバッグ画面で変える）、useIdea.ts 状態と操作、first.ts 一人称のカメラと写し方、firstFx.ts 一人称のカテゴリの演出、entry.ts フラスコに入る演出、index.css 画面モードごとの角の丸み、gl/ Three.js で描く道具（view・text・lines・color・useGlView・vial・seal・polys）、vial.ts・bottles.ts・figures.ts・facets.ts 小瓶の計算、shelf.ts・decor.ts 棚、export.ts 書き出し、md.ts・md-jsx.d.ts・icons.tsx Material Web、NOTICE.md・licenses/ frontend のライセンス、design/・lumen.ts・wipe.ts・dial.ts・backdrop.ts デザイン案 lumen（案）、components/ 部品）
+frontend/        React + TypeScript + Vite（src/api.ts 通信、layout.ts 網の配置・線の太さ・カメラの計算（虫眼鏡の置き場所・線の伸びの計算も）、stage.ts 画面モード、motion.ts 動きの数、tuning.json・tuning.ts 調整できる数と画面モードの色（デバッグ画面で変える）、useIdea.ts 状態と操作、first.ts 一人称のカメラと写し方、firstFx.ts 一人称のカテゴリの演出、entry.ts フラスコに入る演出、index.css 画面モードごとの角の丸み、gl/ Three.js で描く道具（view・text・lines・color・useGlView・vial・seal・polys）、vial.ts・bottles.ts・figures.ts・facets.ts 小瓶の計算、shelf.ts・decor.ts 棚、export.ts 書き出し、md.ts・md-jsx.d.ts・icons.tsx Material Web、NOTICE.md・licenses/ frontend のライセンス、design/・lumen.ts・wipe.ts・dial.ts・dialDots.ts・backdrop.ts・settle.ts デザイン案 lumen（案）、components/ 部品）
 local/           このPCだけに置くもの（デザインのイメージ図など。`.gitignore` で共有しない。無くても動く）
 prototypes/      過去の試作の丸ごとの写し（000-hello/・001-ui-proposal/。直さない。動かし方は中の README）
 docs/
@@ -212,6 +212,8 @@ PR を出したとき・PR に push したときに、GitHub がテストとビ�
   - 段階を、色が混ざる 0.6 秒の途中でもう一度替えると、`<html data-switching>` が残り、色の移りを待つ絵（棚の瓶など）が描かれなくなることがあった。形の窓を出すときに `data-switching` を外すようにした（`App.tsx`）
   - CSS の規則の強さ: 案の「ガラスの板」の規則は `:is(.panel:not(.debug-panel), …)` なので、クラス2つ分の強さがある。板の地を部品ごとに変えるときは、`.panel.部品名` のように同じ強さ以上で書く
   - 019 掛け合わせ（案）: `POST /api/blend`（`backend/app/blend.py`。DB の形は変えない・embedder は呼ばない）と、棚の「掛け合わせる」。演出は仮
+  - 小瓶の粒の置き方（案の D6。`settle.ts`）: 今までの置き方（016。高さは選んだ順の段・横は乱数）は、ほかの粒も瓶の壁の形も見ていないので、数えると、粒 2,030 個のうち 257 個がガラスの線の外に出て、745 組が重なっていた（瓶 14 種類 × 1〜10語）。案では、粒を1つずつ落として、いちばん低く落ち着ける所に置く（壁から出ない・同じ段は重ならない）。瓶ごとに「壁までの距離の表」を1回作っておくと、10語を積むのが 1ms ほどで済む。`tuning.json` の `lumen.settle` を 0 にすると、今までの置き方に戻る
+  - 最初の語の形（矢・家など）とほかの粒の間合いは、円で近似すると、細い形に粒が食い込んで見えた。形の多角形までの距離で見るようにした
   - 撮影: ヘッドレス Chrome を何度も動かすと、OS のスワップ（メモリの足りない分をディスクに逃がす場所）が増えて、ディスクの空きが 0.1GB まで減ることがあった（時間がたつと戻る）。場面を選んで、少しずつ撮る
   - 見つけた不具合（`classic`。直していない）: 準備の画面で絞り込みを開くと、上が切れて戻れない（[docs/tasks.md](docs/tasks.md) の「バグ」）
 - 018 準備画面の絞り込み（2026-11-29。Mac・M1）
