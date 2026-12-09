@@ -8,6 +8,13 @@ export const FONT_FAMILY = 'system-ui, sans-serif'
 
 const PAD = 4 // 文字のまわりの余白（px）
 const HALO_WIDTH = 3 // 輪郭光の太さ（px。文字の縁から、外へ半分ずつ）
+// 光（light）の文字の縁: 文字の縁から外への広がり（px。文字の大きさ 14 のとき）と、その濃さ。外から内へ重ねる（外ほど淡い）
+const EDGE_STEPS: [number, number][] = [
+  [3, 0.3],
+  [2, 0.65],
+  [1, 1],
+]
+const EDGE_PAD = 6 // 縁の絵の余白（px。文字の絵の余白に足す）
 
 export type TextImage = { texture: CanvasTexture; w: number; h: number } // w, h は CSS の px
 
@@ -66,6 +73,65 @@ export class TextImages {
         }
         ctx.putImageData(img, 0, 0)
       }
+    }
+    const texture = new CanvasTexture(canvas)
+    texture.colorSpace = SRGBColorSpace
+    texture.minFilter = LinearFilter
+    texture.generateMipmaps = false
+    const image = { texture, w: wPx / dpr, h: hPx / dpr }
+    this.cache.set(key, image)
+    return image
+  }
+
+  /**
+   * 光（light）の文字の縁の絵: 文字を少し太らせて、外へやわらかく薄れる形（文字の中も塗る）。地図の地名の縁のように、
+   * 文字の下に敷いて、重なる線から字の形を守る。絵は、文字の絵より一回り大きい（中心は同じ）。言葉ごとに1回だけ作る
+   */
+  edge(text: string, font: number, bold: boolean, dpr: number): TextImage {
+    const key = `${dpr}|e|${bold ? 'b' : 'n'}|${font}|${text}`
+    const hit = this.cache.get(key)
+    if (hit) return hit
+    const css = `${bold ? '700 ' : ''}${font}px ${FONT_FAMILY}`
+    let width = font * [...text].length
+    if (this.measure) {
+      this.measure.font = css
+      width = this.measure.measureText(text).width
+    }
+    const evenPx = (cssPx: number) => Math.ceil(cssPx * dpr / 2) * 2
+    const wPx = evenPx(width + (PAD + EDGE_PAD) * 2)
+    const hPx = evenPx(font * 1.4 + PAD + EDGE_PAD * 2)
+    const canvas = document.createElement('canvas')
+    canvas.width = wPx
+    canvas.height = hPx
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    if (ctx) {
+      // 黒の地に、広い縁（淡い灰）から狭い縁（白）へ、塗りつぶして重ねる（重なった所は、内側の濃さになる）。最後に、明るさを濃さ（alpha）にする
+      ctx.fillStyle = '#000'
+      ctx.fillRect(0, 0, wPx, hPx)
+      ctx.scale(dpr, dpr)
+      ctx.font = css
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.lineJoin = 'round'
+      const k = Math.min(1.5, Math.max(1, font / 14)) // 大きい文字（現在地・始まりの言葉）は、縁も少し広い
+      const x = wPx / dpr / 2
+      const y = hPx / dpr / 2
+      for (const [reach, alpha] of EDGE_STEPS) {
+        const v = Math.round(alpha * 255)
+        ctx.strokeStyle = `rgb(${v}, ${v}, ${v})`
+        ctx.lineWidth = reach * 2 * k
+        ctx.strokeText(text, x, y)
+      }
+      ctx.fillStyle = '#fff'
+      ctx.fillText(text, x, y)
+      const img = ctx.getImageData(0, 0, wPx, hPx)
+      for (let i = 0; i < img.data.length; i += 4) {
+        img.data[i + 3] = img.data[i]
+        img.data[i] = 255
+        img.data[i + 1] = 255
+        img.data[i + 2] = 255
+      }
+      ctx.putImageData(img, 0, 0)
     }
     const texture = new CanvasTexture(canvas)
     texture.colorSpace = SRGBColorSpace

@@ -37,7 +37,7 @@ import type { GlLook } from '../stage'
 import { DOT_RADIUS, TAG_H, TAG_STRING, TAG_W, toScreen, wordSize, type Camera, type DotDraw, type LabelDraw, type Point, type Size, type TagDraw } from '../layout'
 import { readColor, type Rgba } from './color'
 import { disposeFillObject, makeFillObject, styleFillObject, type FillBatch, type FillObject } from './fills'
-import { brightness, horizonY, lightBlend } from './light'
+import { brightness, eraseBlend, horizonY, lightBlend } from './light'
 import { disposeLineObject, makeLineObject, makeShadow, styleLineObject, type LightLine, type LineBatch, type LineColor, type LineObject } from './lines'
 import { PolyLayer } from './polys'
 import { TextImages } from './text'
@@ -64,6 +64,7 @@ const ORDER_FILLS = 40000 // 辿った線の炎（塗りつぶし）は、止め
 const ORDER_GROW = 50000 // 動いている線（伸びている線・動いている辿った線）は、ほかの線より上
 const ORDER_AURA = 80000 // 光（light）の、現在地の光・地平線の光は、いちばん下
 const ORDER_GLOW = 90000 // ピックした語のまわりの光は、点の下
+const ORDER_EDGE = 95000 // 光（light）の文字の縁は、線・にじみ・まわりの光の上、点・文字の下
 const ORDER_DOT_HALO = 99999 // 背景に沈む点の淡い輪
 const ORDER_DOTS = 100000
 const ORDER_PARTICLES = 120000 // 粒子は、点の上・荷札の下
@@ -107,7 +108,8 @@ const LIGHT_ARRIVE_SIZE = 0.6 // 着いたとき、大きさが 1.6 倍から落
 const LIGHT_ARRIVE_ALPHA = 1 // 着いたとき、強さが 2 倍から落ち着く
 const LIGHT_HORIZON_W = 1.4 // 地平線の光の幅（画面の幅の倍）
 const LIGHT_HORIZON_H = 160 // 地平線の光の高さ（px）
-const LIGHT_HORIZON_ALPHA = 0.07 // 地平線の光の強さ（× horizon）
+const LIGHT_HORIZON_ALPHA = 0.18 // 地平線の光の強さ（× horizon。初期値の 0.5 で「言われれば分かる」くらい）
+const LIGHT_EDGE_ALPHA = 1 // 文字の縁の濃さ（いちばん内側。下の線を消す量）
 const LIGHT_TEXT_MIN = 0.45 // 暗くした文字の濃さの下限（地の色との差を保つ。読めること）
 const LIGHT_DOT_MIN = 0.2 // 暗くした点の濃さの下限
 
@@ -720,7 +722,8 @@ export class GlView {
     // 光: 言葉の濃さに、遠さ・ランタンの明るさを掛ける（文字・点は、読めるように下限つき）。元の配列は変えない
     const shownLabels = light ? labels.map((l) => ({ ...l, alpha: l.alpha * Math.max(LIGHT_TEXT_MIN, dimOf(l.sx, l.sy, l.text)) })) : labels
     const shownDots = light ? dots.map((d) => ({ ...d, alpha: d.alpha * Math.max(LIGHT_DOT_MIN, dimOf(d.sx, d.sy, d.text)) })) : dots
-    this.drawLabels(shownLabels, attr, sinks)
+    // 光: 文字の縁（下の線・にじみを消して、地を見せる）。濃さは、暗くする前の言葉の濃さ（遠さ・ランタンでは落とさない。一人称の地平線のフェードには従う）
+    this.drawLabels(shownLabels, attr, sinks, light ? labels.map((l) => l.alpha * LIGHT_EDGE_ALPHA) : null)
     // ピックした語（文字・点）のまわりの光
     const glows: { sx: number; sy: number; w: number; h: number; color: Rgb }[] = []
     if (light) {
@@ -818,7 +821,8 @@ export class GlView {
     this.renderer.render(this.screen, this.screenCam)
   }
 
-  private drawLabels(labels: LabelDraw[], attr: AttrTuning | undefined, sinks: (c: Rgb | null | undefined) => c is Rgb) {
+  /** edges は、文字の縁の濃さ（labels と同じ順。光のときだけ。null なら縁は無し） */
+  private drawLabels(labels: LabelDraw[], attr: AttrTuning | undefined, sinks: (c: Rgb | null | undefined) => c is Rgb, edges: number[] | null = null) {
     for (const t of this.textMeshes.values()) t.mesh.visible = false
     const colors = new Map<WordColor, Rgba>()
     const n = labels.length
@@ -833,6 +837,15 @@ export class GlView {
       const x = Math.round(l.sx * this.dpr) / this.dpr // 画面の画素に合わせる（文字がにじまないように）
       const y = -Math.round(l.sy * this.dpr) / this.dpr
       const k = l.scale ?? 1 // 大きさの倍率（一人称）
+      if (edges && edges[i] > 0) {
+        const edge = this.texts.edge(l.text, l.font, l.bold, this.dpr)
+        const mesh = this.textMesh(`e|${l.bold ? 'b' : 'n'}|${l.font}|${l.text}`, edge, true)
+        mesh.visible = true
+        mesh.renderOrder = ORDER_EDGE
+        mesh.position.set(x, y, 0)
+        mesh.scale.set(edge.w * k, edge.h * k, 1)
+        mesh.material.opacity = Math.min(1, edges[i])
+      }
       // 背景に沈む色の文字には、細い輪郭光を後ろに付ける
       if (attr && sinks(l.tint)) {
         const halo = this.texts.get(l.text, l.font, l.bold, this.dpr, false, true)
@@ -853,14 +866,13 @@ export class GlView {
     })
   }
 
-  /** 文字の絵の板（キーごとに作って使い回す） */
-  private textMesh(key: string, image: { texture: CanvasTexture; w: number; h: number }): Mesh<PlaneGeometry, MeshBasicMaterial> {
+  /** 文字の絵の板（キーごとに作って使い回す）。erase は、下に描いたものを消す重ね方（光の文字の縁） */
+  private textMesh(key: string, image: { texture: CanvasTexture; w: number; h: number }, erase = false): Mesh<PlaneGeometry, MeshBasicMaterial> {
     let t = this.textMeshes.get(key)
     if (!t) {
-      const mesh = new Mesh(
-        this.plane,
-        new MeshBasicMaterial({ map: image.texture, transparent: true, depthTest: false, depthWrite: false }),
-      )
+      const material = new MeshBasicMaterial({ map: image.texture, transparent: true, depthTest: false, depthWrite: false })
+      if (erase) eraseBlend(material)
+      const mesh = new Mesh(this.plane, material)
       mesh.frustumCulled = false
       mesh.scale.set(image.w, image.h, 1)
       this.screen.add(mesh)
