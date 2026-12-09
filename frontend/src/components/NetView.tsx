@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { attrRgb } from '../attrColor'
 import { firstView, project3, roadGroups } from '../first'
-import { fxElements, fxPolys, fxSchedule, type FxElement } from '../firstFx'
+import { FX_LIGHT_ALPHA, FX_TRAIL, FX_TRAIL_ALPHA, FX_TRAIL_STEP, fxElements, fxLightElements, fxLightPolys, fxPolys, fxSchedule, type FxElement } from '../firstFx'
 import { mix, WHITE, type Poly } from '../facets'
 import { effectFills, effectSegments, elementOf, particleColor, particleDraws, tintedFills, tintedGroups, type Fill, type ParticleCenter } from '../effects'
 import {
@@ -20,6 +20,7 @@ import {
 } from '../layout'
 import type { FillBatch } from '../gl/fills'
 import type { LineBatch } from '../gl/lines'
+import type { FxGlowItem } from '../gl/view'
 import { readColor } from '../gl/color'
 import { useGlView } from '../gl/useGlView'
 import { useLumen } from '../lumen'
@@ -278,6 +279,9 @@ export function NetView({ idea, size, colorsKey, hint, onHint, leaving = false }
     // カテゴリの演出（一人称だけ）: 現在地ごとの流れ（fxSchedule）の、今出ている演出。色はその語の属性の色（小瓶の粒と同じ決め方。無ければ --accent）。
     // 全部を1回の fxPolys にまとめる（奥行きの順に重ねるため）
     let fxDraw: Poly[] | undefined
+    let fxGlows: FxGlowItem[] | undefined
+    let fxRings: FxGlowItem[] | undefined
+    let fxFronts: FxGlowItem[] | undefined
     if (view3 && fxRuns.length > 0) {
       const accent = readColor('--accent', '#aab0c8')
       const elements: FxElement[] = []
@@ -292,17 +296,40 @@ export function NetView({ idea, size, colorsKey, hint, onHint, leaving = false }
           active++
           const rgb = attrRgb(attrsByWord.get(show.word), attrTuning.chroma)
           const color = rgb ? mix(rgb, WHITE, vialTuning.pieceLighten) : { r: accent.r, g: accent.g, b: accent.b }
-          for (const e of fxElements(show.category, show.seed, sec - show.start, { x: tg.x, y: tg.y, yaw: run.yaw }, ft)) elements.push({ ...e, color })
+          const anchor = { x: tg.x, y: tg.y, yaw: run.yaw }
+          if (!lightOn) {
+            for (const e of fxElements(show.category, show.seed, sec - show.start, anchor, ft)) elements.push({ ...e, color })
+            continue
+          }
+          // 光: 足し合わせ・後ろの光・個別の光。動くカテゴリは、40ms おきの前の時刻の形を、lumen.trail 個、だんだん薄く重ねる（光は本体だけ）
+          const own = sec - show.start
+          for (const e of fxLightElements(show.category, show.seed, own, anchor, ft, look.lumen.glow)) elements.push({ ...e, color })
+          if (FX_TRAIL.has(show.category)) {
+            for (let k = 1; k <= Math.round(look.lumen.trail) && own - k * FX_TRAIL_STEP >= 0; k++) {
+              const fade = FX_TRAIL_ALPHA[Math.min(k, FX_TRAIL_ALPHA.length) - 1]
+              for (const e of fxLightElements(show.category, show.seed, own - k * FX_TRAIL_STEP, anchor, ft, 0)) elements.push({ ...e, glows: undefined, noEdge: true, alpha: e.alpha * fade, color })
+            }
+          }
         }
         if (run.stopAt !== undefined && active === 0) dropFxRun(run.id) // 進んだあとの流れは、出ている演出が全部終わったら外す
       }
-      if (elements.length > 0) fxDraw = fxPolys(elements, view3, { r: 1, g: 1, b: 1 }, vialTuning.facetShade, ft.fxAlpha * vanish)
+      if (elements.length > 0) {
+        if (lightOn) {
+          const lit = fxLightPolys(elements, view3, { r: 1, g: 1, b: 1 }, vialTuning.facetShade, ft.fxAlpha * FX_LIGHT_ALPHA * vanish, look.lumen.glow * vanish)
+          fxDraw = lit.polys
+          fxGlows = lit.glows
+          fxRings = lit.rings
+          fxFronts = lit.fronts
+        } else {
+          fxDraw = fxPolys(elements, view3, { r: 1, g: 1, b: 1 }, vialTuning.facetShade, ft.fxAlpha * vanish)
+        }
+      }
       more = true
     }
     const light = lightOn ? { at: first ? null : currentAt, length: FIRST_LENGTH, arrive, lit: first ? null : (lantern?.lit ?? null) } : undefined
     const labels = vanish < 1 ? plan.labels.map((l) => (keepWords.has(l.text) ? l : { ...l, alpha: l.alpha * vanish })) : plan.labels
     const dots = vanish < 1 ? plan.dots.map((d) => (d.text !== undefined && keepWords.has(d.text) ? d : { ...d, alpha: d.alpha * vanish })) : plan.dots
-    view.render({ size, camera, view3: view3 ?? undefined, labels, dots, tags: plan.tags, attr: attrTuning, particles, fx: fxDraw, light, lineFade: vanish })
+    view.render({ size, camera, view3: view3 ?? undefined, labels, dots, tags: plan.tags, attr: attrTuning, particles, fx: fxDraw, fxGlows, fxRings, fxFronts, light, lineFade: vanish })
     return more
   })
 
