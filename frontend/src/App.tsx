@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { BottleDialog } from './components/BottleDialog'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { CutList } from './components/CutList'
@@ -26,6 +26,7 @@ import { keptItems } from './vial'
 import { CUT_BOTTOM, CUT_TOP, PANEL_W } from './layout'
 import { LumenContext } from './lumen'
 import { STAGE_MS } from './motion'
+import { runWipe, trackWipeOrigin } from './wipe'
 import { refineMix, stageOf } from './stage'
 import { COLOR_STYLE_ID, FILE_TUNING, lumenOf, stageCss, type Tuning } from './tuning'
 import {
@@ -149,15 +150,32 @@ function App() {
   // 切り替わった直後の STAGE_MS のあいだだけ data-switching を付けて、滑らかに移す
   const stage = stageOf(idea.screen)
   const mix = stage === 'refine' ? refineMix(idea.cutTotal, idea.remaining) : null
-  useEffect(() => {
+  // 形の窓（C6）の中では、flushSync の中で（次の画面の絵が撮られる前に）data-stage が替わっている必要があるので、useLayoutEffect。
+  // 窓を出している間（data-wipe）は、色が混ざる切り替え（data-switching）を付けない
+  useLayoutEffect(() => {
     const root = document.documentElement
     root.dataset.stage = stage
     if (mix === null) root.style.removeProperty('--refine-mix')
     else root.style.setProperty('--refine-mix', String(mix))
+    if (root.dataset.wipe !== undefined) return
     root.dataset.switching = ''
     const timer = window.setTimeout(() => delete root.dataset.switching, STAGE_MS + 50)
     return () => window.clearTimeout(timer)
   }, [stage, mix])
+
+  // 形の窓（C6）: 段階が変わる操作を包む。出さないとき（classic・wipeMs が 0・動きを減らす設定・使えないブラウザ）は、操作をそのまま。
+  // フラスコに入る演出・密閉の演出が出ている間も、重ねない。slow は長さの倍率（棚の開け閉めは 0.75）。行き先の段階は、操作のあとの data-stage から取る
+  const wipeMs = lumen ? lumen.wipeMs : 0
+  const wipeBusy = idea.entry !== null || idea.seal !== null
+  const lumenOn = lumen !== null
+  useEffect(() => (lumenOn ? trackWipeOrigin() : undefined), [lumenOn])
+  const wipe = useCallback(
+    (op: () => void, slow = 1) => {
+      if (wipeMs <= 0 || wipeBusy) op()
+      else runWipe(op, wipeMs * slow)
+    },
+    [wipeMs, wipeBusy],
+  )
 
   // 知らせ（M3 の snackbar は同時に1つ。エラーなどの知らせを優先し、なければ「全部外す」の元に戻す）
   // 純化の背景の、星座を置く四角（CutView と同じ場所）
@@ -182,7 +200,7 @@ function App() {
           {idea.screen === 'net' && idea.work ? (
             <>
               <p className="title">{idea.work.start_words.join('・')}</p>
-              <md-text-button onClick={idea.restart}>
+              <md-text-button onClick={() => wipe(idea.restart)}>
                 <md-icon slot="icon">
                   <BackIcon />
                 </md-icon>
@@ -193,7 +211,7 @@ function App() {
           {idea.screen === 'cut' && idea.work ? (
             <>
               <p className="title">{idea.work.start_words.join('・')}</p>
-              <md-text-button onClick={idea.backToNet}>
+              <md-text-button onClick={() => wipe(idea.backToNet)}>
                 <md-icon slot="icon">
                   <BackIcon />
                 </md-icon>
@@ -222,7 +240,7 @@ function App() {
             </>
           ) : null}
           {idea.screen !== 'results' && idea.screen !== 'result' && (
-            <md-text-button onClick={idea.openResults}>
+            <md-text-button onClick={() => wipe(idea.openResults, 0.75)}>
               <md-icon slot="icon">
                 <ShelvesIcon />
               </md-icon>
@@ -267,7 +285,7 @@ function App() {
         )}
         {idea.screen === 'net' && (
           <>
-            <PickList picks={idea.picks} onRemove={idea.removePick} onClear={() => void idea.clearPicks()} onCut={idea.goCut} hint={hint} onHint={setHint} />
+            <PickList picks={idea.picks} onRemove={idea.removePick} onClear={() => void idea.clearPicks()} onCut={() => wipe(idea.goCut)} glows={cutGlows} hint={hint} onHint={setHint} />
             <ZoomButtons
               left
               first={idea.viewMode === 'first'}
@@ -286,7 +304,7 @@ function App() {
             size={size}
             colorsKey={colorsKey}
             onOpen={(id) => void idea.openResult(id)}
-            onBack={idea.closeResults}
+            onBack={() => wipe(idea.closeResults, 0.75)}
           />
         )}
         {idea.screen === 'result' && idea.resultWork && (

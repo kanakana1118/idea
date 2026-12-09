@@ -1,1 +1,28 @@
-/* lumen の画面の切り替え「形の窓」（C6）の規則。全部 :root[data-design='lumen'] で始める（中身は後の段） */
+/* lumen の画面の切り替え「形の窓」（C6）の規則。全部 :root[data-design='lumen'] で始める。
+   窓の動きは wipe.ts が付ける（clip-path）。ここでは、ブラウザが初めから付ける前後の絵の動き（クロスフェード）を止める。
+   窓を出している間だけ <html data-wipe> が付く */
+
+/* 前の絵は動かさず、次の絵は初めから全部の濃さで（窓の形に切り取られて見える）。重ねは足し算ではなく、ふつうの重ね */
+:root[data-design='lumen'][data-wipe]::view-transition-group(root),
+:root[data-design='lumen'][data-wipe]::view-transition-old(root),
+:root[data-design='lumen'][data-wipe]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* 窓の縁の線（画面いっぱいの SVG。窓の絵の上に、別に撮られて出る） */
+:root[data-design='lumen'] .wipe-edge {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  view-transition-name: wipe-edge;
+}
+
+:root[data-design='lumen'][data-wipe]::view-transition-group(wipe-edge),
+:root[data-design='lumen'][data-wipe]::view-transition-image-pair(wipe-edge),
+:root[data-design='lumen'][data-wipe]::view-transition-new(wipe-edge) {
+  animation: none;
+  mix-blend-mode: normal;
+}

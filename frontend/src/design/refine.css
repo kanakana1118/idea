@@ -1,1 +1,86 @@
-/* lumen の純化（R0〜R5） の規則。全部 :root[data-design='lumen'] で始める（中身は後の段） */
+/* lumen の純化（R0〜R5） の規則。全部 :root[data-design='lumen'] で始める */
+
+/* ---- R4 数と理由（components/CutList.tsx・CountPips.tsx・MemoPanel.tsx） ---- */
+/* 大きい数字（明朝 40px）＋「/ 10語」（12px） */
+:root[data-design='lumen'] .cut-list .cut-count {
+  display: flex;
+  align-items: baseline;
+}
+
+:root[data-design='lumen'] .cut-list .cut-count strong {
+  margin-right: 0;
+  font-family: var(--font-display);
+  font-size: 40px;
+  font-weight: 400;
+  line-height: 1.1;
+  letter-spacing: 0.04em;
+}
+
+:root[data-design='lumen'] .cut-list .cut-max {
+  font-size: 12px;
+  color: color-mix(in srgb, var(--text) 70%, transparent);
+  white-space: pre;
+}
+
+/* 六角形の粒 10個。残す数だけ塗る（var(--accent)）、残りは輪郭だけ。11語以上は、10個とも var(--bad) の輪郭で、右に「+k」 */
+:root[data-design='lumen'] .count-pips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+:root[data-design='lumen'] .hex {
+  display: block;
+  flex: none;
+}
+
+:root[data-design='lumen'] .hex polygon {
+  fill: transparent;
+  stroke: color-mix(in srgb, var(--text) 45%, transparent);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+:root[data-design='lumen'] .hex.on polygon {
+  fill: var(--accent);
+  stroke: var(--accent);
+}
+
+:root[data-design='lumen'] .hex.over polygon {
+  stroke: var(--bad);
+}
+
+:root[data-design='lumen'] .count-over {
+  margin-left: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--bad);
+}
+
+/* 一覧の行: 頭に小さな六角形。行の地（絵の側から当てたとき・行に当てたとき） */
+:root[data-design='lumen'] .cut-list li {
+  border-radius: 8px;
+}
+
+:root[data-design='lumen'] .cut-list li.hinted {
+  background: var(--hair);
+}
+
+:root[data-design='lumen'] .cut-list li > button:first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 右の欄: 押せない理由を1行。「完成」は欄の幅いっぱい */
+:root[data-design='lumen'] .complete-reason {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--bad);
+}
+
+:root[data-design='lumen'] .memo-panel > md-filled-button {
+  align-self: stretch;
+}
