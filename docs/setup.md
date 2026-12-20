@@ -35,7 +35,7 @@ cd ../frontend && npm install
 
 設定を変えたいときだけ、各フォルダの `.env.example` を `.env` にコピーして直す（`.env` はコミットしない）。
 
-語彙表（`vocab_common.csv` のよく使う語 19,167語と、`vocab.csv` の200語。合わせて19,217語）の読み込み（embedder を起動してから。何度やっても同じ結果になり、ベクトルが無い言葉だけ作る）。時間の目安は、Mac で約1分14秒、Windows で約5分（4分57秒。記録は [docs/machines.md](machines.md)）:
+語彙表（`vocab_common.csv` のよく使う語 19,167語と、`vocab.csv` の517語。合わせて19,293語）の読み込み（embedder を起動してから。何度やっても同じ結果になり、ベクトルが無い言葉だけ作る）。時間の目安は、Mac で約1分14秒、Windows で約5分（4分57秒。記録は [docs/machines.md](machines.md)）:
 
 ```sh
 cd backend && uv run python -m app.seed
