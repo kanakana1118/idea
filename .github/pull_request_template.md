@@ -7,7 +7,7 @@
 - [ ] 仕様書どおりか（完成の条件のチェックを付けた）
 - [ ] `cd backend && uv run pytest` が通る
 - [ ] `cd frontend && npm run lint && npm run build` が通る
-- [ ] README（準備・起動・フォルダ構成・進み具合・メモ）を直した
+- [ ] `docs/progress.md`（進み具合）・`docs/notes.md`（メモ）・`docs/setup.md`（準備・起動・フォルダ構成）を直した。README（外の人向け）は、概要・構成・今後の展望が変わったときだけ直す
 - [ ] ルールファイル（AGENTS.md・CLAUDE.md・GEMINI.md）を直した。直したなら整えて、文字数が目安に収まっている（AGENTS.md 8,000字、ほかは各2,000字）
 - [ ] `docs/worklog.md` に、今回の分（誰が・何をしたか）を書いた
 - [ ] 個人情報（本名・メールアドレス・自分のPCのフォルダの場所）が入っていない

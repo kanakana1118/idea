@@ -35,7 +35,7 @@
 ### 更新
 
 - EDRDG のライセンス（第4条）は、JMdict のデータを使うソフトに、最新版へ定期的に更新する手順を求めている
-- 手順: 新しい `jmdict-eng-*.json.zip` を `backend/data/raw/` に置き、`build_common_vocab.py` を動かし直す（一番新しいファイルが使われる）。語彙表が変わったら、DB を作り直す（README の「DB の作り直し」）
+- 手順: 新しい `jmdict-eng-*.json.zip` を `backend/data/raw/` に置き、`build_common_vocab.py` を動かし直す（一番新しいファイルが使われる）。語彙表が変わったら、DB を作り直す（`docs/setup.md` の「DB の作り直し」）
 - `vocab.csv` は人が属性を付けたので、`sample_jmdict.py` は動かし直さない（上書きで属性が消える）。JMdict が更新されても、200語はそのまま使う
 - 全部の語（約17万語）にしたら、更新の頻度を決めて定期的に更新する（`docs/tasks.md`）
 
