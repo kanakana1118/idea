@@ -15,6 +15,7 @@
   - 選び方（`vocab_common.csv`）: 整えた後の語のうち、よく使う語の印（`common`）が付いた全部。`backend/scripts/build_common_vocab.py`（整え方は `sample_jmdict.py` と同じ）
   - 選び方（`vocab.csv`）: `backend/scripts/sample_jmdict.py`（種 20261110）
   - `stage1_drafts.csv`・`relabel40.csv`（追加で属性を付ける語の下書きと、付け直しの表）も同じ JMdict の語で、同じ扱い（CC BY-SA 4.0）。段1の317語（もとは `stage1.csv`）は、2026-11-29 に `vocab.csv` の末尾にまとめた（`stage1.csv` は消した）ので、`vocab.csv` と同じ扱い。選び方は `backend/scripts/stage1_words.py`（種 20261122。整え方は `sample_jmdict.py` と同じ）。属性の下書きは Claude（AI）が付けたもの
+  - `category_drafts.csv`・`field_drafts.csv`（カテゴリと分野の分け方の案の下書き）も、`vocab.csv` の200語を並べた表なので、同じ扱い（CC BY-SA 4.0）。案の値は Claude（AI）の下書き
 - 属性の列（`hue` など。`vocab.csv` だけにある）は、このリポジトリの2人が付けたもの。JMdict から取った部分の著作権は主張しない
 - `vocab_common.csv`・`vocab.csv` は JMdict を元にしているので、全体を [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) で公開する（継承＝ShareAlike の条件）
   - 足した属性の列も同じファイルに入るので、CC BY-SA 4.0 になる
@@ -55,6 +56,6 @@ EDRDG のライセンスの第3条（ソフトウェアには、ライセンス�
 
 ## そのほか
 
-- アプリのコードは、語彙表を読み込むだけの別のもの（JMdict の翻案物ではない）なので、ライセンスは別に決めてよい（まだ決めていない。`docs/tasks.md`）。決めるときは、リポジトリ全体の LICENSE に「`backend/data/vocab_common.csv`・`vocab.csv` は CC BY-SA 4.0 で、対象外」と書く
+- アプリのコードは、語彙表を読み込むだけの別のもの（JMdict の翻案物ではない）なので、ライセンスは別に決めてよい。アプリには、ほかの人の再利用を許すライセンスを付けないと決めた（2026-12-20。`docs/decisions.md` の「0.」）。リポジトリ全体の LICENSE は置かず、README の「公開について」に、「`backend/data/` の語彙表は CC BY-SA 4.0 で、対象外」と書く
 - DB（`idea.db`）とベクトルは各自のPCで作り、配らない
 - 元のデータ（`backend/data/raw/`）はリポジトリに入れない。使うときは、上のリンクから各自で取る
