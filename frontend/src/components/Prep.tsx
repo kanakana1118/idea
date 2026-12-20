@@ -2,6 +2,10 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { AddIcon, CloseIcon, ExpandLessIcon, ExpandMoreIcon, ShuffleIcon } from '../icons'
 import { FILTER_OPTIONS, filterSize, type WordFilter } from '../api'
 import { MAX_START, typedWords } from '../useIdea'
+import { useLumen } from '../lumen'
+import { ratioOf } from '../dial'
+import { PrepDial } from './PrepDial'
+import { StageGlyph } from './StageGlyph'
 
 type Props = {
   inputs: string[]
@@ -29,6 +33,7 @@ type Props = {
 
 /** 準備の画面: 言葉を入れる・候補から入れる・意外さを決める・生成する、を1画面で行う */
 export function Prep(p: Props) {
+  const lumen = useLumen()
   type Field = HTMLElement & { updateComplete?: Promise<unknown> }
   const fields = useRef<(Field | null)[]>([])
   const focusAfterAdd = useRef<number | null>(null) // Shift+Enter で足したあと、カーソルを移す欄の番号
@@ -62,8 +67,9 @@ export function Prep(p: Props) {
   const empty = p.filterCount !== null && p.filterCount.count === 0 // 0語のときは生成できない
   const [favOpen, setFavOpen] = useState(false) // お気に入りの一覧（ふだんは閉じている。この画面を離れたら忘れる）
 
-  return (
-    <section className="start">
+  // 中身。classic は section.start にそのまま、lumen は円と並べる（2列）ので div.prep-form に入れる
+  const body = (
+    <>
       <h1>始まりの言葉</h1>
       <p className="hint">言葉を入れてください（{MAX_START}つまで。Shift+Enter で足せます）。選んだ言葉から歩き始めます</p>
       <div className="inputs">
@@ -192,9 +198,22 @@ export function Prep(p: Props) {
       {!p.homeReady && !p.busy && <p className="hint">歩き始める言葉の欄に、言葉を入れてください</p>}
       <div className="actions">
         <md-filled-button disabled={!p.homeReady || p.busy || empty} onClick={p.onGenerate}>
+          {lumen && !p.busy && (
+            <md-icon slot="icon">
+              <StageGlyph stage="explore" size={12} />
+            </md-icon>
+          )}
           {p.busy ? '網を作っています…' : '生成する'}
         </md-filled-button>
       </div>
+    </>
+  )
+
+  if (!lumen) return <section className="start">{body}</section>
+  return (
+    <section className="start start-lumen">
+      <PrepDial inputs={p.inputs} homeIndex={p.homeIndex} level={p.level} ratio={ratioOf(p.filterCount)} busy={p.busy} onHome={p.onHome} />
+      <div className="prep-form">{body}</div>
     </section>
   )
 }

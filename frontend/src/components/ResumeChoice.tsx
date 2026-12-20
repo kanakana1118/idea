@@ -10,7 +10,7 @@ type Props = {
 /** 作りかけの網（一時ストック）があるときの、「続きから／初めから」 */
 export function ResumeChoice({ work, busy, onContinue, onDiscard }: Props) {
   return (
-    <section className="start">
+    <section className="start resume">
       <h1>作りかけの網があります</h1>
       <p className="hint">
         始まりの言葉: {work.start_words.join('・')}（ピック {work.picks.length} 個）

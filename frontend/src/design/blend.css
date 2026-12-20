@@ -1,0 +1,287 @@
+/* 019 掛け合わせ の規則。このファイルだけは、classic でも使えるよう、前置きなしの規則を書く（棚の「掛け合わせる」・選んだ瓶の輪と番号・下の帯・窓の並び）。
+   lumen だけの飾り（ガラスの帯・細い赤の輪・明朝の番号・混ざる演出）は、:root[data-design='lumen'] で始める */
+
+/* ---- 棚の見出し: 「掛け合わせる」は右の端（「完成品」「戻る」の場所は変えない） ---- */
+.results-head .blend-start {
+  margin-left: auto;
+}
+
+/* 選ぶモードの間は、棚のいちばん下の段が帯に隠れないよう、下に帯の高さぶんの余白を足す */
+.results-screen.picking {
+  padding-bottom: 150px;
+  z-index: 0; /* 窓の地の暗幕（Material Web の scrim。z-index 1）が、棚の上にかぶさるように（ふだんの 10 だと、棚が暗幕の上に出る） */
+}
+
+/* ---- 選んだ瓶の輪と番号（.shelf-cell の中、瓶のボタンの後ろ） ---- */
+.shelf-pick {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid var(--accent);
+  border-radius: var(--radius);
+  pointer-events: none;
+}
+
+.shelf-pick-no {
+  position: absolute;
+  left: -2px;
+  top: -2px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  background: var(--accent);
+  border-radius: var(--radius) 0 var(--radius) 0;
+  color: var(--bg);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* ---- 下の帯 ---- */
+.blend-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  z-index: 0; /* 棚（.results-screen.picking）と同じ。あとから置くので、棚の上に出る */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px 24px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 12px 20px;
+  border: 1px solid var(--line-faint);
+  transform: translateX(-50%);
+  animation: blend-bar-in 200ms var(--ease-decelerate) both;
+}
+
+@keyframes blend-bar-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 12px);
+  }
+}
+
+.blend-pair {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.blend-slots {
+  position: relative;
+  display: flex;
+  gap: 10px;
+}
+
+.blend-slot {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  height: 72px;
+  box-sizing: border-box;
+  border: 1px dashed var(--line-faint);
+  border-radius: var(--radius);
+}
+
+.blend-slot.filled {
+  border-color: transparent;
+}
+
+.blend-slot img {
+  display: block;
+  grid-area: 1 / 1;
+}
+
+.blend-slot-no {
+  grid-area: 1 / 1;
+  font-size: 14px;
+  color: var(--trail);
+}
+
+.blend-slot.filled .blend-slot-no {
+  align-self: start;
+  justify-self: start;
+  font-size: 11px;
+  color: var(--text);
+}
+
+.blend-note {
+  width: 11.5em;
+  white-space: nowrap;
+  margin: 0;
+  font-size: 12px;
+  color: var(--trail);
+}
+
+.blend-level {
+  width: 260px;
+}
+
+.blend-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 混ざる演出の光（lumen だけ。classic では出さない） */
+.blend-fuse {
+  display: none;
+}
+
+/* ---- 窓「生まれた言葉」 ---- */
+.blend-dialog {
+  width: 480px;
+}
+
+.blend-words {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.blend-words li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.blend-words md-filter-chip {
+  --md-filter-chip-label-text-size: 16px;
+}
+
+.blend-parents {
+  font-size: 11px;
+  color: var(--trail);
+}
+
+.blend-lead {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--accent-text);
+}
+
+.blend-message {
+  margin: 0;
+  color: var(--trail);
+}
+
+/* 選び直すは左、やめると確定は右（M3 の窓のボタンの並びは右下。選び直すだけ左へ離す） */
+md-text-button.blend-reroll {
+  margin-right: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blend-bar {
+    animation: none;
+  }
+}
+
+/* ---- lumen だけの飾り ---- */
+
+/* 輪: 細い赤（角を切った形＝完成の段の形）。番号は明朝 */
+:root[data-design='lumen'] .shelf-pick {
+  border: 1.5px solid var(--red);
+  border-radius: 12px;
+}
+
+@supports (corner-shape: bevel) {
+  :root[data-design='lumen'] .shelf-pick,
+  :root[data-design='lumen'] .shelf-pick-no {
+    corner-shape: bevel;
+  }
+}
+
+:root[data-design='lumen'] .shelf-pick-no {
+  left: -1.5px;
+  top: -1.5px;
+  width: 22px;
+  height: 22px;
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  border-radius: 12px 0 8px 0;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+/* 窓の地は、後ろの棚の板の言葉が透けないよう、棚の上では濃く（C4 の 92% より） */
+:root[data-design='lumen'] md-dialog.blend-dialog {
+  --md-dialog-container-color: var(--panel);
+}
+
+/* 帯: ガラスの板（縁は base.css の .panel の規則）。縁の線は、板の縁の細い線だけにする。
+   低い画面では棚の札の上に重なるので、地は、ほかの板より濃くして、下の札が透けないようにする */
+:root[data-design='lumen'] .blend-bar {
+  border-color: transparent;
+}
+
+:root[data-design='lumen'] .panel.blend-bar {
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+}
+
+:root[data-design='lumen'] .blend-slot {
+  border-color: var(--hair);
+  corner-shape: bevel;
+  transition:
+    transform 500ms var(--ease-emph),
+    opacity 500ms var(--ease-emph);
+}
+
+:root[data-design='lumen'] .blend-slot.filled {
+  border-color: transparent;
+}
+
+:root[data-design='lumen'] .blend-slot-no {
+  font-family: var(--font-display);
+}
+
+/* 混ざる演出（約 0.8 秒）: 2つの瓶の絵がまん中へ寄り、あいだに2つの瓶の色のやわらかい光が1つ灯る */
+:root[data-design='lumen'] .blend-fuse {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: block;
+  width: 130px;
+  height: 130px;
+  margin: -65px 0 0 -65px;
+  opacity: 0;
+  mix-blend-mode: screen;
+  pointer-events: none;
+  transform: scale(0.4);
+  transition:
+    opacity 450ms var(--ease-emph) 250ms,
+    transform 550ms var(--ease-emph) 250ms;
+}
+
+:root[data-design='lumen'] .blend-bar.fusing .blend-fuse {
+  opacity: 1;
+  transform: scale(1);
+}
+
+:root[data-design='lumen'] .blend-bar.fusing .blend-slot:first-child {
+  opacity: 0.35;
+  transform: translateX(29px);
+}
+
+:root[data-design='lumen'] .blend-bar.fusing .blend-slot:last-child {
+  opacity: 0.35;
+  transform: translateX(-29px);
+}
+
+:root[data-design='lumen'] .blend-bar.fusing .blend-slot-no {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-design='lumen'] :is(.blend-slot, .blend-fuse) {
+    transition: none;
+  }
+}

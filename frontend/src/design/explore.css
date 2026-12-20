@@ -1,0 +1,149 @@
+/* lumen の探索（E1〜E9） の規則。全部 :root[data-design='lumen'] で始める */
+
+/* ---- E6 軌跡（components/PickList.tsx）: 縦の細い線に点が並ぶ。行＝点（8px）＋言葉。現在地（最後）は白く大きい点（12px）で、言葉は太字 ---- */
+:root[data-design='lumen'] .pick-track {
+  padding: 6px 8px;
+}
+
+:root[data-design='lumen'] .pick-track li {
+  position: relative;
+  justify-content: flex-start;
+  gap: 8px;
+  padding-right: 2px;
+  border-radius: 8px;
+}
+
+/* 行の地: 絵の側から当てたとき（C7）・行に当てたとき */
+:root[data-design='lumen'] .pick-track li.hinted {
+  background: var(--hair);
+}
+
+/* 点の列（幅 12px。大小の点を中心にそろえる）と、点をつなぐ縦の線（行ごとの線を継ぎ足す） */
+:root[data-design='lumen'] .pick-dot-wrap {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+}
+
+:root[data-design='lumen'] .pick-track li::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 5.5px;
+  width: 1px;
+  background: var(--hair);
+}
+
+:root[data-design='lumen'] .pick-track li:first-child::before {
+  top: 50%;
+}
+
+:root[data-design='lumen'] .pick-track li:last-child::before {
+  bottom: 50%;
+}
+
+:root[data-design='lumen'] .pick-track li:only-child::before {
+  display: none;
+}
+
+:root[data-design='lumen'] .pick-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+:root[data-design='lumen'] .pick-track li.now .pick-dot {
+  width: 12px;
+  height: 12px;
+  background: #ffffff;
+}
+
+:root[data-design='lumen'] .pick-track .pick-word {
+  flex: 1;
+  min-width: 0;
+  color: var(--text);
+}
+
+:root[data-design='lumen'] .pick-track li.now .pick-word {
+  color: var(--text);
+  font-weight: 700;
+}
+
+/* 「×」は、行に当てたとき・焦点のときだけ見える（触る画面では、いつも） */
+:root[data-design='lumen'] .pick-track .pick-remove {
+  opacity: 0;
+  transition: opacity 150ms var(--ease-emph);
+}
+
+:root[data-design='lumen'] .pick-track li:hover .pick-remove,
+:root[data-design='lumen'] .pick-track li:focus-within .pick-remove {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  :root[data-design='lumen'] .pick-track .pick-remove {
+    opacity: 1;
+  }
+}
+
+/* 動きを減らす設定: 「×」はすぐ出入りする（足した動きを出さない） */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-design='lumen'] .pick-track .pick-remove {
+    transition: none;
+  }
+}
+
+/* ---- E7 左下のボタンを1つのガラスの板に（components/ZoomButtons.tsx）。あいだに細い区切り ---- */
+:root[data-design='lumen'] .zoom-buttons {
+  align-items: center;
+  gap: 0;
+  padding: 4px;
+  border-radius: var(--radius-panel);
+  background: var(--glass-bg);
+  box-shadow:
+    inset 1px 1px 0 var(--glass-hi),
+    inset -1px -1px 0 var(--glass-lo);
+}
+
+:root[data-design='lumen']:is([data-stage='explore'], [data-stage='refine']) .zoom-buttons {
+  backdrop-filter: blur(var(--glass-blur));
+}
+
+/* 板の中のボタンは、地を板に任せる（選んでいる切り替えだけ、今までの色で目印にする） */
+:root[data-design='lumen'] .zoom-buttons md-filled-tonal-icon-button {
+  --md-filled-tonal-icon-button-container-color: transparent;
+  --md-filled-tonal-icon-button-unselected-container-color: transparent;
+  /* 切り替えの、選んでいないときの絵の色を、拡大・縮小と同じに */
+  --md-filled-tonal-icon-button-toggle-icon-color: var(--md-sys-color-on-secondary-container);
+  --md-filled-tonal-icon-button-toggle-hover-icon-color: var(--md-sys-color-on-secondary-container);
+  --md-filled-tonal-icon-button-toggle-focus-icon-color: var(--md-sys-color-on-secondary-container);
+  --md-filled-tonal-icon-button-toggle-pressed-icon-color: var(--md-sys-color-on-secondary-container);
+}
+
+:root[data-design='lumen'] .zoom-buttons md-filled-tonal-button {
+  --md-filled-tonal-button-container-color: transparent;
+  align-self: stretch;
+}
+
+:root[data-design='lumen'] .zoom-sep {
+  align-self: stretch;
+  height: 1px;
+  margin: 3px 4px;
+  background: var(--hair);
+}
+
+/* 波紋: 八角形（2.5D のとき）をやめて、円の光の輪（1px の白い線＋外へにじむ影） */
+:root[data-design='lumen'][data-look] .ripple {
+  border: 1px solid #ffffff;
+  border-radius: 50%;
+  background: transparent;
+  clip-path: none;
+  box-shadow:
+    0 0 10px 1px rgb(255 255 255 / 0.5),
+    inset 0 0 10px 0 rgb(255 255 255 / 0.25);
+}
