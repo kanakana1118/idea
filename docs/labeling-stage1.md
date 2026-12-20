@@ -3,7 +3,8 @@
 - 付ける人: sii-nph。語の選びと下書きは、kanakana1118 と Claude が用意する
 - 先に読む: [labeling-200.md](labeling-200.md)（列の意味・値・編集のしかた。今回も同じ）
 - 何のためか: 属性の推定（ruri のベクトルの上の判定役）を良くするには、**正解の付いた語を増やすのが一番効く**。何語あれば足りるかを数えたら、**全部の列を付ける語は約150語、残りは決まった列だけで足りる**と分かった。なぜこの数かは、[attr-eval.md](attr-eval.md) の「語を増やすと何語で届くか（試算）」
-- 付けるファイル: **`backend/data/stage1.csv`**（317語。Claude の下書き入り）。任意の付け直しは `backend/data/relabel40.csv`
+- **2026-11-29 に、020 で `stage1.csv` を `vocab.csv` の末尾にまとめ、`stage1.csv` は消した**（以下の `stage1.csv` は、まとめる前の呼び名。付け終えた317語は `vocab.csv` にある）
+- 付けたファイル: **`backend/data/stage1.csv`**（317語。Claude の下書き入り）。任意の付け直しは `backend/data/relabel40.csv`
 
 ## お願いのまとめ
 

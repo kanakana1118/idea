@@ -11,6 +11,9 @@
 動かし方:
   cd backend && uv run python scripts/stage1_words.py --picks <picks.csv>
 
+2026-11-29 に、020 で stage1.csv を vocab.csv の末尾にまとめ、stage1.csv は消した（動かし直さない。
+vocab.csv に付けた属性は、人が付けたものなので、ここから作り直すと失われる）。
+
 同じ元のデータ・種・picks なら、同じ語が選ばれる。stage1.csv は人が直すファイルなので、
 すでにあれば止まる（--force で上書き。付けた値が消えるので注意）。
 """

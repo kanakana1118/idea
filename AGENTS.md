@@ -9,7 +9,7 @@
 - UI/UX の作り直し（デザイン案 `docs/ideas/20261123-ui-design.md`）の順番（006〜019）と共通の決まりは `docs/ui-plan.md`。006 から先の仕様書は、ここから書く。デザイン案 lumen（`docs/ideas/20261210-ui-lumen.md`。`tuning.json` の `look.design`・`frontend/src/design/`）は案で、決まったことではない
 - 構成: 画面（`frontend/` React + TypeScript + Vite :5173）→ バックエンド（`backend/` FastAPI :8000）→ SQLite と embedder（`embedder/` 言葉をベクトルにするサーバー :7997）
 - 準備と起動のしかたは README.md
-- 画面（`frontend/src/`）: 通信は `api.ts`、網の配置・線の太さ・カメラの計算（純粋な関数）は `layout.ts`、辿った線の形（4元素）と粒子の計算は `effects.ts`、一人称のカメラと写し方は `first.ts`（カテゴリの演出は `firstFx.ts`、フラスコに入る演出は `entry.ts`）、状態と操作は `useIdea.ts`、画面モードごとの色は `tuning.json`（デバッグ画面 Ctrl+Alt+Shift+D で変えて書き込む。`tuning.ts`。調整できる数もここ。値は仮）、角の丸みは `index.css` の `data-stage` の変数（`stage.ts`）、動きの数は `motion.ts`、描くだけの部品は `components/`。描画は素の Three.js（`gl/`。`view.ts` が2つの層（線と、文字・点・お気に入りの荷札）、`text.ts` が文字の絵、`lines.ts` が線、`color.ts` が CSS の変数の色、`thumbs.ts` が棚のポップアップの星座の絵（描画1つで全部）、`vial.ts` が小瓶（`renderVials` が描画1つで全部の小瓶の絵）、`seal.ts` が密閉の演出の1コマ、`polys.ts` が多角形を三角形にする部品と演出の層。React との橋は `useGlView.ts`。文字の間引き・当たり判定は `layout.ts`）。小瓶の計算は `vial.ts`（液体・粒・密閉の時間割。2.5D の面は `facets.ts`、瓶14種類は `bottles.ts`、カテゴリの形は `figures.ts`、案 lumen の粒を積む計算は `settle.ts`）、棚は `shelf.ts`・`decor.ts`、書き出しは `export.ts`。016 から、画面部品に Material Web（021 で全画面へ。`md.ts`・`md-jsx.d.ts`・`icons.tsx`。使い方と M3 の決まりは `docs/material-design.md`）。frontend のライブラリと、写した SVG の出典・ライセンスは `frontend/NOTICE.md`。新しいライブラリは、指示なしに入れない
+- 画面（`frontend/src/`）: 通信は `api.ts`、網の配置・線の太さ・カメラの計算（純粋な関数）は `layout.ts`、辿った線の形（4元素）と粒子の計算は `effects.ts`、一人称のカメラと写し方は `first.ts`（カテゴリの演出は `firstFx.ts`、フラスコに入る演出は `entry.ts`）、状態と操作は `useIdea.ts`、画面モードごとの色は `tuning.json`（デバッグ画面 Ctrl+Alt+Shift+D で変えて書き込む。`tuning.ts`。調整できる数もここ。値は仮）、角の丸みは `index.css` の `data-stage` の変数（`stage.ts`）、動きの数は `motion.ts`、描くだけの部品は `components/`。描画は素の Three.js（`gl/`。`view.ts` が2つの層（線と、文字・点・お気に入りの荷札）、`text.ts` が文字の絵、`lines.ts` が線、`color.ts` が CSS の変数の色、`thumbs.ts` が棚のポップアップの星座の絵（描画1つで全部）、`vial.ts` が小瓶（`renderVials` が描画1つで全部）、`seal.ts` が密閉の演出の1コマ、`polys.ts` が多角形を三角形にする部品と演出の層。React との橋は `useGlView.ts`。文字の間引き・当たり判定は `layout.ts`）。小瓶の計算は `vial.ts`（液体・粒・密閉の時間割。2.5D の面は `facets.ts`、瓶14種類は `bottles.ts`、カテゴリの形は `figures.ts`、案 lumen の粒を積む計算は `settle.ts`）、棚は `shelf.ts`・`decor.ts`、書き出しは `export.ts`。016 から、画面部品に Material Web（021 で全画面へ。`md.ts`・`md-jsx.d.ts`・`icons.tsx`。使い方と M3 の決まりは `docs/material-design.md`）。frontend のライブラリと、写した SVG の出典・ライセンスは `frontend/NOTICE.md`。新しいライブラリは、指示なしに入れない
 - `prototypes/` は、過去の試作の丸ごとの写し（例: `prototypes/000-hello/`・`001-ui-proposal/`）。中は直さない（読むだけ）。直すのは本体の `embedder/`・`backend/`・`frontend/`
 
 ## 話し方
@@ -27,7 +27,7 @@
 ## 計画（plan）
 
 - 新しい作業は、必ず計画を立ててユーザーに見せ、承認をもらってから実装に入る（md だけの直しでも）
-- 立てた計画は全部、`docs/plan/YYYYMMDD-HHMM_概要.md` に残す（例 `docs/plan/20261105-1328_plan-rule.md`）。時刻は計画を立てた日本時間、概要は英小文字とハイフンの短い言葉
+- 立てた計画は全部、`docs/plan/YYYYMMDD-HHMM_概要.md` に残す。時刻は計画を立てた日本時間、概要は英小文字とハイフンの短い言葉
 - 承認をもらったら、main からブランチを切り、最初のコミットで計画のファイルを入れてから実装する
 - 途中で計画を変えるときは、もう一度承認をもらい、同じファイルの末尾に「変更」として日時と中身を書き足す
 - 仕様書は機能の決まり（2人の AI に同じものを渡す）、計画はその回の作業の進め方。機能を足すときは、計画の中で仕様書を書く
@@ -111,9 +111,9 @@ AI の記憶（Claude Code のメモリ、Antigravity の Knowledge）は各PC�
 - torch などの重いライブラリは `embedder/` にだけ入れる。`backend/` には入れない
 - DB（`idea.db`）とベクトルは共有しない。共有するのは語彙表（`backend/data/vocab_common.csv`・`vocab.csv`）だけで、DB は各自のPCで語彙表から作る。語彙表の方針は `docs/decisions.md` の「8.」
 - DB の形（表・列）を変えたら、`backend/app/db.py` の `SCHEMA_VERSION` を1つ上げ、`MIGRATIONS` に前の版からの移し方を書く（起動のときに自動で移る。書いていいのは表・列の足し引きだけ。言葉とベクトルの作り直しが要る変更は書かず、作り直しの案内に任せる。移した DB と新しい DB の形が同じかは、`test_db.py` が確かめる）。手順は README の「DB の作り直し」
-- 語彙表は `backend/scripts/` のスクリプトで作る（元のデータ `backend/data/raw/` はコミットしない）。入れ替えたら、DB を消して seed をやり直す（読み込みは足すだけ）。`vocab.csv`・`stage1.csv` は人が属性を付けるので、`sample_jmdict.py`・`stage1_words.py` は動かし直さない（上書きで属性が消える）。テストは `backend/tests/data/` の決まった語彙表で動かす
+- 語彙表は `backend/scripts/` のスクリプトで作る（元のデータ `backend/data/raw/` はコミットしない）。入れ替えたら、DB を消して seed をやり直す（読み込みは足すだけ）。`vocab.csv` は人が属性を付けるので（`stage1.csv` は 020 でここにまとめて消した）、`sample_jmdict.py`・`stage1_words.py` は動かし直さない（上書きで属性が消える）。テストは `backend/tests/data/` の決まった語彙表で動かす
 - 言葉の属性は `word_attrs` の表（1値1行。値の一覧と読み方は `backend/app/attrs.py`）。語彙表の属性の列はここへ入り、`words.attrs` には属性ではない列だけが残る。API は `attrs.get_attrs` で読む
-- 属性の推定は `backend/scripts/attr_eval.py` で比べる（結果と使い方は `docs/attr-eval.md`。書き出すファイルはコミットしない。空の列は、その属性の学習に使わない）
+- 属性の推定は `backend/scripts/attr_eval.py` で比べる（結果は `docs/attr-eval.md`（020 の結果と選んだ方法は「まとめ（020）」）、選択肢は冒頭の説明。書き出すファイルはコミットしない。空の列は学習に使わない）。新しい方法は `--methods` で足し、選択肢なしの既定の数は変えない（`--vocab` で200語の表を差して確かめる）
 - `.env`・APIキー・`*.db` はコミットしない
 
 ## ドキュメントを直す
@@ -123,9 +123,9 @@ AI の記憶（Claude Code のメモリ、Antigravity の Knowledge）は各PC�
   - ルールファイル: 新しくできた決まりや注意点
 - 調べて md を書いたときは、末尾に「出典」を置き、参考にした資料（Web は URL と見た日、リポジトリの中のファイル）を番号つきで並べ、本文に [1] のような印を付ける（例 `docs/finetune-research.md`）
 - ルールファイル（AGENTS.md・CLAUDE.md・GEMINI.md）に書き足したら、そのたびに全体を見直して整える
-  - 目安: AGENTS.md は8,000字以内、CLAUDE.md・GEMINI.md は各2,000字以内（Antigravity の上限は1ファイル24,000バイトと、常に読むルール全部で20,000トークン。日本語は1字3バイトなので、8,000字なら約24,000バイトに収まる）
+  - 目安: AGENTS.md は8,000字以内、CLAUDE.md・GEMINI.md は各2,000字以内（Antigravity の上限は1ファイル24,000バイト・常に読むルール全部で20,000トークン。日本語は1字3バイトで、8,000字が約24,000バイト）
   - 同じことは1か所にまとめ、古くなった記述は消す。詳しい手順は `docs/` に移し、ここには案内だけ残す
-  - 整えたら、`wc -m`（字数）と `wc -c`（バイト数）で確かめる。字数がバイト数と同じになったら、文字コードの設定が UTF-8 でないので、`LANG=en_US.UTF-8 wc -m` で数え直す
+  - 整えたら、`LANG=en_US.UTF-8 wc -m`（字数）と `wc -c`（バイト数）で確かめる（`LANG` を付けないと、字数がバイト数と同じに出ることがある）
 
 ## 確認のコマンド
 

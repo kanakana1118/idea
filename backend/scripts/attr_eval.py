@@ -2,7 +2,18 @@
 
 ruri のベクトル（DB にあるもの）の上で、次の方法を5分割の交差検証で比べる（numpy だけ）。
   A 値の言葉との近さ / B 説明文との近さ（data/attr_descriptions.json）/ C プロトタイプ法 /
-  D kNN / E 線形プローブ（リッジ回帰）/ A〜E を混ぜたもの（F）/ 基準（一番多い値・平均をいつも答える）
+  D kNN / E 線形プローブ（リッジ回帰）/ 混ぜたもの / 基準（一番多い値・平均をいつも答える）
+  段2で足した方法（--methods で選ぶ。020）: F 縮小判別分析（数の属性は飛ばす）/ G カーネルリッジ（RBF）/
+  H ロジスティック回帰（数の属性は飛ばす）/ R 色相の円（色相だけ）。前処理 --prep cl2n は、全部の方法に効く
+  段3で足した方法（正解の無い語も使う。eval だけ）: P ラベル伝播（DB の全部の語の近さの網の上で正解を広げる）/
+  S 自己学習（土台の方法で正解の無い語に振り、自信の上位を仮の正解にして学び直す。1つ選ぶ・複数選ぶ属性だけ。--s-base で土台を変える）
+  段4で足した方法（属性どうし・反対の言葉）: X 反対の言葉の組（data/attr_axes.json。POLAR）の軸に写した数だけを E の入力にする /
+  X+ ベクトルと軸の数を並べて E の入力にする（軸の数は列ごとにそろえない）/ M 属性どうしの2段（1段目で9つの属性の点数を全部の語に出し、
+  2段目で、自分の属性の点数とほかの属性の点数を並べて E で当てる。eval だけ。--m-base G で1段目を G にする）
+  段5で足した方法: Q 品詞の手がかり（DB の words.attrs の pos、つまり JMdict の品詞の印を、まとまり（名詞・する名詞・動詞・自動詞・他動詞・い形容詞・な形容詞・の形容詞・そのほかの形容詞・副詞・表現・接頭・接尾・助数詞・そのほか）ごとの
+  0/1 にして、語のベクトルに並べたものを E の入力にする。列ごとにそろえず、倍率も掛けない。X+ と同じ作り。pos の無い語は全部 0）。
+  属性ごとに方法・前処理を決める: --use 属性=方法@前処理（eval は決めた方法の組だけを測る。apply はその方法で全部の語に振る。S も apply で使える）。
+  apply --keep-labels（正解の付いた語は正解の値を書き、自信は空）・--coverage（eval --use --coverage が自信の上位だけ振る表を書き、apply --coverage が全部の語で自信を越える割合を足す）
 
 動かし方（A・B は embedder を使う。止まっていれば A・B を飛ばす）:
   cd backend && uv run python scripts/attr_eval.py eval              # 比べる
@@ -17,10 +28,17 @@ ruri のベクトル（DB にあるもの）の上で、次の方法を5分割�
   kNN の k: eval・season2 は、いつも k=3・5・10・20 を比べ、属性ごとに一番よかった k の D を混ぜ方にも使う（--knn-k 5 で k を選ばない）
   カテゴリの別の分け方を試す: --category-column 案1（data/category_drafts.csv の列を、category の正解にする）
   前置きを付けたベクトルで試す: --prefix query か topic（初回は全部の言葉のベクトルを作り、data/vectors_*.npz に保存する）
+  正解の表を差し替える: --vocab <csv>（既定は data/vocab.csv。確かめや、元の200語だけで測るときに使う。eval・apply・curve などに効く）
+  方法・混ぜる重み・k の選び方: --select kappa（1つ選ぶ属性は κ、複数選ぶ属性は κ の平均、数の属性は相関。大きいほど良い。既定 old は今まで通り）
+  交差検証の組分け: --fold-seed 2（既定 1 は今までと同じ組分け。2 は別の組分け。種を変えて、選びすぎていないか確かめる）
+  比べる単独の方法: --methods A,B,C,D,E（既定）。F・G・H・R・P・S・X・X+・M を足せる（知らない記号は止まる。X・X+ は eval と apply、P・S・M は eval だけ）
+  S の土台: --s-base hue=G,season=F（属性=方法。C・D・E・F・G・H から。書かない属性は既定の表 S_BASE のまま）
+  前処理: --prep none（既定）か cl2n（DB の全部の語の平均を引いて長さを1にそろえる。値の言葉・説明文にも同じ平均を引く）
+  混ぜ方の絞り込み: --blend top（単独の方法を --select の数で並べ、上位4つの2つずつと上位3つ全部だけを混ぜる。既定 all は全部の2つずつと全部まとめて）
 
 書き出すもの（どれもコミットしない。.gitignore）:
-  data/attr_eval_results.csv（全部の結果）・data/attr_eval_report.md（表）・
-  data/attr_estimates.csv と data/attr_samples.md（apply）・data/attr_clusters.md（clusters）・data/attr_curve.md（curve）・data/attr_season2.md（season2）・data/attr_field*.md（field）
+  data/attr_eval_results.csv（全部の結果）・data/attr_eval_report.md（表）・data/attr_graph_*.npz（P の網）・
+  data/attr_estimates.csv と data/attr_samples.md（apply）・data/attr_coverage.md と attr_coverage.json（--coverage）・data/attr_clusters.md（clusters）・data/attr_curve.md（curve）・data/attr_season2.md（season2）・data/attr_field*.md（field）
 """
 
 import argparse
@@ -28,7 +46,9 @@ import copy
 import csv
 import itertools
 import json
+import re
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
@@ -41,11 +61,14 @@ from app import config, db, embed  # noqa: E402
 DATA_DIR = BACKEND_DIR / "data"
 VOCAB_PATH = DATA_DIR / "vocab.csv"
 DESC_PATH = DATA_DIR / "attr_descriptions.json"
+AXES_PATH = DATA_DIR / "attr_axes.json"  # X・X+ の、反対の言葉の組（POLAR）
 DRAFTS_PATH = DATA_DIR / "category_drafts.csv"
 FIELD_DRAFTS_PATH = DATA_DIR / "field_drafts.csv"
 RESULTS_PATH = DATA_DIR / "attr_eval_results.csv"
 REPORT_PATH = DATA_DIR / "attr_eval_report.md"
 ESTIMATES_PATH = DATA_DIR / "attr_estimates.csv"
+COVERAGE_PATH = DATA_DIR / "attr_coverage.md"  # 自信の上位だけ振る表（eval --use ... --coverage が書き、apply --coverage が全部の語の割合を足す）
+COVERAGE_JSON_PATH = DATA_DIR / "attr_coverage.json"
 SAMPLES_PATH = DATA_DIR / "attr_samples.md"
 CLUSTERS_PATH = DATA_DIR / "attr_clusters.md"
 CURVE_PATH = DATA_DIR / "attr_curve.md"
@@ -63,11 +86,53 @@ RIDGE_LAMBDAS = [0.01, 0.1, 1.0, 10.0, 100.0]
 WEIGHT_GRID = [0.0, 0.25, 0.5, 0.75, 1.0]
 BASE_METHODS = ["A", "B", "C", "D", "E"]
 BASELINE = "基準"
-LEARN_METHODS = ["C", "D", "E"]  # 200語から学ぶ方法（A・B は学ばない）
+LEARN_METHODS = ["C", "D", "E", "F", "G", "H", "R"]  # 200語から学ぶ方法（A・B は学ばない）
 TOP_BLENDS = 5
 CURVE_SIZES = [40, 80, 120, None]  # 学習側（約160語）から使う語の数。None は全部
 CURVE_TOTALS = [300, 400]  # 正解の付いた語を、全部でこの数にしたときの見積もりを出す
 SANITY = False  # --sanity のとき、E は一番弱い強さにする（覚え込めるかを見るため）
+# 選択肢（main で決まる。既定は今までと同じ動き）
+SELECT = "old"  # kappa なら、方法・重み・k を κ（複数選ぶ属性は κ の平均、数の属性は相関）で選ぶ
+FOLD_SEED = 1  # 1 は今までの組分け
+PREP = "none"
+VOCAB_NAME = ""  # --vocab のファイル名だけ（既定は空）
+BLEND = "all"
+DEFAULT_METHODS = ["A", "B", "C", "D", "E"]  # --methods の既定
+NEW_METHODS = ["F", "G", "H", "R", "P", "S", "X", "X+", "M", "Q"]  # 段2〜5で足した方法。交差検証の乱数は、今の rng を使わず、別の乱数を使う（A〜E の数を変えないため）
+KNOWN_METHODS = DEFAULT_METHODS + NEW_METHODS  # --methods で受け付ける単独の方法
+METHOD_IDS = {"F": 1, "G": 2, "H": 3, "R": 4, "P": 5, "S": 6, "X": 7, "X+": 8, "M": 9, "Q": 10}  # 別の乱数の種に入れる、方法ごとの数
+GRAPH_K = 10  # P: 語ごとに結ぶ、近い語の数
+PROP_ALPHAS = [0.5, 0.7, 0.8, 0.9, 0.95, 0.99]  # P: 網から受け取る割合（大きいほど遠くまで広がる）
+PROP_ITERS = 20  # P: 広げる回数
+PROP_MIN_L = 1e-8  # P: 「正解がある重み」がこれ以下の語は、学習側の平均を答える
+S_BASE = {"hue": "G", "season": "F", "category": "G", "senses": "G", "emotions": "H"}  # S の土台（段2までで一番よかった単独の学ぶ方法。--s-base で変える）
+S_BASE_DEFAULT = dict(S_BASE)
+S_BASES = ["C", "D", "E", "F", "G", "H"]  # S の土台にできる方法
+S_OOF = "inner"  # S の内側の点数。inner は、内側の組ごとに自己学習をする。base は、土台の内側の点数で代わりにする
+FDA_CHUNK = 2048  # F: 点数を出す語がこれより多いとき（S の、正解の無い約1.9万語）は、この数ずつ出す（メモリのため）
+DB_CTX: dict = {}  # eval の間だけ持つ、DB の全部の語（words・vectors・index・prefix）と、P の網（graph）・X の軸（axes）・M の1段目の点数（m1）
+M_BASE = "E"  # M の1段目（と、2段目で自分の属性の列を出し直す方法）。E か G
+M_BASES = ["E", "G"]
+CUR_IDS: np.ndarray | None = None  # 今の属性の、正解の付いた語の DB の中の位置（x の行と同じ並び）。P が使う
+CUR_POOL: np.ndarray | None = None  # 今の属性の、正解の付いていない DB の語のベクトル（float64）。S が使う
+GRAPH_TIME = [0.0]  # P の網を作った（読んだ）時間（秒）
+FDA_AS = [0.1, 0.3, 0.5, 0.7, 0.9, 0.99]  # F: 共分散を単位行列の方へ縮める割合（小さいほど縮めない）
+KRR_GAMMAS = [1, 2, 5, 10, 20]  # G: カーネル exp(−γ(1 − x·y)) の γ
+LOGIT_L2S = [0.01, 0.1, 1.0, 10.0]  # H: L2 の強さ（損失は語ごとの平均）
+LOGIT_ITERS = 500  # H: 勾配降下（Nesterov）の最大の回数
+LOGIT_TOL = 1e-6  # H: 重みの変化がこれより小さくなったら止める
+LOGIT_SCALE = 80.0  # H: 入力（平均を引いたもの）に掛ける数。L2 の強さの目盛りが変わる（強さの4つの候補の内側に、最適が来るように決めた）
+METHOD_TIME: dict[str, float] = {}  # 方法ごとの合計時間（秒。eval のログに出す）
+TUNE_CACHE: dict = {}  # 新しい方法の点数（同じ組・同じくり返しなら、混ぜ方の2回目などで取り直さない）
+CL2N_MEANS: dict[str, np.ndarray] = {}  # 前置きごとの、DB の全部の語の平均（--prep cl2n）
+STAGE1_DRAFTS_PATH = DATA_DIR / "stage1_drafts.csv"  # ここに無い語が、元の200語
+COVERAGE = False  # eval --use --coverage: 自信の上位だけ振る表を書く
+CONF = False  # evaluate_once が、語ごとの自信（1つ選ぶ＝1位と2位の差、複数選ぶ＝点数と境目の差の一番小さいもの）も残す（--coverage）
+USE_CONFIG: dict[str, str] = {}  # eval --use 属性=方法: その属性は、この方法の組（と基準）だけを測る
+USE_PREP: dict[str, str] = {}  # --use 属性=方法@前処理: その属性の前処理（書かなければ --prep）
+COVERAGE_OUT: dict[str, dict] = {}  # eval --coverage: 属性ごとの、自信の上位だけ振る表
+POS_GROUPS = ["名詞", "する名詞", "動詞", "自動詞", "他動詞", "い形容詞", "な形容詞", "の形容詞", "そのほかの形容詞", "副詞", "表現", "接頭・接尾・助数詞", "そのほか"]  # Q: 品詞（JMdict の印）のまとまり
+RESULT_DEFAULTS = {"prep": "none", "fold_seed": "1", "select": "old", "vocab": "", "blend": "all"}  # 古い結果の CSV に無い列の値
 
 # ruri-v3 の前置き。（言葉に付けるもの, 値の言葉・説明文に付けるもの）
 PREFIXES = {
@@ -105,6 +170,7 @@ ATTRS: dict[str, dict] = {
     "field": {"type": "single", "values": FIELD_VALUES, "hidden": True},
 }
 MAIN_METRIC = {"single": ("値ごとの正解率の平均", True), "multi": ("F1の平均", True), "number": ("平均の誤差", False)}
+KAPPA_METRIC = {"single": ("κ", True), "multi": ("κの平均", True), "number": ("相関", True)}  # --select kappa
 
 
 # ---------- 読み込み ----------
@@ -127,7 +193,27 @@ def embed_many(texts: list[str]) -> np.ndarray | None:
 
 
 def load_vectors(prefix: str) -> tuple[list[str], np.ndarray, dict[str, bool]]:
-    """DB の全部の言葉と、そのベクトル（長さ1）。前置きありは npz に作って取っておく。"""
+    """DB の全部の言葉と、そのベクトル（長さ1）。--prep cl2n なら、全部の語の平均を引いて、長さを1にそろえたもの。"""
+    words, vectors, common = load_raw_vectors(prefix)
+    return words, apply_prep(vectors, prefix), common
+
+
+def apply_prep(vectors: np.ndarray, prefix: str) -> np.ndarray:
+    """今の前処理（PREP）を、前処理の前のベクトルに掛ける。cl2n なら、平均を CL2N_MEANS に取っておく（値の言葉・説明文用）。"""
+    if PREP == "cl2n":
+        mean = vectors.astype(np.float64).mean(axis=0).astype(vectors.dtype)
+        CL2N_MEANS[prefix] = mean
+        vectors = normalize(vectors - mean)
+    return vectors
+
+
+def prep_text(v: np.ndarray, prefix: str) -> np.ndarray:
+    """値の言葉・説明文のベクトルに、前処理を掛ける（cl2n は、語と同じ平均を引いて長さを1にする）。"""
+    return normalize(normalize(v) - CL2N_MEANS[prefix]) if PREP == "cl2n" else v
+
+
+def load_raw_vectors(prefix: str) -> tuple[list[str], np.ndarray, dict[str, bool]]:
+    """DB の全部の言葉と、そのベクトル（長さ1。前処理の前）。前置きありは npz に作って取っておく。"""
     model = config.embed_model()
     with db.connect() as conn:
         rows = conn.execute(
@@ -213,9 +299,9 @@ def text_anchors(attr: str, values: list[str], desc_key: str, prefix: str, cache
         if vectors is None:
             return {}
         cache.update(zip(todo, vectors))
-    anchors = {"A": normalize(np.vstack([cache[t] for t in words]))}
+    anchors = {"A": normalize(np.vstack([prep_text(cache[t], prefix) for t in words]))}
     if all(sentences):
-        anchors["B"] = normalize(np.vstack([np.mean([cache[t] for t in s], axis=0) for s in sentences]))
+        anchors["B"] = normalize(np.vstack([np.mean([prep_text(cache[t], prefix) for t in s], axis=0) for s in sentences]))
     return anchors
 
 
@@ -231,6 +317,12 @@ def knn_k(method: str) -> int:
     return KNN_K if method == "D" else int(method[1:])
 
 
+def split_config(config: str) -> list[str]:
+    """結果の config（E・B+E・D10+E・X+ ・E+X++G など）を、方法の名前に分ける。X+ は名前の中に + があるので、
+    + のあとが大文字でないとき（次の + か、終わり）は、前の方法の名前の一部。基準など、方法でないものは、そのまま1つ。"""
+    return re.findall(r"[A-Z]\d*(?:\+(?![A-Z]))?", config) or [config]
+
+
 def as_matrix(attr: str, y: np.ndarray, k: int) -> np.ndarray:
     kind = ATTRS[attr]["type"]
     if kind == "single":
@@ -243,6 +335,8 @@ def as_matrix(attr: str, y: np.ndarray, k: int) -> np.ndarray:
 def score(method: str, attr: str, k: int, anchors: dict, xtr: np.ndarray, ytr: np.ndarray, xte: np.ndarray) -> np.ndarray:
     """点数の行列（答える語の数 × 値の数。数の属性は 1 列）。"""
     kind = ATTRS[attr]["type"]
+    if method in NEW_METHODS:  # 強さなどの選びは、学習側の語だけ。乱数は今の rng と別
+        return tuned_scores(method, attr, k, xtr, ytr, xte, method_rng(attr, method, 0, 0))[0]
     if method in ("A", "B"):
         t = anchors[method]
         s = xte @ t.T
@@ -289,6 +383,609 @@ def score(method: str, attr: str, k: int, anchors: dict, xtr: np.ndarray, ytr: n
         alpha = (u / (s + best[1])) @ (u.T @ tc)
         return (xte - mx) @ (xc.T @ alpha) + mt
     raise ValueError(method)
+
+
+# ---------- 段2で足した方法（F・G・H・R。float64 で計算する） ----------
+
+
+def applicable(method: str, attr: str) -> bool:
+    """その属性で使える方法か（F・H は数の属性に、R は色相以外に使わない）。"""
+    if method == "R":
+        return attr == "hue"
+    if method in ("F", "H", "S"):  # S は、値ごとに自信を決めるので、数の属性には使わない
+        return ATTRS[attr]["type"] != "number" and (method != "S" or attr in S_BASE)
+    return True
+
+
+def usable_methods(attr: str, anchors: dict) -> list[str]:
+    """--methods のうち、この属性で使えるもの（A・B は目印のベクトルがあるときだけ）。"""
+    return [m for m in BASE_METHODS if (m not in ("A", "B") or m in anchors) and (m not in ("X", "X+") or "axes" in DB_CTX) and applicable(m, attr)]
+
+
+def state_key(rng: np.random.Generator) -> int:
+    """乱数の今の状態から決める数（乱数は進めない）。くり返しごとに違う。"""
+    return int(rng.bit_generator.state["state"]["state"])
+
+
+def method_rng(attr: str, method: str, rkey: int, fold: int) -> np.random.Generator:
+    """F・G・H・R 用の乱数。今の rng とは別に、決まった種から作る（これらを足しても、A〜E の組分けがずれない）。"""
+    return np.random.default_rng([SEED, list(ATTRS).index(attr), FOLD_SEED, rkey, fold, METHOD_IDS[method]])
+
+
+def auc(s: np.ndarray, y: np.ndarray) -> float:
+    """順位だけで決まる数（付く語が付かない語より上に並ぶ確率。同じ点は半分）。付く語か付かない語が無ければ 0.5。"""
+    pos = y > 0.5
+    n1, n0 = int(pos.sum()), int((~pos).sum())
+    if n1 == 0 or n0 == 0:
+        return 0.5
+    _, inv, cnt = np.unique(s, return_inverse=True, return_counts=True)
+    ranks = (np.cumsum(cnt) - (cnt - 1) / 2.0)[inv]
+    return float((ranks[pos].sum() - n1 * (n1 + 1) / 2) / (n1 * n0))
+
+
+def inner_value(attr: str, s: np.ndarray, y: np.ndarray, k: int) -> float:
+    """強さなどを選ぶ数（大きいほど良い）。1つ選ぶ属性は argmax の κ、複数選ぶ属性は値ごとの AUC の平均。"""
+    if ATTRS[attr]["type"] == "single":
+        return kappa(s.argmax(axis=1), y, k)
+    return float(np.mean([auc(s[:, j], y[:, j]) for j in range(s.shape[1])]))
+
+
+def tuned_cv(grid_fn, attr, k, xtr, ytr, xte, rng):
+    """強さなどの候補ごとの点数（grid_fn の戻り値 [候補, 語, 値]）を、学習側の中の交差検証で比べて、1つ選ぶ。
+    戻り値: (答える語の点数, 学習側の語の内側の点数, 選んだ候補の番号)。--sanity なら、一番弱い候補（番号 0）で、内側の点数は無し。"""
+    if SANITY:
+        return grid_fn(attr, k, xtr, ytr, xte)[0], None, 0
+    strat = ytr if ATTRS[attr]["type"] == "single" else None
+    folds = make_folds(len(xtr), strat, INNER_FOLDS, rng)
+    oofs = None
+    for f in range(INNER_FOLDS):
+        tr, te = folds != f, folds == f
+        g = grid_fn(attr, k, xtr[tr], ytr[tr], xtr[te])
+        if oofs is None:
+            oofs = np.zeros((g.shape[0], len(xtr), g.shape[2]))
+        oofs[:, te] = g
+    best = 0
+    best_v = inner_value(attr, oofs[0], ytr, k)
+    for h in range(1, len(oofs)):
+        v = inner_value(attr, oofs[h], ytr, k)
+        if v > best_v:
+            best, best_v = h, v
+    test = grid_fn(attr, k, xtr, ytr, xte)[best] if len(xte) else np.zeros((0, oofs.shape[2]))
+    return test, oofs[best], best
+
+
+def ridge_loo_fit(xtr: np.ndarray, t: np.ndarray, lams: list[float]):
+    """E と同じ作りのリッジ回帰。1つ抜きの誤差が一番小さい強さを選ぶ。戻り値: (答える関数, 1つ抜きの予測, 強さ)。"""
+    mx, mt = xtr.mean(axis=0), t.mean(axis=0)
+    xc, tc = xtr - mx, t - mt
+    s, u = np.linalg.eigh(xc @ xc.T)
+    s = np.clip(s, 0, None)
+    ut = u.T @ tc
+    best = None
+    for lam in lams:
+        shrink = s / (s + lam)
+        hdiag = ((u**2) * shrink).sum(axis=1)
+        resid = (tc - u @ (shrink[:, None] * ut)) / np.clip(1 - hdiag, 1e-9, None)[:, None]
+        err = float((resid**2).mean())
+        if best is None or err < best[0]:
+            best = (err, lam, resid)
+    _, lam, resid = best
+    w = xc.T @ (u @ (ut / (s + lam)[:, None]))
+    return (lambda xte: (xte - mx) @ w + mt), t - resid, lam
+
+
+def fda_problem(xtr: np.ndarray, lab: np.ndarray, classes: list[int], xte: np.ndarray) -> np.ndarray:
+    """F の部品。classes（どれも学習の語にある）ごとの平均までの、縮めた共分散のマハラノビス距離の2乗。戻り値 [FDA_AS, 語, 組]。
+    共分散 Σ（値の中のばらつきを全部の値でまとめたもの）は、語の数より次元が多くて特異なので、特異値分解を1回して、
+    (1−a)Σ + a·t·I（t は Σ の対角の平均）の逆は、固有値だけ変えて出す。"""
+    n, d = xtr.shape
+    means = np.vstack([xtr[lab == c].mean(axis=0) for c in classes])
+    pos = {c: i for i, c in enumerate(classes)}
+    xc = xtr - means[[pos[c] for c in lab]]
+    _, sv, vt = np.linalg.svd(xc, full_matrices=False)
+    s = sv**2 / n
+    t = max(float((xc**2).sum()) / (n * d), 1e-12)
+    ws = [(1 - a) * s / ((1 - a) * s + a * t) for a in FDA_AS]
+    chunks = []
+    for start in range(0, len(xte), FDA_CHUNK):  # 語が少ないとき（ふつうの F）は、1回で全部
+        xs = xte[start : start + FDA_CHUNK]
+        proj = xs @ vt.T
+        diff2 = (proj[:, None, :] - (means @ vt.T)[None, :, :]) ** 2
+        eucl = (xs**2).sum(axis=1)[:, None] - 2 * xs @ means.T + (means**2).sum(axis=1)[None, :]
+        chunks.append(np.stack([(eucl - diff2 @ w) / (a * t) for a, w in zip(FDA_AS, ws)]))
+    return np.concatenate(chunks, axis=1) if chunks else np.zeros((len(FDA_AS), 0, len(classes)))
+
+
+def fda_grid(attr, k, xtr, ytr, xte) -> np.ndarray:
+    """F の点数 [a, 語, 値]。1つ選ぶ属性は −距離の2乗、複数選ぶ属性は（付かない側の距離の2乗 − 付く側の距離の2乗）。"""
+    out = np.zeros((len(FDA_AS), len(xte), k))
+    if ATTRS[attr]["type"] == "single":
+        classes = sorted(set(int(v) for v in ytr))
+        s = -fda_problem(xtr, ytr, classes, xte)
+        out[:] = s.min(axis=2, keepdims=True) - 1  # 学習に無い値は、一番低くする
+        out[:, :, classes] = s
+        return out
+    for j in range(k):
+        lab = ytr[:, j].astype(int)
+        if lab.min() == lab.max():  # 付く語か付かない語が無い値は、点数を付けない
+            continue
+        d2 = fda_problem(xtr, lab, [0, 1], xte)
+        out[:, :, j] = d2[:, :, 0] - d2[:, :, 1]
+    return out
+
+
+def krr_fit(attr, k, xtr, ytr, xte):
+    """G カーネルリッジ（RBF）。戻り値: (答える語の点数, 1つ抜きの点数)。γ と強さは、1つ抜きの誤差（式で出せる）が一番小さい組。"""
+    t = as_matrix(attr, ytr, k).astype(np.float64)
+    mt = t.mean(axis=0)
+    tc = t - mt
+    gram, gram_te = xtr @ xtr.T, xte @ xtr.T
+    best = None
+    for g in [KRR_GAMMAS[-1]] if SANITY else KRR_GAMMAS:
+        s, u = np.linalg.eigh(np.exp(-g * (1 - gram)))
+        s = np.clip(s, 0, None)
+        ut = u.T @ tc
+        for lam in RIDGE_LAMBDAS[:1] if SANITY else RIDGE_LAMBDAS:
+            shrink = s / (s + lam)
+            hdiag = ((u**2) * shrink).sum(axis=1)
+            resid = (tc - u @ (shrink[:, None] * ut)) / np.clip(1 - hdiag, 1e-9, None)[:, None]
+            err = float((resid**2).mean())
+            if best is None or err < best[0]:
+                best = (err, g, u @ (ut / (s + lam)[:, None]), resid)
+    _, g, alpha, resid = best
+    return np.exp(-g * (1 - gram_te)) @ alpha + mt, t - resid
+
+
+def logit_grid(attr, k, xtr, ytr, xte) -> np.ndarray:
+    """H ロジスティック回帰。点数はロジット [L2 の強さ, 語, 値]。1つ選ぶ属性はソフトマックス、複数選ぶ属性は値ごとのシグモイド。
+    切片は罰しない。Nesterov の加速つきの勾配降下で、歩幅は 1/L。強い方から弱い方へ、前の重みから始める。"""
+    n, d = xtr.shape
+    single = ATTRS[attr]["type"] == "single"
+    mx = xtr.mean(axis=0)  # 平均を引く（切片が吸収するので、モデルは同じ。収束が速くなる）
+    xa = np.hstack([(xtr - mx) * LOGIT_SCALE, np.ones((n, 1))])
+    xe = np.hstack([(xte - mx) * LOGIT_SCALE, np.ones((len(xte), 1))])
+    t = np.eye(k)[ytr] if single else ytr.astype(np.float64)
+    smax = float(np.linalg.eigvalsh(xa @ xa.T)[-1]) / n
+    lip0 = (0.5 if single else 0.25) * smax
+    out = np.zeros((len(LOGIT_L2S), len(xte), k))
+    w = np.zeros((d + 1, k))
+    for h in reversed(range(len(LOGIT_L2S))):
+        lam = LOGIT_L2S[h]
+        lip = lip0 + lam
+        v, tk = w.copy(), 1.0
+        for _ in range(LOGIT_ITERS):
+            z = xa @ v
+            if single:
+                z = np.exp(z - z.max(axis=1, keepdims=True))
+                p = z / z.sum(axis=1, keepdims=True)
+            else:
+                p = 1 / (1 + np.exp(-z))
+            grad = xa.T @ (p - t) / n
+            grad[:d] += lam * v[:d]
+            w_new = v - grad / lip
+            tk_new = (1 + np.sqrt(1 + 4 * tk * tk)) / 2
+            v = w_new + (tk - 1) / tk_new * (w_new - w)
+            change = float(np.abs(w_new - w).max())
+            w, tk = w_new, tk_new
+            if change < LOGIT_TOL:
+                break
+        out[h] = xe @ w
+    return out
+
+
+def hue_circle_fit(k, xtr, ytr, xte):
+    """R 色相の円。色相環の10色を角度にして、無彩色でない語の (cos, sin) を E で当てる。無彩色は、全部の語で「無彩色か」を E で当て、
+    境目は学習側の1つ抜きの予測で決める（F1 が一番高い境目）。戻り値: (答える語の点数, 学習側の語の内側の点数)。どちらも 語 × (色相環の数 + 1)。"""
+    ring = len(HUE_RING)
+    chrom = ytr < ring
+    angle = 2 * np.pi * np.arange(ring) / ring
+    dirs = np.stack([np.cos(angle), np.sin(angle)], axis=1)
+    lams = RIDGE_LAMBDAS[:1] if SANITY else RIDGE_LAMBDAS
+    ring_fn, loo_ring, _ = ridge_loo_fit(xtr[chrom], dirs[ytr[chrom]], lams)
+    ach = (~chrom).astype(np.float64)
+    ach_fn, loo_ach, _ = ridge_loo_fit(xtr, ach[:, None], lams)
+    thr = best_threshold(loo_ach[:, 0], ach) if ach.any() else 2.0
+
+    def build(p2: np.ndarray, a: np.ndarray) -> np.ndarray:
+        s = np.empty((len(a), ring + 1))
+        s[:, :ring] = p2 @ dirs.T
+        s[:, ring] = s[:, :ring].max(axis=1) + (a - thr)  # 無彩色らしさが境目より上のときだけ、1位になる
+        return s
+
+    p2_tr = np.empty((len(xtr), 2))
+    p2_tr[chrom] = loo_ring
+    p2_tr[~chrom] = ring_fn(xtr[~chrom])
+    return build(ring_fn(xte), ach_fn(xte)[:, 0]), build(p2_tr, loo_ach[:, 0])
+
+
+def tuned_scores(method: str, attr: str, k: int, xtr, ytr, xte, rng, ids_tr=None, ids_te=None):
+    """F・G・H・R・P・S・X・X+・M・Q の、(答える語の点数, 学習側の語の内側の点数)。強さなどは、学習側の語だけで1回選び、内側の点数にもそのまま使う。
+    内側の点数は、F・H は学習側の中の交差検証（rng で組分け）、G・R は1つ抜き。--sanity のときは、内側の点数は None。
+    ids_tr・ids_te（学習側・答える語の、DB の中の位置）は、P と M が使う。X・X+・M は、1つ抜きの点数を内側の点数にする（G と同じ）。"""
+    xtr, xte = np.asarray(xtr, dtype=np.float64), np.asarray(xte, dtype=np.float64)
+    if method == "P":
+        test, oof = label_prop_scores(attr, k, ytr, ids_tr, ids_te, rng)
+    elif method == "S":
+        test, oof = self_train_scores(attr, k, xtr, ytr, xte, rng)
+    elif method in ("X", "X+"):
+        test, oof = axes_scores(attr, k, xtr, ytr, xte, method == "X+")
+    elif method == "Q":
+        test, oof = pos_scores(attr, k, xtr, ytr, xte)
+    elif method == "M":
+        test, oof = stacked_scores(attr, k, xtr, ytr, xte, rng, ids_tr, ids_te)
+    elif method == "F":
+        test, oof, _ = tuned_cv(fda_grid, attr, k, xtr, ytr, xte, rng)
+    elif method == "H":
+        test, oof, _ = tuned_cv(logit_grid, attr, k, xtr, ytr, xte, rng)
+    elif method == "G":
+        test, oof = krr_fit(attr, k, xtr, ytr, xte)
+    elif method == "R":
+        test, oof = hue_circle_fit(k, xtr, ytr, xte)
+    else:
+        raise ValueError(method)
+    return test, oof
+
+
+def tuned_timed(method, attr, k, x, y, tr, te, rkey, fold):
+    """evaluate_once 用。同じ組・同じくり返しは取っておく（混ぜ方や kNN の k の比べで、取り直さない）。かかった時間は METHOD_TIME に足す。"""
+    key = (attr, method, rkey, fold, hash(tr.tobytes()), hash(te.tobytes()), hash(y.tobytes()))
+    if key not in TUNE_CACHE:
+        start = time.perf_counter()
+        ids = (CUR_IDS[tr], CUR_IDS[te]) if method in ("P", "M") else (None, None)  # P・M は、語の DB の中の位置が要る
+        TUNE_CACHE[key] = tuned_scores(method, attr, k, x[tr], y[tr], x[te], method_rng(attr, method, rkey, fold), ids[0], ids[1])
+        METHOD_TIME[method] = METHOD_TIME.get(method, 0.0) + time.perf_counter() - start
+    return TUNE_CACHE[key]
+
+
+# ---------- 段5: Q 品詞の手がかり ----------
+
+
+def pos_groups_of(tag: str) -> list[str]:
+    """JMdict の品詞の印1つが入る、まとまりの名前（どれにも入らない印は空）。vs 系は「する名詞」、vt・vi は他動詞・自動詞、それ以外の v は動詞。"""
+    if tag == "vt":
+        return ["他動詞"]
+    if tag == "vi":
+        return ["自動詞"]
+    if tag.startswith("vs"):
+        return ["する名詞"]
+    if tag.startswith("v"):
+        return ["動詞"]
+    if tag in ("n", "pn") or tag.startswith("n-"):
+        return ["名詞"]
+    if tag in ("adj-i", "adj-ix"):
+        return ["い形容詞"]
+    if tag == "adj-na":
+        return ["な形容詞"]
+    if tag == "adj-no":
+        return ["の形容詞"]
+    if tag.startswith("adj"):
+        return ["そのほかの形容詞"]
+    if tag in ("adv", "adv-to"):
+        return ["副詞"]
+    if tag == "exp":
+        return ["表現"]
+    if tag in ("pref", "suf", "ctr"):
+        return ["接頭・接尾・助数詞"]
+    if tag in ("int", "conj", "prt", "unc") or tag.startswith(("aux", "cop")):
+        return ["そのほか"]
+    return []
+
+
+def pos_flags(pos: str) -> list[float]:
+    """pos（`n|vs|vt` のように、印を | でつないだもの。空なら全部 0）の、まとまりごとの 0/1。1つの語に複数付いてよい。"""
+    on = {g for tag in (pos or "").split("|") if tag for g in pos_groups_of(tag)}
+    return [1.0 if g in on else 0.0 for g in POS_GROUPS]
+
+
+def pos_matrix(words: list[str]) -> np.ndarray:
+    """DB の全部の語（words の並び）の品詞の印（語の数 × まとまりの数。0/1）。words.attrs の pos を使う。pos の無い語（使う人が足した語）は全部 0。"""
+    with db.connect() as conn:
+        found = {r["text"]: r["attrs"] for r in conn.execute("SELECT text, attrs FROM words").fetchall()}
+    out = np.zeros((len(words), len(POS_GROUPS)))
+    for i, w in enumerate(words):
+        try:
+            pos = json.loads(found.get(w) or "{}").get("pos", "")
+        except (ValueError, AttributeError):
+            pos = ""
+        out[i] = pos_flags(pos)
+    return out
+
+
+def q_flags(v: np.ndarray) -> np.ndarray:
+    """ベクトルの行（DB の語のベクトルそのもの）に対応する、品詞の印。Q は、x の行が DB のどの語かを、ベクトルの中身で引く
+    （方法の関数に、語の位置を渡さなくて済むように。DB_CTX["vectors"] と同じ前処理のベクトルが要る）。"""
+    ctx = DB_CTX
+    if "q_flags" not in ctx:
+        vecs = ctx["vectors"]
+        keys = {hash(r.tobytes()): i for i, r in enumerate(np.ascontiguousarray(vecs))}
+        if len(keys) != len(vecs):
+            raise SystemExit("Q: DB に、同じベクトルの語があります。品詞をベクトルで引けません")
+        ctx["q_keys"], ctx["q_flags"] = keys, pos_matrix(ctx["words"])
+    vecs = ctx["vectors"]
+    rows = np.ascontiguousarray(np.asarray(v, dtype=vecs.dtype))
+    try:
+        ids = [ctx["q_keys"][hash(r.tobytes())] for r in rows]
+    except KeyError:
+        raise SystemExit("Q: DB の語のベクトルでない行があります（前処理が DB_CTX と違う）") from None
+    return ctx["q_flags"][ids] if ids else np.zeros((0, len(POS_GROUPS)))
+
+
+def pos_scores(attr: str, k: int, xtr, ytr, xte):
+    """Q。語のベクトルと品詞の印（まとまりごとの 0/1。列ごとにそろえず、倍率も掛けない）を並べたものを、E（リッジ回帰。1つ抜きの誤差で強さを選ぶ）の入力にする。
+    戻り値: (答える語の点数, 学習側の語の1つ抜きの点数)。X+ と同じ作り。"""
+    feat = lambda v: np.hstack([v, q_flags(v)])  # noqa: E731
+    fn, loo, _ = ridge_loo_fit(feat(xtr), as_matrix(attr, ytr, k).astype(np.float64), RIDGE_LAMBDAS[:1] if SANITY else RIDGE_LAMBDAS)
+    return fn(feat(xte)), loo
+
+
+# ---------- 段3: P ラベル伝播・S 自己学習（正解の無い語も使う） ----------
+
+
+def graph_path(prefix: str) -> Path:
+    return DATA_DIR / (f"attr_graph_{prefix}" + ("_cl2n" if PREP == "cl2n" else "") + ".npz")
+
+
+def build_graph(vectors: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """語ごとに、近い GRAPH_K 語（自分を除く）を結ぶ。戻り値: (近い語の番号 (語の数, K)・近い順, 重み (語の数, K))。
+    重みは近さ（cos。負は0）を、足して 1 になるようにそろえたもの。1024語ずつ行列を掛けて、上位を取る。"""
+    v = vectors.astype(np.float32)
+    n = len(v)
+    idx = np.zeros((n, GRAPH_K), dtype=np.int32)
+    sims_top = np.zeros((n, GRAPH_K), dtype=np.float32)
+    for start in range(0, n, 1024):
+        end = min(start + 1024, n)
+        sims = v[start:end] @ v.T
+        sims[np.arange(end - start), np.arange(start, end)] = -np.inf  # 自分は結ばない
+        top = np.argpartition(-sims, GRAPH_K, axis=1)[:, :GRAPH_K]
+        vals = np.take_along_axis(sims, top, axis=1)
+        order = np.argsort(-vals, axis=1, kind="stable")
+        idx[start:end] = np.take_along_axis(top, order, axis=1)
+        sims_top[start:end] = np.take_along_axis(vals, order, axis=1)
+    w = np.clip(sims_top, 0, None).astype(np.float64)
+    total = w.sum(axis=1, keepdims=True)
+    w = np.where(total > 1e-12, w / np.where(total > 1e-12, total, 1.0), 1.0 / GRAPH_K)  # 全部が負のときは、同じ重み
+    return idx, w.astype(np.float32)
+
+
+def get_graph() -> tuple[np.ndarray, np.ndarray]:
+    """P の網。語の並びとモデル名が同じなら、取り置いた npz を読み直す（load_vectors の npz と同じ形）。"""
+    if "graph" not in DB_CTX:
+        start = time.perf_counter()
+        words, prefix, model = DB_CTX["words"], DB_CTX["prefix"], config.embed_model()
+        path, graph = graph_path(prefix), None
+        if path.exists():
+            data = np.load(path, allow_pickle=False)
+            if list(data["words"]) == words and str(data["model"]) == model and data["idx"].shape[1] == GRAPH_K:
+                graph = (data["idx"], data["wts"])
+        if graph is None:
+            print(f"P の網（{len(words)}語・近い{GRAPH_K}語）を作ります")
+            graph = build_graph(DB_CTX["vectors"])
+            np.savez(path, words=np.array(words), model=np.array(model), idx=graph[0], wts=graph[1])
+        DB_CTX["graph"] = graph
+        GRAPH_TIME[0] += time.perf_counter() - start
+    return DB_CTX["graph"]
+
+
+def propagate(idx: np.ndarray, wts: np.ndarray, seeds: np.ndarray, y0: np.ndarray, alphas: np.ndarray) -> np.ndarray:
+    """ラベル伝播。種の語（seeds。DB の中の位置）の正解 y0（種の数 × c）と、「正解がある重み」（種だけ 1）を、網の上で広げる。
+    F ← α·(網の重み付き平均 F) + (1−α)·Y0 を PROP_ITERS 回。α ごとに同時に計算する。戻り値: (語の数, αの数, c + 1)。最後の列が L（正解がある重み）。"""
+    n, c = len(idx), y0.shape[1]
+    y = np.zeros((n, 1, c + 1), dtype=np.float32)
+    y[seeds, 0, :c] = y0
+    y[seeds, 0, c] = 1.0
+    a = alphas.astype(np.float32)[None, :, None]
+    f = np.broadcast_to(y, (n, len(alphas), c + 1)).copy()
+    for _ in range(PROP_ITERS):
+        acc = wts[:, 0, None, None] * f[idx[:, 0]]
+        for j in range(1, idx.shape[1]):
+            acc += wts[:, j, None, None] * f[idx[:, j]]
+        f = a * acc + (1 - a) * y
+    return f
+
+
+def prop_scores(f: np.ndarray, rows: np.ndarray, base_row: np.ndarray) -> np.ndarray:
+    """広げた結果から、語（DB の中の位置 rows）の点数 F / L を出す。L がほぼ 0 の語は base_row（学習側の平均）。戻り値: (αの数, 語の数, c)。"""
+    g = f[rows]
+    c = g.shape[2] - 1
+    low = g[:, :, c : c + 1] <= PROP_MIN_L
+    s = np.where(low, base_row.astype(np.float32), g[:, :, :c] / np.where(low, 1.0, g[:, :, c : c + 1]))
+    return s.transpose(1, 0, 2).astype(np.float64)
+
+
+def inner_value_p(attr: str, s: np.ndarray, y: np.ndarray, k: int) -> float:
+    """α を選ぶ数（大きいほど良い）。1つ選ぶ＝κ、複数選ぶ＝値ごとの AUC の平均（inner_value）、数の属性＝相関。"""
+    if ATTRS[attr]["type"] == "number":
+        return float(np.corrcoef(s[:, 0], y)[0, 1]) if s[:, 0].std() > 1e-12 and y.std() > 1e-12 else 0.0
+    return inner_value(attr, s, y, k)
+
+
+def label_prop_scores(attr: str, k: int, ytr: np.ndarray, ids_tr: np.ndarray, ids_te: np.ndarray, rng: np.random.Generator):
+    """P ラベル伝播。種は学習側の語（答える語・内側で隠した語は種に入れない）。α は、学習側の中の4分割で、隠した組を広げて当てた点数で選ぶ。
+    全部の型（1つ選ぶ・複数選ぶ・数）で、正解の広がり F を「正解がある重み」L で割る。戻り値: (答える語の点数, 学習側の語の内側の点数)。"""
+    idx, wts = get_graph()
+    alphas = np.array(PROP_ALPHAS)
+    t = as_matrix(attr, ytr, k).astype(np.float32)
+    folds = make_folds(len(ytr), ytr if ATTRS[attr]["type"] == "single" else None, INNER_FOLDS, rng)
+    oofs = np.zeros((len(alphas), len(ytr), t.shape[1]))
+    for f in range(INNER_FOLDS):
+        trn = folds != f
+        spread = propagate(idx, wts, ids_tr[trn], t[trn], alphas)
+        oofs[:, ~trn] = prop_scores(spread, ids_tr[~trn], t[trn].mean(axis=0))
+    best, best_v = 0, inner_value_p(attr, oofs[0], ytr, k)
+    for h in range(1, len(alphas)):
+        v = inner_value_p(attr, oofs[h], ytr, k)
+        if v > best_v:
+            best, best_v = h, v
+    spread = propagate(idx, wts, ids_tr, t, alphas)
+    return prop_scores(spread, ids_te, t.mean(axis=0))[best], oofs[best]
+
+
+def base_scores(base: str, attr: str, k: int, xtr, ytr, xte, rng):
+    """S の土台。(答える語の点数, 学習側の語の内側の点数)。F・G・H は tuned_scores、C・D・E は score と oof_scores。"""
+    if base in ("F", "G", "H"):
+        return tuned_scores(base, attr, k, xtr, ytr, xte, rng)
+    return score(base, attr, k, {}, xtr, ytr, xte), oof_scores(base, attr, k, {}, xtr, ytr, rng)
+
+
+def pseudo_labels(attr: str, k: int, ytr: np.ndarray, oof: np.ndarray, s_pool: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """自信の上位を仮の正解にする。戻り値: (選んだ語の、正解の無い語の中での番号, その語の仮の正解)。値ごとの数は、学習側のその値の語の数まで。
+    1つ選ぶ: 自信は1位と2位の点数の差。仮の正解は1位の値（値 j の候補は、1位が j の語）。
+    複数選ぶ: 自信は点数と境目の差（境目は fit_decoder と同じく、学習側の内側の点数で決める）。値 j の上位を「付く」にして、その語のほかの値は今の答え（decode）。
+    1つの語が複数の値の上位に入ったら、1つにまとめる。"""
+    if ATTRS[attr]["type"] == "single":
+        order = np.argsort(-s_pool, axis=1, kind="stable")[:, :2]
+        rows = np.arange(len(s_pool))
+        best = order[:, 0]
+        margin = s_pool[rows, best] - s_pool[rows, order[:, 1]]
+        picked, labels = [], []
+        for j in range(k):
+            n_j = int((ytr == j).sum())
+            cand = np.flatnonzero(best == j)
+            top = cand[np.argsort(-margin[cand], kind="stable")[:n_j]]
+            picked.append(top)
+            labels.append(np.full(len(top), j))
+        return np.concatenate(picked), np.concatenate(labels)
+    thr = fit_decoder(attr, oof, ytr)
+    lab = decode(attr, thr, s_pool)
+    conf = s_pool - np.array(thr)
+    chosen = np.zeros(len(s_pool), dtype=bool)
+    for j in range(k):
+        top = np.argsort(-conf[:, j], kind="stable")[: int(ytr[:, j].sum())]
+        lab[top, j] = 1
+        chosen[top] = True
+    picked = np.flatnonzero(chosen)
+    return picked, lab[picked]
+
+
+def self_train(attr, k, base, xtr, ytr, pool, xte, rng_a, rng_b):
+    """S 自己学習の1回。土台を学習側で学ぶ → 正解の無い語（pool）に点数を出す → 自信の上位を仮の正解にする → 学習側＋仮の正解で土台を学び直す → xte に点数を出す。
+    戻り値: (xte の点数, 1回目の土台の、学習側の語の内側の点数)。"""
+    s_pool, oof = base_scores(base, attr, k, xtr, ytr, pool, rng_a)
+    picked, labels = pseudo_labels(attr, k, ytr, oof, s_pool)
+    xa = np.vstack([xtr, pool[picked]])
+    ya = np.concatenate([ytr, labels]) if ATTRS[attr]["type"] == "single" else np.vstack([ytr, labels])
+    test, _ = base_scores(base, attr, k, xa, ya, xte, rng_b)
+    return test, oof
+
+
+def self_train_scores(attr: str, k: int, xtr: np.ndarray, ytr: np.ndarray, xte: np.ndarray, rng: np.random.Generator):
+    """S 自己学習。戻り値: (答える語の点数, 学習側の語の内側の点数)。
+    内側の点数は、S_OOF が inner なら、学習側の中の4分割ごとに、同じ自己学習をして出す（隠した組の点数）。base なら、1回目の土台の内側の点数で代わりにする。"""
+    if CUR_POOL is None:
+        raise SystemExit("S の、正解の無い語のベクトルがありません（eval だけで使えます）")
+    base = S_BASE[attr]
+
+    def sub() -> np.random.Generator:
+        return np.random.default_rng(rng.integers(0, 2**32, size=4))
+
+    test, oof = self_train(attr, k, base, xtr, ytr, CUR_POOL, xte, sub(), sub())
+    if S_OOF == "base":
+        return test, oof
+    folds = make_folds(len(xtr), ytr if ATTRS[attr]["type"] == "single" else None, INNER_FOLDS, sub())
+    inner = None
+    for f in range(INNER_FOLDS):
+        trn, hold = folds != f, folds == f
+        s, _ = self_train(attr, k, base, xtr[trn], ytr[trn], CUR_POOL, xtr[hold], sub(), sub())
+        if inner is None:
+            inner = np.zeros((len(xtr), s.shape[1]))
+        inner[hold] = s
+    return test, inner
+
+
+# ---------- 段4: X・X+ 反対の言葉の軸（POLAR）・M 属性どうしの2段 ----------
+
+
+def axis_matrix(prefix: str, cache: dict) -> np.ndarray | None:
+    """X・X+ の軸。attr_axes.json の組ごとに、2つの言葉のベクトル（値の言葉と同じ前置き。cl2n なら平均を引いたもの）の差を、長さ1にしたもの。
+    戻り値: (組の数, 次元)。embedder が使えなければ None。言葉のベクトルは cache（text_anchors と同じ）に取っておく。"""
+    pairs = json.loads(AXES_PATH.read_text(encoding="utf-8"))["axes"]
+    pre = PREFIXES[prefix][1]
+    texts = [pre + p[side] for p in pairs for side in ("pos", "neg")]
+    todo = sorted({t for t in texts if t not in cache})
+    if todo:
+        vectors = embed_many(todo)
+        if vectors is None:
+            return None
+        cache.update(zip(todo, vectors))
+    unit = lambda t: normalize(prep_text(normalize(cache[t].astype(np.float64)), prefix))  # noqa: E731
+    return normalize(np.vstack([unit(pre + p["pos"]) - unit(pre + p["neg"]) for p in pairs]))
+
+
+def axes_scores(attr: str, k: int, xtr, ytr, xte, plus: bool):
+    """X・X+。X は、語のベクトルを軸に写した数だけ（語の数 × 組の数）、X+ は、ベクトルと写した数を並べたもの（列ごとにそろえない）を、
+    E（リッジ回帰。1つ抜きの誤差で強さを選ぶ）の入力にする。戻り値: (答える語の点数, 学習側の語の1つ抜きの点数)。"""
+    axes = DB_CTX["axes"]
+    feat = (lambda v: np.hstack([v, v @ axes.T])) if plus else (lambda v: v @ axes.T)
+    fn, loo, _ = ridge_loo_fit(feat(xtr), as_matrix(attr, ytr, k).astype(np.float64), RIDGE_LAMBDAS[:1] if SANITY else RIDGE_LAMBDAS)
+    return fn(feat(xte)), loo
+
+
+def m_base_scores(attr: str, k: int, xtr, ytr, xte) -> np.ndarray:
+    """M の1段目の点数（E か G。--m-base）。"""
+    return krr_fit(attr, k, xtr, ytr, xte)[0] if M_BASE == "G" else score("E", attr, k, {}, xtr, ytr, xte)
+
+
+def m_cv_scores(attr: str, k: int, x, y, n_folds: int, rng: np.random.Generator) -> np.ndarray:
+    """交差検証の、答え合わせ側の点数を並べたもの（どの語も、自分の正解を見ない）。"""
+    folds = make_folds(len(x), y if ATTRS[attr]["type"] == "single" else None, n_folds, rng)
+    out = None
+    for f in range(n_folds):
+        tr, te = folds != f, folds == f
+        s = m_base_scores(attr, k, x[tr], y[tr], x[te])
+        if out is None:
+            out = np.zeros((len(x), s.shape[1]))
+        out[te] = s
+    return out
+
+
+def m_stage1(all_rows: list[dict[str, str]], all_x: np.ndarray) -> dict:
+    """M の1段目。9つの属性それぞれで、DB の全部の語に点数を出す（1つ選ぶ・複数選ぶ＝値の数の列、数＝1列。全部で約38列）。
+    その属性の正解が付いた語は、5分割の交差検証の答え合わせ側の点数、付いていない語は、付いた語の全部で学んだ点数。
+    組分けは、今の rng と別の乱数。どの属性を --attrs で選んでも、9つ全部で出す。戻り値: {"s1": (語の数, 列の数), "cols": {属性: (はじめ, 終わり)}}。"""
+    vectors = DB_CTX["vectors"].astype(np.float64)
+    blocks, cols, start = [], {}, 0
+    for attr in (a for a in ATTRS if not ATTRS[a].get("hidden")):
+        rows, x = labeled_only(attr, all_rows, all_x)
+        values = attr_values(attr, rows)
+        y, k = make_target(attr, rows, values), len(values)
+        ids = np.array([DB_CTX["index"][r["word"]] for r in rows])
+        rng = np.random.default_rng([SEED, list(ATTRS).index(attr), FOLD_SEED, 1000001, 0, METHOD_IDS["M"]])
+        x = np.asarray(x, dtype=np.float64)
+        block = m_base_scores(attr, k, x, y, vectors)  # 付いていない語は、付いた語の全部で学んだ点数
+        block[ids] = m_cv_scores(attr, k, x, y, FOLDS, rng)  # 付いた語は、答え合わせ側の点数
+        blocks.append(block.astype(np.float32))
+        cols[attr] = (start, start + block.shape[1])
+        start += block.shape[1]
+    return {"s1": np.hstack(blocks), "cols": cols}
+
+
+def stacked_scores(attr: str, k: int, xtr, ytr, xte, rng, ids_tr, ids_te):
+    """M の2段目。その属性自身の列だけは、学習側の語だけから出し直す（学習側の語は、学習側の中の交差検証の答え合わせ側の点数、答える語は、学習側の全部で学んだ点数）。
+    ほかの属性の列は、1段目のもの。全部の列を、学習側の平均と標準偏差でそろえて（点数の列なので、そろえてよい）、E（リッジ回帰）で当てる。
+    戻り値: (答える語の点数, 学習側の語の1つ抜きの点数)。"""
+    m1 = DB_CTX["m1"]
+    lo, hi = m1["cols"][attr]
+    others = np.r_[0:lo, hi : m1["s1"].shape[1]]
+    own_tr = m_cv_scores(attr, k, xtr, ytr, INNER_FOLDS, rng)
+    own_te = m_base_scores(attr, k, xtr, ytr, xte)
+    f_tr = np.hstack([own_tr, m1["s1"][ids_tr][:, others].astype(np.float64)])
+    f_te = np.hstack([own_te, m1["s1"][ids_te][:, others].astype(np.float64)])
+    mu, sd = f_tr.mean(axis=0), f_tr.std(axis=0)
+    sd[sd < 1e-12] = 1.0
+    fn, loo, _ = ridge_loo_fit((f_tr - mu) / sd, as_matrix(attr, ytr, k).astype(np.float64), RIDGE_LAMBDAS)
+    return fn((f_te - mu) / sd), loo
+
+
+def set_attr_context(attr: str, rows: list[dict[str, str]]) -> None:
+    """P・S が使う、今の属性の語の位置（P）と、正解の無い語のベクトル（S）を決める。eval で、属性ごとに呼ぶ。"""
+    global CUR_IDS, CUR_POOL
+    CUR_IDS = np.array([DB_CTX["index"][r["word"]] for r in rows])
+    CUR_POOL = None
+    if "P" in BASE_METHODS:
+        get_graph()  # 網を作る・読む時間を、P の時間に入れないため、先に用意する
+    if "S" in BASE_METHODS and applicable("S", attr):
+        pool_ids = np.setdiff1d(np.arange(len(DB_CTX["words"])), CUR_IDS)
+        CUR_POOL = DB_CTX["vectors"][pool_ids].astype(np.float64)
 
 
 # ---------- 点数から答えへ（学習用の語で決める） ----------
@@ -375,12 +1072,17 @@ def metrics(attr: str, pred: np.ndarray, y: np.ndarray, values: list[str]) -> di
     return {"平均の誤差": float(np.abs(pred - y).mean()), "相関": corr}
 
 
+def main_spec(attr: str) -> tuple[str, bool]:
+    """選ぶ数の名前と、大きいほど良いか（--select で変わる）。"""
+    return (KAPPA_METRIC if SELECT == "kappa" else MAIN_METRIC)[ATTRS[attr]["type"]]
+
+
 def main_value(attr: str, m: dict) -> float:
-    return m[MAIN_METRIC[ATTRS[attr]["type"]][0]]
+    return m[main_spec(attr)[0]]
 
 
 def better(attr: str, a: float, b: float) -> bool:
-    return a > b if MAIN_METRIC[ATTRS[attr]["type"]][1] else a < b
+    return a > b if main_spec(attr)[1] else a < b
 
 
 # ---------- 交差検証 ----------
@@ -388,7 +1090,9 @@ def better(attr: str, a: float, b: float) -> bool:
 
 def attr_rng(attr: str) -> np.random.Generator:
     """属性ごとの乱数。どの属性を一緒に動かしても、同じ組分けになるように。"""
-    return np.random.default_rng([SEED, list(ATTRS).index(attr)])
+    if FOLD_SEED == 1:
+        return np.random.default_rng([SEED, list(ATTRS).index(attr)])
+    return np.random.default_rng([SEED, list(ATTRS).index(attr), FOLD_SEED])
 
 
 def make_folds(n: int, strat: np.ndarray | None, k: int, rng: np.random.Generator) -> np.ndarray:
@@ -444,6 +1148,8 @@ def oof_scores(method, attr, k, anchors, x, y, rng) -> np.ndarray:
     """交差検証の、答え合わせ側の点数を並べたもの（どの語も、自分を学習に使わずに出した点数）。"""
     if method in ("A", "B"):
         return score(method, attr, k, anchors, x, y, x)
+    if method in NEW_METHODS:  # 今の rng は使わない（A〜E の組分けがずれないように）
+        return tuned_scores(method, attr, k, x, y, x[:0], method_rng(attr, method, 0, 0))[1]
     strat = y if ATTRS[attr]["type"] == "single" else None
     folds = make_folds(len(x), strat, INNER_FOLDS, rng)
     out = None
@@ -475,31 +1181,82 @@ def compare_knn(attr, x, y, values, anchors, methods, rng, ks: list[int]) -> tup
     return rows, best["k"]
 
 
-def evaluate_attr(attr, x, y, values, anchors, sanity: bool, rng, knn_ks: list[int] | None = None) -> tuple[list[dict], list[dict]]:
-    """方法ごとの結果と、k ごとの D の結果（knn_ks を渡したときだけ）。混ぜ方には、一番よかった k の D を使う。"""
+def top_blend_configs(attr, methods: list[str], singles: list[dict]) -> list[tuple[str, ...]]:
+    """--blend top: 単独の方法を --select の数で並べ、上位4つの2つずつ（6組）と上位3つ全部を混ぜる。singles は、くり返しごとの結果（基準・単独の方法の順）。"""
+    higher = main_spec(attr)[1]
+    scores = {m: float(np.mean([main_value(attr, run[1 + i]["metrics"]) for run in singles])) for i, m in enumerate(methods)}
+    ranked = sorted(methods, key=lambda m: -scores[m] if higher else scores[m])  # 同点は、方法の並びの順
+    order = lambda names: tuple(sorted(names, key=methods.index))  # 名前を、方法の並びの順にそろえる
+    configs = [order(c) for c in itertools.combinations(ranked[:4], 2)]
+    if len(ranked) >= 3:
+        configs.append(order(ranked[:3]))
+    return configs
+
+
+def evaluate_attr(attr, x, y, values, anchors, sanity: bool, rng, knn_ks: list[int] | None = None, subset: np.ndarray | None = None) -> tuple[list[dict], list[dict]]:
+    """方法ごとの結果と、k ごとの D の結果（knn_ks を渡したときだけ）。混ぜ方には、一番よかった k の D を使う。
+    subset（語ごとの True・False）を渡すと、その語だけで測った数も「200語だけ」に入れる。"""
     k = len(values)
-    methods = [m for m in BASE_METHODS if m not in ("A", "B") or m in anchors]
+    methods = usable_methods(attr, anchors)
     knn_rows: list[dict] = []
-    if knn_ks and not sanity:
+    if knn_ks and not sanity and "D" in methods:
         knn_rows, best_k = compare_knn(attr, x, y, values, anchors, methods, rng, knn_ks)
         if best_k != KNN_K:
             methods = [f"D{best_k}" if m == "D" else m for m in methods]
     if sanity:
         out = []
-        for m in ["C", "E"]:
+        for m in ["C", "E"] + [m for m in methods if m in NEW_METHODS and m not in ("P", "S", "M")]:  # P・S は、答え合わせの語を隠す作りなので、M は DB の語の位置が要るので、飛ばす
             s = score(m, attr, k, anchors, x, y, x)
             pred = decode(attr, fit_decoder(attr, s, y), s)
             out.append({"config": m, "metrics": metrics(attr, pred, y, values)})
         return out, []
-    runs = [evaluate_once(attr, x, y, values, anchors, methods, rng) for _ in range(REPEATS)]
+    if BLEND == "top":
+        # 単独の方法を全部のくり返しで測って並べ、同じ乱数の状態（＝同じ組分け）に戻して、上位の混ぜ方を測る
+        state = copy.deepcopy(rng.bit_generator.state)
+        singles_only = [(BASELINE,)] + [(m,) for m in methods]
+        ranking_runs = [evaluate_once(attr, x, y, values, anchors, methods, rng, configs=singles_only) for _ in range(REPEATS)]
+        configs = singles_only + top_blend_configs(attr, methods, ranking_runs)
+        rng.bit_generator.state = state
+        runs = [evaluate_once(attr, x, y, values, anchors, methods, rng, configs=configs) for _ in range(REPEATS)]
+    else:
+        runs = [evaluate_once(attr, x, y, values, anchors, methods, rng) for _ in range(REPEATS)]
+    return summarize_runs(attr, runs, y, values, subset), knn_rows
+
+
+def summarize_runs(attr, runs: list[list[dict]], y, values, subset: np.ndarray | None) -> list[dict]:
+    """くり返しごとの結果（evaluate_once の戻り値のリスト）を、方法ごとの1行にまとめる（数は平均、揺れは標準偏差）。"""
     results = []
     for i, first in enumerate(runs[0]):
         mains = [main_value(attr, run[i]["metrics"]) for run in runs]
         row = dict(first)  # 推定（混同表）と重みは1回目のもの
         row["metrics"] = average_metrics([run[i]["metrics"] for run in runs])
         row["揺れ"] = float(np.std(mains))
+        if subset is not None:
+            row["200語だけ"] = average_metrics([metrics(attr, run[i]["pred"][subset], y[subset], values) for run in runs])
         results.append(row)
-    return results, knn_rows
+    return results
+
+
+def evaluate_fixed(attr, x, y, values, anchors, config_name: str, subset: np.ndarray | None) -> tuple[list[dict], list[list[dict]]]:
+    """eval --use: 決めた方法の組（config_name。例 B+E・D20+E・X+）と基準だけを測る（混ぜ方の重みは、その組で学習側が決める）。
+    くり返しごとの組分けは、方法の組に関わらず同じ（くり返しごとに別の乱数 [SEED, 属性の番号, 組分けの種, 3000000, くり返しの番号]。
+    今の rng は使わない）。だから、別の方法の組どうしを、同じ組分けで比べられる。"""
+    names = tuple(split_config(config_name))
+    for m in names:
+        if m in ("A", "B") and m not in anchors:
+            raise SystemExit(f"{attr}: 方法 {m} の目印のベクトルがありません（embedder が使えません）")
+        if m in ("X", "X+") and "axes" not in DB_CTX:
+            raise SystemExit(f"{attr}: 方法 {m} の軸がありません")
+        if m not in KNOWN_METHODS and not is_knn(m):
+            raise SystemExit(f"知らない方法です: {m}")
+        if not applicable(m, attr):
+            raise SystemExit(f"{attr}: 方法 {m} は、この属性では使えません")
+    configs = [(BASELINE,), names]
+    runs = []
+    for r in range(REPEATS):
+        rng = np.random.default_rng([SEED, list(ATTRS).index(attr), FOLD_SEED, 3000000, r])
+        runs.append(evaluate_once(attr, x, y, values, anchors, list(names), rng, configs=configs))
+    return summarize_runs(attr, runs, y, values, subset), runs
 
 
 def average_metrics(items: list[dict]) -> dict:
@@ -516,14 +1273,16 @@ def evaluate_once(attr, x, y, values, anchors, methods, rng, configs=None, keep=
     """5分割の交差検証を1回。keep(組の番号, 学習側の語の番号) を渡すと、学習に使う語をしぼる（curve 用）。"""
     k = len(values)
     strat = y if ATTRS[attr]["type"] == "single" else None
+    rkey = state_key(rng)  # F・G・H・R の乱数の種に使う（くり返しごとに違う。rng は進めない）
     folds = make_folds(len(x), strat, FOLDS, rng)
     per_fold = []
     for f in range(FOLDS):
         tr, te = np.flatnonzero(folds != f), folds == f
         if keep is not None:
             tr = keep(f, tr)
-        test = {m: score(m, attr, k, anchors, x[tr], y[tr], x[te]) for m in methods + [BASELINE]}
-        oof = {m: oof_scores(m, attr, k, anchors, x[tr], y[tr], rng) for m in methods + [BASELINE]}
+        tuned = {m: tuned_timed(m, attr, k, x, y, tr, te, rkey, f) for m in methods if m in NEW_METHODS}
+        test = {m: tuned[m][0] if m in tuned else score(m, attr, k, anchors, x[tr], y[tr], x[te]) for m in methods + [BASELINE]}
+        oof = {m: tuned[m][1] if m in tuned else oof_scores(m, attr, k, anchors, x[tr], y[tr], rng) for m in methods + [BASELINE]}
         per_fold.append((tr, te, test, oof))
 
     if configs is None:
@@ -533,6 +1292,7 @@ def evaluate_once(attr, x, y, values, anchors, methods, rng, configs=None, keep=
     for config_ in configs:
         pred = np.zeros_like(y, dtype=float)
         scores = np.zeros((len(y), k)) if single else None  # 答えを決めた点数（1つ選ぶ属性。自信を測る field 用）
+        conf = np.zeros(len(y)) if CONF else None  # 語ごとの自信（--coverage）
         weights = []
         for tr, te, test, oof in per_fold:
             if len(config_) == 1:
@@ -546,12 +1306,18 @@ def evaluate_once(attr, x, y, values, anchors, methods, rng, configs=None, keep=
                 weights.append(w)
             if single:
                 scores[te] = s_
+            if CONF and ATTRS[attr]["type"] == "single":
+                conf[te] = margin(s_)
+            elif CONF and ATTRS[attr]["type"] == "multi":
+                conf[te] = np.abs(s_ - np.array(params)).min(axis=1)
         if ATTRS[attr]["type"] == "single":
             pred = pred.astype(int)
         m_ = metrics(attr, pred, y, values)
         row = {"config": "+".join(config_), "metrics": m_, "pred": pred}
         if single:
             row["scores"] = scores
+        if CONF:
+            row["conf"] = conf
         if weights:
             row["weights"] = np.mean(weights, axis=0).round(2).tolist()
         results.append(row)
@@ -599,20 +1365,27 @@ def confusion_table(pred: np.ndarray, y: np.ndarray, values: list[str]) -> list[
 def report_attr(attr, results, values, label) -> list[str]:
     def key(r):
         v = main_value(attr, r["metrics"])
-        return -v if MAIN_METRIC[ATTRS[attr]["type"]][1] else v
+        return -v if main_spec(attr)[1] else v
 
-    fixed = [r for r in results if "+" not in r["config"]]
-    blends = sorted([r for r in results if "+" in r["config"]], key=key)[:TOP_BLENDS]
-    lines = [f"### {label}", "", "| 方法 | " + " | ".join(summary_header(attr, values)) + " | 揺れ | 重み |", "|---" * (len(summary_header(attr, values)) + 3) + "|"]
+    fixed = [r for r in results if len(split_config(r["config"])) == 1]
+    blends = sorted([r for r in results if len(split_config(r["config"])) > 1], key=key)[:TOP_BLENDS]
+    has_orig = all("200語だけ" in r for r in results)
+    kappa_name = KAPPA_METRIC[ATTRS[attr]["type"]][0]
+    orig_header = f" | 元の200語だけの{kappa_name}" if has_orig else ""
+    lines = [f"### {label}", "", "| 方法 | " + " | ".join(summary_header(attr, values)) + orig_header + " | 揺れ | 重み |", "|---" * (len(summary_header(attr, values)) + 3 + has_orig) + "|"]
     for r in fixed + blends:
         w = " ".join(str(x) for x in r.get("weights", []))
-        lines.append(f"| {r['config']} | " + " | ".join(summary_cells(attr, r["metrics"])) + f" | ±{fmt(r.get('揺れ', 0))} | {w} |")
+        orig = f" | {fmt(r['200語だけ'][kappa_name])}" if has_orig else ""
+        lines.append(f"| {r['config']} | " + " | ".join(summary_cells(attr, r["metrics"])) + orig + f" | ±{fmt(r.get('揺れ', 0))} | {w} |")
     best = sorted(results, key=key)[0]
-    lines += ["", f"一番よかった方法: **{best['config']}**（{MAIN_METRIC[ATTRS[attr]['type']][0]} {fmt(main_value(attr, best['metrics']))}）", ""]
+    lines += ["", f"一番よかった方法: **{best['config']}**（{main_spec(attr)[0]} {fmt(main_value(attr, best['metrics']))}）", ""]
     if ATTRS[attr]["type"] == "single" and "pred" in best:
         recall = best["metrics"]["値ごとの正解率"]
         lines.append("値ごとの正解率: " + "・".join(f"{v} {fmt(r)}" for v, r in recall.items()))
+        lines += ["", "値ごとのκ（その値か、それ以外かの一致。少ない値が当たっているか）: " + "・".join(f"{v} {fmt(r)}" for v, r in best["metrics"]["値ごとのκ"].items())]
         lines += ["", *confusion_table(best["pred"], best["y"], values), ""]
+    elif ATTRS[attr]["type"] == "multi":
+        lines += ["値ごとのκ: " + "・".join(f"{v} {fmt(r)}" for v, r in best["metrics"]["κ"].items()), ""]
     return lines
 
 
@@ -624,6 +1397,8 @@ def labeled_vectors(args) -> tuple[list[dict[str, str]], np.ndarray]:
     missing = [r["word"] for r in rows if r["word"] not in index]
     if missing:
         raise SystemExit(f"DB にベクトルの無い言葉があります（seed をやり直す）: {missing[:5]}")
+    DB_CTX.clear()
+    DB_CTX.update(words=words, vectors=vectors, index=index, prefix=args.prefix)  # P・S が、DB の全部の語を使う
     return rows, vectors[[index[r["word"]] for r in rows]]
 
 
@@ -637,14 +1412,102 @@ def knn_table(attr, knn_rows, values) -> list[str]:
     return lines + [""]
 
 
-def run_eval(args) -> None:
+def set_prep(prep: str) -> None:
+    """今の前処理を切り替える（属性ごとの前処理のため）。新しい方法の点数の取り置きも捨てる（前処理が違うと、同じ語でも別のベクトルなので）。"""
+    global PREP
+    if prep != PREP:
+        TUNE_CACHE.clear()
+    PREP = prep
+
+
+def load_context(args, cache: dict) -> tuple[list[dict[str, str]], np.ndarray]:
+    """今の前処理で、正解の付いた語とそのベクトルを読み、DB_CTX（P・S・Q が使う DB の全部の語、X の軸、M の1段目）を作る。"""
     rows, x = labeled_vectors(args)
+    if {"X", "X+"} & set(BASE_METHODS):
+        axes = axis_matrix(args.prefix, cache)
+        if axes is None:
+            print("embedder が使えないので、X・X+ を飛ばします")
+        else:
+            DB_CTX["axes"] = axes
+    if "M" in BASE_METHODS:  # 1段目は、どの属性を測るときも、9つ全部の点数を出す。かかった時間は M に入れる
+        start = time.perf_counter()
+        DB_CTX["m1"] = m_stage1(rows, x)
+        METHOD_TIME["M"] = METHOD_TIME.get("M", 0.0) + time.perf_counter() - start
+    return rows, x
+
+
+def cover_rows(attr: str, picks: list[dict], y: np.ndarray, k: int) -> list[dict]:
+    """自信の高い順に、振る語の割合（FIELD_COVERAGES）を変えたときの、振った語だけの κ（複数選ぶ属性は値ごとの κ の平均）と、そのときの自信の値
+    （振る語の中で一番低い自信。くり返しの平均）。picks は、くり返しごとの1行（pred と conf を持つ）。1つ選ぶ・複数選ぶ属性だけ。"""
+    single = ATTRS[attr]["type"] == "single"
+    out = []
+    for c in FIELD_COVERAGES:
+        n = max(2, int(round(c * len(y))))
+        kap, thr = [], []
+        for row in picks:
+            pick = np.argsort(-row["conf"], kind="stable")[:n]
+            if single:
+                kap.append(kappa(row["pred"][pick], y[pick], k))
+            else:
+                kap.append(float(np.mean([kappa(row["pred"][pick][:, j], y[pick][:, j], 2) for j in range(k)])))
+            thr.append(float(row["conf"][pick[-1]]))
+        out.append({"割合": c, "語": n, "κ": float(np.mean(kap)), "揺れ": float(np.std(kap)), "自信": float(np.mean(thr))})
+    return out
+
+
+def reach_lines(cov: list[dict]) -> dict[str, dict | None]:
+    """κ の線（KAPPA_LINES）に届く、一番広い割合と、そのときの自信の値。届かなければ None。"""
+    out: dict[str, dict | None] = {}
+    for line in KAPPA_LINES:
+        ok = [r for r in cov if r["κ"] >= line]
+        out[str(line)] = {"割合": ok[0]["割合"], "自信": ok[0]["自信"], "κ": ok[0]["κ"]} if ok else None
+    return out
+
+
+def coverage_markdown(data: dict, shares: dict[str, dict[float, float]] | None = None) -> str:
+    """attr_coverage.md の中身。data は attr_coverage.json の形。shares（apply が出す）は、属性ごとの {割合: 全部の語で、その自信を越える、正解の無い語の割合}。"""
+    lines = ["# 自信の上位だけ振る表（交差検証の答えと、その自信）", "",
+             f"- 条件: 組分けの種 {data['fold_seed']}・{REPEATS}回のくり返しの平均・選び方 {data['select']}。自信は run_apply と同じ（1つ選ぶ＝1位と2位の点数の差、複数選ぶ＝値ごとの点数と境目の差の一番小さいもの）",
+             "- 「自信の値」は、振る語の中で一番低い自信（交差検証の答えの、その割合のところの値）。全部の語に振るとき（apply）の自信の目盛りは、学習の語が5分の4でなく全部なので、少し違う。",
+             "- 「全部の語で越える割合」は、apply で全部の語に振ったとき、その属性の正解が付いていない語のうち、自信がこの値より高い語の割合", ""]
+    for attr, info in data["attrs"].items():
+        share = (shares or {}).get(attr)
+        lines += [f"## {attr}（{info['use']}・{info['n']}語）", "",
+                  "| 振る割合 | 語の数 | κ | 揺れ | 自信の値 |" + (" 全部の語で越える割合 |" if share else ""),
+                  "|---|---|---|---|---|" + ("---|" if share else "")]
+        for r in info["rows"]:
+            lines.append(f"| {int(round(r['割合'] * 100))}% | {r['語']} | {r['κ']:.3f} | ±{r['揺れ']:.3f} | {r['自信']:.3f} |" + (f" {share[r['割合']] * 100:.1f}% |" if share else ""))
+        lines += ["", "κ の線に届く、一番広い割合:", ""]
+        for line, hit in info["reach"].items():
+            if hit is None:
+                lines.append(f"- κ {line}: 届かない")
+            else:
+                extra = f"・全部の語で越える割合 {share[hit['割合']] * 100:.1f}%" if share else ""
+                lines.append(f"- κ {line}: 上位 {int(round(hit['割合'] * 100))}%（自信 {hit['自信']:.3f} 以上）{extra}")
+        lines.append("")
+    return "\n".join(lines) + "\n"
+
+
+def run_eval(args) -> None:
     cache: dict[str, np.ndarray] = {}
     label = f"前置き {args.prefix}" + (f"・カテゴリ {args.category_column}" if args.category_column else "")
-    report = [f"# 属性の推定の比べ（{label}・{len(rows)}語・{FOLDS}分割の交差検証を{REPEATS}回）", "", "揺れ: 一番上の数（太字の数）の、くり返しごとのばらつき（標準偏差）。差がこれより小さい方法どうしは、どちらが良いとは言えない", ""]
+    label += option_label()
+    if USE_CONFIG:
+        label += "・使う方法 " + ",".join(f"{a}={c}" + (f"@{USE_PREP[a]}" if a in USE_PREP else "") for a, c in USE_CONFIG.items())
+    drafts = {r["word"] for r in db.read_csv(STAGE1_DRAFTS_PATH)} if STAGE1_DRAFTS_PATH.exists() else set()
+    report = []
     out_rows = []
-    all_rows, all_x = rows, x
+    attr_prep: dict[str, str] = {}
+    cur_prep, all_rows, all_x, n_rows = None, None, None, 0
     for attr in args.attrs:
+        want = USE_PREP.get(attr) or args.prep  # --use で属性ごとに前処理を変えたときは、変わるたびにベクトルを読み直す
+        if want != cur_prep:
+            set_prep(want)
+            all_rows, all_x = load_context(args, cache)
+            n_rows, cur_prep = len(all_rows), want
+            if not report:
+                report = [f"# 属性の推定の比べ（{label}・{n_rows}語・{FOLDS}分割の交差検証を{REPEATS}回）", "", "揺れ: 一番上の数（太字の数）の、くり返しごとのばらつき（標準偏差）。差がこれより小さい方法どうしは、どちらが良いとは言えない", ""]
+        attr_prep[attr] = PREP
         rows, x = labeled_only(attr, all_rows, all_x)
         values = attr_values(attr, rows)
         y = make_target(attr, rows, values)
@@ -652,32 +1515,51 @@ def run_eval(args) -> None:
         anchors = text_anchors(attr, values, desc_key, args.prefix, cache)
         if not anchors:
             print("embedder が使えないので、A・B を飛ばします")
-        results, knn_rows = evaluate_attr(attr, x, y, values, anchors, args.sanity, attr_rng(attr), args.knn_k)
+        orig = np.array([r["word"] not in drafts for r in rows])  # 元の200語（stage1_drafts.csv に無い語）
+        set_attr_context(attr, rows)
+        if attr in USE_CONFIG:  # 決めた方法の組だけ（種2の測り直し用）
+            results, runs = evaluate_fixed(attr, x, y, values, anchors, USE_CONFIG[attr], orig)
+            knn_rows = []
+            if COVERAGE and ATTRS[attr]["type"] != "number":
+                cfg = results[1]["config"]
+                cov = cover_rows(attr, [run[1] for run in runs], y, len(values))
+                COVERAGE_OUT[attr] = {"use": cfg + f"@{PREP}", "config": cfg, "prep": PREP, "n": len(rows), "rows": cov, "reach": reach_lines(cov)}
+        else:
+            results, knn_rows = evaluate_attr(attr, x, y, values, anchors, args.sanity, attr_rng(attr), args.knn_k, subset=orig)
         names = {r["config"] for r in results}
         for r in results + [r for r in knn_rows if r["config"] not in names]:
             r["y"] = y
             out_rows.append({
                 "attr": attr, "prefix": args.prefix, "category_column": args.category_column or "",
+                "prep": PREP, "fold_seed": str(FOLD_SEED), "select": SELECT, "vocab": VOCAB_NAME, "blend": BLEND,
                 "config": r["config"], "main": main_value(attr, r["metrics"]), "spread": r.get("揺れ", 0),
                 "weights": " ".join(str(w) for w in r.get("weights", [])),
                 "metrics": json.dumps(r["metrics"], ensure_ascii=False),
             })
-        title = f"{attr}（{ATTRS[attr]['type']}・値 {len(values)}{'' if len(rows) == len(all_rows) else f'・付いた{len(rows)}語'}）"
+        title = f"{attr}（{ATTRS[attr]['type']}・値 {len(values)}{'' if len(rows) == n_rows else f'・付いた{len(rows)}語'}{f'・前処理 {PREP}' if USE_PREP else ''}）"
         lines = report_attr(attr, results, values, title) + knn_table(attr, knn_rows, values)
         print("\n".join(lines))
         report += lines
+    if METHOD_TIME:
+        print("\n新しい方法の合計時間（秒）: " + "・".join(f"{m} {t:.1f}" for m, t in sorted(METHOD_TIME.items())) + (f"（P の網を作る・読む時間 {GRAPH_TIME[0]:.1f} は、P に入っていない）" if GRAPH_TIME[0] else ""))
     if args.sanity:
         return
     REPORT_PATH.write_text("\n".join(report) + "\n", encoding="utf-8")
     keep = []
-    if RESULTS_PATH.exists():  # 同じ条件の行だけ入れ替える（別の前置き・カテゴリの結果は残す）
-        keep = [r for r in db.read_csv(RESULTS_PATH)
-                if not (r["prefix"] == args.prefix and r["category_column"] == (args.category_column or "") and r["attr"] in args.attrs)]
+    if RESULTS_PATH.exists():  # 同じ条件の行だけ入れ替える（別の前置き・カテゴリ・prep・組分けの種・選び方・正解の表・混ぜ方の結果は残す）
+        new_keys = {(r["attr"], r["config"]) for r in out_rows}
+        keep = [r for r in read_results() if not (r["attr"] in args.attrs and same_condition(r, args.prefix, args.category_column, attr_prep.get(r["attr"], PREP))
+                                                  and (BLEND != "fixed" or (r["attr"], r["config"]) in new_keys))]  # fixed は、同じ属性・同じ方法の行だけ入れ替える
     with RESULTS_PATH.open("w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=list(out_rows[0].keys()))
         writer.writeheader()
         writer.writerows(keep + out_rows)
     print(f"\n書き出し: {REPORT_PATH.relative_to(BACKEND_DIR)}・{RESULTS_PATH.relative_to(BACKEND_DIR)}")
+    if COVERAGE and COVERAGE_OUT:
+        data = {"fold_seed": FOLD_SEED, "select": SELECT, "attrs": COVERAGE_OUT}
+        COVERAGE_JSON_PATH.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+        COVERAGE_PATH.write_text(coverage_markdown(data), encoding="utf-8")
+        print(f"書き出し: {COVERAGE_PATH.relative_to(BACKEND_DIR)}・{COVERAGE_JSON_PATH.relative_to(BACKEND_DIR)}")
 
 
 # ---------- 学習曲線 ----------
@@ -695,12 +1577,53 @@ def stratified_order(idx: np.ndarray, strat: np.ndarray | None, rng: np.random.G
     return idx[np.argsort(keys)]
 
 
+def read_results() -> list[dict]:
+    """結果の CSV を読む。古い CSV に無い列（prep・fold_seed・select・vocab）は、既定の値とみなす。"""
+    rows = db.read_csv(RESULTS_PATH)
+    for r in rows:
+        for key, default in RESULT_DEFAULTS.items():
+            if r.get(key) is None:
+                r[key] = default
+    return rows
+
+
+def same_condition(r: dict, prefix: str, category_column: str | None, prep: str | None = None) -> bool:
+    """結果の1行が、今の条件（前置き・カテゴリの列・prep・組分けの種・選び方・正解の表・混ぜ方）で測ったものか。prep を渡すと、それで比べる（属性ごとの前処理）。"""
+    return (r["prefix"] == prefix and r["category_column"] == (category_column or "") and r["prep"] == (PREP if prep is None else prep)
+            and r["fold_seed"] == str(FOLD_SEED) and r["select"] == SELECT and r["vocab"] == VOCAB_NAME and r["blend"] == BLEND)
+
+
+def option_label() -> str:
+    """報告の見出しに足す、既定でない選択肢。"""
+    parts = []
+    if VOCAB_NAME:
+        parts.append(f"正解の表 {VOCAB_NAME}")
+    if SELECT != "old":
+        parts.append(f"選び方 {SELECT}")
+    if FOLD_SEED != 1:
+        parts.append(f"組分けの種 {FOLD_SEED}")
+    if PREP != "none":
+        parts.append(f"前処理 {PREP}")
+    if BLEND != "all":
+        parts.append(f"混ぜ方 {BLEND}")
+    if BASE_METHODS != DEFAULT_METHODS:
+        parts.append("方法 " + ",".join(BASE_METHODS))
+    if "M" in BASE_METHODS and M_BASE != "E":
+        parts.append(f"M の1段目 {M_BASE}")
+    if "S" in BASE_METHODS:
+        if S_BASE != S_BASE_DEFAULT:
+            parts.append("S の土台 " + ",".join(f"{a}={m}" for a, m in S_BASE.items()))
+        if S_OOF != "inner":
+            parts.append(f"S の内側の点数 {S_OOF}")
+    return "".join(f"・{p}" for p in parts)
+
+
 def chosen_knn(prefix: str, category_column: str | None, attr: str) -> str:
     """eval が選んだ k の D の名前（D・D10 など）。混ぜ方の行（A〜E を混ぜたもの）から読む。"""
     if RESULTS_PATH.exists():
-        for r in db.read_csv(RESULTS_PATH):
-            if r["attr"] == attr and r["prefix"] == prefix and r["category_column"] == (category_column or "") and "+" in r["config"]:
-                for m in r["config"].split("+"):
+        for r in read_results():
+            if r["attr"] == attr and same_condition(r, prefix, category_column) and len(split_config(r["config"])) > 1:
+                for m in split_config(r["config"]):
                     if is_knn(m):
                         return m
     return "D"
@@ -770,9 +1693,9 @@ def run_curve(args) -> None:
         kind = ATTRS[attr]["type"]
         desc_key = f"category:{args.category_column}" if attr == "category" and args.category_column else attr
         anchors = text_anchors(attr, values, desc_key, args.prefix, cache)
-        methods = [m for m in BASE_METHODS if m not in ("A", "B") or m in anchors]
-        config = tuple(best[attr].split("+"))
-        learn_config = tuple(learn[attr].split("+"))
+        methods = usable_methods(attr, anchors)
+        config = tuple(split_config(best[attr]))
+        learn_config = tuple(split_config(learn[attr]))
         # eval が選んだ k の D を使う（eval と同じ方法の並びにして、乱数の使い方もそろえる）
         chosen = chosen_knn(args.prefix, args.category_column, attr)
         methods = [chosen if m == "D" else m for m in methods]
@@ -782,7 +1705,7 @@ def run_curve(args) -> None:
         runs, sizes, counts = curve_runs(attr, x, y, values, anchors, methods, configs, CURVE_SIZES, attr_rng(attr),
                                          np.random.default_rng([SEED, list(ATTRS).index(attr), 1]))
 
-        metric_name, higher = MAIN_METRIC[kind]
+        metric_name, higher = main_spec(attr)
         title = f"## {attr}（{kind}・値 {k}・{metric_name}{'' if len(rows) == len(all_rows) else f'・付いた{len(rows)}語'}）"
         lines = [title, "", f"| 学習の語の数 | 基準 | 一番よかった方法 {best[attr]} | 学ぶだけ {learn[attr]} | 揺れ（学ぶだけ） |", "|---|---|---|---|---|"]
         mains, ns, avg = [], [], {}
@@ -879,9 +1802,9 @@ def curve_target(name: str, x, args, cache: dict) -> dict:
         print("embedder が使えないので、A・B を飛ばします")
     results, _ = evaluate_attr(attr, x, y, values, anchors, False, attr_rng(attr), args.knn_k)
     best = best_result(attr, results)
-    learn = best_result(attr, [r for r in results if all(m[0] in "CDE" for m in r["config"].split("+"))])
+    learn = best_result(attr, [r for r in results if all(m[0] in "CDEFGHR" for m in split_config(r["config"]))])
     chosen = next((r["config"] for r in results if is_knn(r["config"])), "D")
-    methods = [chosen if m == "D" else m for m in BASE_METHODS if m not in ("A", "B") or m in anchors]
+    methods = [chosen if m == "D" else m for m in usable_methods(attr, anchors)]
     return {"name": name, "x": x, "attr": attr, "values": values, "y": y, "anchors": anchors, "methods": methods, "best": best, "learn": learn}
 
 
@@ -939,7 +1862,7 @@ def run_curve_field(args) -> None:
     for name in args.curve_targets:
         t = curve_target(name, x, args, cache)
         attr, values = t["attr"], t["values"]
-        configs = [tuple(t["best"]["config"].split("+")), tuple(t["learn"]["config"].split("+"))]
+        configs = [tuple(split_config(t["best"]["config"])), tuple(split_config(t["learn"]["config"]))]
         rng = attr_rng(attr)
         runs, sz, _ = curve_runs(attr, t["x"], t["y"], values, t["anchors"], t["methods"], configs, sizes, rng,
                                  np.random.default_rng([SEED, list(ATTRS).index(attr), 1]))
@@ -992,7 +1915,7 @@ def fit_predict(attr, config, values, anchors, xtr, ytr, xte, rng) -> np.ndarray
 def best_result(attr: str, results: list[dict]) -> dict:
     def key(r):
         v = main_value(attr, r["metrics"])
-        return -v if MAIN_METRIC[ATTRS[attr]["type"]][1] else v
+        return -v if main_spec(attr)[1] else v
     return sorted([r for r in results if r["config"] != BASELINE], key=key)[0]
 
 
@@ -1022,8 +1945,8 @@ def run_season2(args) -> None:
         for r in results:
             r["y"] = y
         best = best_result(attr, results)
-        config = tuple(best["config"].split("+"))
-        methods = [m for m in BASE_METHODS if m not in ("A", "B") or m in anchors]
+        config = tuple(split_config(best["config"]))
+        methods = usable_methods(attr, anchors)
         chosen = next((r["config"] for r in results if is_knn(r["config"])), "D")  # evaluate_attr が選んだ k の D
         methods = [chosen if m == "D" else m for m in methods]
         rng = attr_rng(attr)  # evaluate_attr と同じ乱数で、くり返しごとの答えを取り直す
@@ -1050,8 +1973,8 @@ def run_season2(args) -> None:
 
     one = {}
     if RESULTS_PATH.exists():
-        for r in db.read_csv(RESULTS_PATH):
-            if r["attr"] == "season" and r["prefix"] == args.prefix and r["category_column"] == (args.category_column or ""):
+        for r in read_results():
+            if r["attr"] == "season" and same_condition(r, args.prefix, args.category_column):
                 one[r["config"]] = (json.loads(r["metrics"]), float(r["spread"]))
     single_best = best_configs(args.prefix, args.category_column).get("season")
     report += ["## 組み合わせた結果（季節）", "",
@@ -1122,8 +2045,8 @@ def field_level(rows, x, values, desc_key, prefix, cache, knn_ks) -> dict:
     for r in results:
         r["y"] = y
     best = best_result("field", results)
-    config = tuple(best["config"].split("+"))
-    methods = [m for m in BASE_METHODS if m not in ("A", "B") or m in anchors]
+    config = tuple(split_config(best["config"]))
+    methods = usable_methods("field", anchors)
     chosen = next((r["config"] for r in results if is_knn(r["config"])), "D")  # evaluate_attr が選んだ k の D
     methods = [chosen if m == "D" else m for m in methods]
     rng = attr_rng("field")  # evaluate_attr と同じ乱数で、くり返しごとの答えと点数を取り直す
@@ -1329,10 +2252,10 @@ def best_configs(prefix: str, category_column: str | None, learn_only: bool = Fa
     best: dict[str, tuple[float, str]] = {}
     if not RESULTS_PATH.exists():
         return {}
-    for r in db.read_csv(RESULTS_PATH):
-        if r["prefix"] != prefix or r["category_column"] != (category_column or "") or r["config"] == BASELINE:
+    for r in read_results():
+        if not same_condition(r, prefix, category_column) or r["config"] == BASELINE:
             continue
-        if learn_only and not {m[0] for m in r["config"].split("+")} <= set(LEARN_METHODS):
+        if learn_only and not {m[0] for m in split_config(r["config"])} <= set(LEARN_METHODS):
             continue
         v = float(r["main"])
         if r["attr"] not in best or better(r["attr"], v, best[r["attr"]][0]):
@@ -1355,31 +2278,80 @@ def match_ratio(attr: str, s: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, li
     return z + bias, None
 
 
+def parse_use(items: list[str] | None) -> tuple[dict[str, str], dict[str, str]]:
+    """--use 属性=方法[@前処理]（何度でも）。戻り値: ({属性: 方法の組（B+E・D20+E・X+ など）}, {属性: 前処理（書いたものだけ）})。"""
+    config_, prep_ = {}, {}
+    for item in items or []:
+        attr, eq, rest = item.partition("=")
+        name, at, prep = rest.partition("@")
+        if not eq or attr not in ATTRS or not name:
+            raise SystemExit(f"--use は 属性=方法 か 属性=方法@前処理 の形です（属性は {','.join(a for a in ATTRS if not ATTRS[a].get('hidden'))}）: {item}")
+        if at and prep not in ("none", "cl2n"):
+            raise SystemExit(f"--use の前処理は none か cl2n です: {item}")
+        for m in split_config(name):
+            if m not in KNOWN_METHODS and not is_knn(m):
+                raise SystemExit(f"--use に、知らない方法があります: {m}（{item}）")
+        config_[attr] = name
+        if at:
+            prep_[attr] = prep
+    return config_, prep_
+
+
 def run_apply(args) -> None:
     rows = load_labels(args.category_column)
-    words, vectors, common = load_vectors(args.prefix)
+    use_config, use_prep = parse_use(args.use)
+    words, raw_vectors, common = load_raw_vectors(args.prefix)
     index = {w: i for i, w in enumerate(words)}
-    x = vectors[[index[r["word"]] for r in rows]]
     labeled = {r["word"] for r in rows}
     chosen = best_configs(args.prefix, args.category_column)
-    for item in args.use or []:
-        a, c = item.split("=")
-        chosen[a] = c
+    chosen.update(use_config)
     rng = np.random.default_rng(SEED)
     cache: dict[str, np.ndarray] = {}
+    used = {m for c in chosen.values() for m in split_config(c)}
+    if used & {"P", "M"}:
+        raise SystemExit(f"apply は、方法 P・M を含む混ぜ方にまだ対応していません（{','.join(sorted(used & {'P', 'M'}))}）。--use で、ほかの方法を選んでください")
+    BASE_METHODS[:] = sorted(used)  # set_attr_context が、S の「正解の無い語」を用意するかを決めるのに使う
+    vectors_by_prep: dict[str, np.ndarray] = {}  # 前処理ごとの、DB の全部の語のベクトル（属性ごとに前処理を変えられる）
+    axes_by_prep: dict[str, np.ndarray] = {}  # 前処理ごとの、X・X+ の軸
+    set_prep(args.prep)
+    vectors_by_prep[args.prep] = apply_prep(raw_vectors, args.prefix)
+    if used & {"X", "X+"}:  # 軸の言葉のベクトルを、属性の目印より先に作る（embedder は、同じ言葉でも、まとめて送る組が違うと、ごくわずかに違う数を返すので、順番を今までと同じにする）
+        axes = axis_matrix(args.prefix, cache)
+        if axes is None:
+            raise SystemExit("embedder が使えません。X・X+ の軸が作れません")
+        axes_by_prep[args.prep] = axes
     columns: dict[str, list[str]] = {}
+    numeric_conf: dict[str, tuple[np.ndarray, np.ndarray]] = {}  # 属性ごとの（自信の数, 正解の付いていない語か）。自信の上位だけ振る表用
     samples = [f"# 推定の見本（{args.prefix}{'・割合を200語に合わせる' if args.match_ratio else ''}）", "", "200語は除いて、値ごとに無作為で選んだ語。", ""]
-    all_rows, all_x = rows, x
+    all_rows = rows
     for attr in args.attrs:
+        prep = use_prep.get(attr) or args.prep
+        set_prep(prep)
+        if prep not in vectors_by_prep:
+            vectors_by_prep[prep] = apply_prep(raw_vectors, args.prefix)
+        vectors = vectors_by_prep[prep]
+        all_x = vectors[[index[r["word"]] for r in all_rows]]
         rows, x = labeled_only(attr, all_rows, all_x)
         values = attr_values(attr, rows)
         y = make_target(attr, rows, values)
         k = len(values)
         desc_key = f"category:{args.category_column}" if attr == "category" and args.category_column else attr
         anchors = text_anchors(attr, values, desc_key, args.prefix, cache)
-        config_ = tuple(chosen.get(attr, "E").split("+"))
-        oof = {m: oof_scores(m, attr, k, anchors, x, y, attr_rng(attr)) for m in config_}
-        full = {m: score(m, attr, k, anchors, x, y, vectors) for m in config_}
+        config_ = tuple(split_config(chosen.get(attr, "E")))
+        DB_CTX.clear()
+        DB_CTX.update(words=words, vectors=vectors, index=index, prefix=args.prefix)  # P・S・Q が、DB の全部の語を使う
+        if set(config_) & {"X", "X+"}:
+            if prep not in axes_by_prep:
+                axes_by_prep[prep] = axis_matrix(args.prefix, cache)
+            DB_CTX["axes"] = axes_by_prep[prep]
+        set_attr_context(attr, rows)
+        oof, full = {}, {}
+        for m in config_:
+            if m == "S":  # 1回で、全部の語の点数と、学習側の内側の点数の両方を出す（自己学習は重いので、2回に分けない）
+                full[m], oof[m] = tuned_scores(m, attr, k, x, y, vectors, method_rng(attr, m, 0, 0))
+            else:
+                oof[m] = oof_scores(m, attr, k, anchors, x, y, attr_rng(attr))
+                full[m] = score(m, attr, k, anchors, x, y, vectors)
         if len(config_) == 1:
             params = fit_decoder(attr, oof[config_[0]], y)
             s = full[config_[0]]
@@ -1391,20 +2363,29 @@ def run_apply(args) -> None:
         if args.match_ratio and kind != "number":
             s, params = match_ratio(attr, s, y)
             pred = decode(attr, params, s)
-        print(f"{attr}: {'+'.join(config_)}")
+        print(f"{attr}: {'+'.join(config_)}" + (f"@{prep}" if attr in use_prep else ""))
+        ids_lab = np.array([index[r["word"]] for r in rows])  # この属性の正解が付いた語
+        unlabeled = np.ones(len(words), dtype=bool)
+        unlabeled[ids_lab] = False
+        shown = pred.copy()
+        if args.keep_labels:  # 正解の付いた語は、正解の値を書く（自信は空）
+            shown[ids_lab] = y
         if kind == "single":
             top2 = np.sort(s, axis=1)[:, -2:]
-            columns[attr] = [values[int(p)] for p in pred]
-            columns[f"{attr}_自信"] = [f"{v:.3f}" for v in (top2[:, 1] - top2[:, 0])]
+            conf = top2[:, 1] - top2[:, 0]
+            columns[attr] = [values[int(p)] for p in shown]
         elif kind == "multi":
-            texts = ["|".join(v for v, on in zip(values, p) if on) for p in pred]
+            texts = ["|".join(v for v, on in zip(values, p) if on) for p in shown]
             if ATTRS[attr].get("none"):
                 texts = [t or ATTRS[attr]["none"] for t in texts]
             columns[attr] = texts
-            margin = np.abs(s - np.array(params)).min(axis=1)
-            columns[f"{attr}_自信"] = [f"{v:.3f}" for v in margin]
+            conf = np.abs(s - np.array(params)).min(axis=1)
         else:
-            columns[attr] = [f"{v + 0.0:g}" for v in pred]
+            columns[attr] = [f"{v + 0.0:g}" for v in shown]
+        if kind != "number":
+            blank = ~unlabeled if args.keep_labels else np.zeros(len(words), dtype=bool)
+            columns[f"{attr}_自信"] = ["" if blank[i] else f"{v:.3f}" for i, v in enumerate(conf)]
+            numeric_conf[attr] = (conf, unlabeled)
         samples += [f"## {attr}（{'+'.join(config_)}）", ""]
         pool = [i for i, w in enumerate(words) if w not in labeled]
         if kind == "number":
@@ -1426,6 +2407,30 @@ def run_apply(args) -> None:
             writer.writerow([w, int(common[w]), int(w in labeled), *(c[i] for c in columns.values())])
     SAMPLES_PATH.write_text("\n".join(samples) + "\n", encoding="utf-8")
     print(f"書き出し: {ESTIMATES_PATH.relative_to(BACKEND_DIR)}・{SAMPLES_PATH.relative_to(BACKEND_DIR)}")
+    if args.coverage:
+        add_coverage_shares(numeric_conf, {a: f"{'+'.join(split_config(chosen.get(a, 'E')))}@{use_prep.get(a) or args.prep}" for a in numeric_conf})
+
+
+def add_coverage_shares(numeric_conf: dict[str, tuple[np.ndarray, np.ndarray]], uses: dict[str, str]) -> None:
+    """apply --coverage: eval --use ... --coverage が書いた attr_coverage.json の、自信の値ごとに、全部の語で、その自信を越える「正解の付いていない語」の割合を足して、
+    attr_coverage.md を書き直す。eval の条件（方法と前処理）が apply と違う属性は、割合を足さない。"""
+    if not COVERAGE_JSON_PATH.exists():
+        print("attr_coverage.json がありません（先に eval --use ... --coverage を動かす）")
+        return
+    data = json.loads(COVERAGE_JSON_PATH.read_text(encoding="utf-8"))
+    shares: dict[str, dict[float, float]] = {}
+    for attr, info in data["attrs"].items():
+        if attr not in numeric_conf or info["use"] != uses.get(attr):
+            print(f"{attr}: eval の方法（{info['use']}）と apply の方法（{uses.get(attr)}）が違うので、全部の語の割合を足しません")
+            continue
+        conf, unlabeled = numeric_conf[attr]
+        pool = conf[unlabeled]
+        shares[attr] = {r["割合"]: float((pool > r["自信"]).mean()) for r in info["rows"]}
+        info["全部の語"] = {str(r["割合"]): shares[attr][r["割合"]] for r in info["rows"]}
+        info["正解の付いていない語"] = int(len(pool))
+    COVERAGE_JSON_PATH.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    COVERAGE_PATH.write_text(coverage_markdown(data, shares), encoding="utf-8")
+    print(f"書き出し: {COVERAGE_PATH.relative_to(BACKEND_DIR)}・{COVERAGE_JSON_PATH.relative_to(BACKEND_DIR)}")
 
 
 # ---------- まとまり（k-means） ----------
@@ -1512,13 +2517,24 @@ def main() -> None:
     parser.add_argument("--prefix", choices=list(PREFIXES), default="none")
     parser.add_argument("--category-column", default=None, help="data/category_drafts.csv の列（例 案1）")
     parser.add_argument("--sanity", action="store_true")
-    parser.add_argument("--use", action="append", help="apply で使う方法（例 --use hue=C+E）")
+    parser.add_argument("--use", action="append", help="属性ごとに使う方法（何度でも。例 --use hue=C+E、--use hue=C+E@cl2n のように、後ろに @none か @cl2n を付けると、その属性だけその前処理）。apply はその方法で全部の語に振る。eval は、その方法の組（と基準）だけを測る（混ぜ方は --use に書いた組の重みを学習側で決める。結果の blend は fixed）。eval では、--use に書いた属性だけ測る")
+    parser.add_argument("--keep-labels", action="store_true", help="apply で、その属性の正解が付いた語は、正解の値を書き、自信の列は空にする")
+    parser.add_argument("--coverage", action="store_true", help="eval --use で、自信の上位だけ振る表（data/attr_coverage.md・attr_coverage.json。1つ選ぶ・複数選ぶ属性だけ）を書く。apply で、全部の語で自信を越える割合を足して書き直す")
     parser.add_argument("--field-column", default=FIELD_DEFAULT, help="field で使う、data/field_drafts.csv の列（分野・仲間・まとまり・細かい・ruri組15）")
     parser.add_argument("--curve-targets", default="分野,仲間,まとまり,細かい,カテゴリ:案3", help="curve-field で測る対象（カンマ区切り。分野の列、または カテゴリ:案3）")
     parser.add_argument("--proxy-ks", default="10,15,30", help="curve-field の代用の曲線で使う、ruri の k-means の組の数（カンマ区切り）")
     parser.add_argument("--k", type=int, default=15)
     parser.add_argument("--knn-k", default=",".join(map(str, KNN_KS)), help="eval・season2・field で比べる方法 D の k（カンマ区切り）。5 だけにすると、k を選ばない（2026-11-20 までと同じ）")
     parser.add_argument("--match-ratio", action="store_true", help="apply で、値ごとの割合を200語に合わせる")
+    parser.add_argument("--vocab", default=None, help="正解の表の CSV（既定は data/vocab.csv）。確かめや、元の200語だけで測るときに使う")
+    parser.add_argument("--select", choices=["old", "kappa"], default="old", help="方法・重み・k の選び方。kappa は κ（複数選ぶ属性は κ の平均、数の属性は相関）。既定 old は今まで通り")
+    parser.add_argument("--fold-seed", type=int, choices=[1, 2], default=1, help="交差検証の組分け。1 は今まで通り、2 は別の組分け")
+    parser.add_argument("--methods", default=",".join(DEFAULT_METHODS), help="比べる単独の方法（カンマ区切り）。既定は A〜E。F 縮小判別分析・G カーネルリッジ・H ロジスティック回帰・R 色相の円（色相だけ）・P ラベル伝播・S 自己学習（1つ選ぶ・複数選ぶ属性だけ。eval だけ）・X 反対の言葉の軸に写した数だけで E（data/attr_axes.json）・X+ ベクトルと軸の数を並べて E・M 属性どうしの2段（eval だけ）を足せる")
+    parser.add_argument("--s-base", default="", help="S 自己学習の土台（属性=方法 をカンマ区切り。例 hue=G,season=F。C・D・E・F・G・H から）。書かない属性は既定（色相 G・季節 F・カテゴリ G・五感 G・感情 H）")
+    parser.add_argument("--m-base", choices=M_BASES, default="E", help="M 属性どうしの2段の、1段目（と、2段目で自分の属性の列を出し直す）方法。E（既定）か G")
+    parser.add_argument("--s-oof", choices=["inner", "base"], default="inner", help="S の内側の点数。inner は、内側の組ごとに自己学習をする（既定）。base は、土台の内側の点数で代わりにする（速い）")
+    parser.add_argument("--prep", choices=["none", "cl2n"], default="none", help="前処理。cl2n は、DB の全部の語の平均を引いて長さを1にそろえる（値の言葉・説明文にも同じ平均を引く。全部の方法に効く）")
+    parser.add_argument("--blend", choices=["all", "top"], default="all", help="混ぜ方。top は、単独の方法を --select の数で並べて、上位4つの2つずつと上位3つ全部だけを混ぜる")
     args = parser.parse_args()
     args.attrs = [a for a in args.attrs.split(",") if a]
     args.curve_targets = [v for v in args.curve_targets.split(",") if v]
@@ -1526,8 +2542,45 @@ def main() -> None:
     args.knn_k = [int(v) for v in args.knn_k.split(",") if v]
     if args.knn_k == [KNN_K]:
         args.knn_k = None
-    global SANITY
+    methods = [m for m in args.methods.split(",") if m]
+    for m in methods:
+        if m not in KNOWN_METHODS:
+            raise SystemExit(f"知らない方法です: {m}（今は {','.join(KNOWN_METHODS)}）")
+    if not methods or len(set(methods)) != len(methods):
+        raise SystemExit("--methods は、重ならない方法を1つ以上書いてください")
+    if args.command not in ("eval", "apply") and {"P", "S", "M"} & set(methods):
+        raise SystemExit("方法 P・S・M は、eval だけで使えます（apply などは、まだ対応していません。S は apply でも使えます）")
+    if args.command == "apply" and {"P", "M"} & set(methods):
+        raise SystemExit("方法 P・M は、eval だけで使えます")
+    if args.command not in ("eval", "apply") and {"X", "X+"} & set(methods):
+        raise SystemExit("方法 X・X+ は、eval と apply だけで使えます")
+    for item in [v for v in args.s_base.split(",") if v]:
+        attr_, _, base_ = item.partition("=")
+        if attr_ not in S_BASE or base_ not in S_BASES:
+            raise SystemExit(f"--s-base は 属性=方法 の形です（属性は {','.join(S_BASE)}、方法は {','.join(S_BASES)}）: {item}")
+        S_BASE[attr_] = base_
+    global SANITY, S_OOF, M_BASE, VOCAB_PATH, VOCAB_NAME, SELECT, FOLD_SEED, PREP, BLEND, CONF, COVERAGE
     SANITY = args.sanity
+    M_BASE = args.m_base
+    S_OOF = args.s_oof
+    if args.vocab:
+        VOCAB_PATH = Path(args.vocab).resolve()
+        if not VOCAB_PATH.exists():
+            raise SystemExit(f"--vocab のファイルがありません: {args.vocab}")
+        VOCAB_NAME = VOCAB_PATH.name
+    SELECT, FOLD_SEED, PREP, BLEND = args.select, args.fold_seed, args.prep, args.blend
+    BASE_METHODS[:] = methods
+    if args.command == "eval" and args.use:  # 決めた方法の組だけを測る。--use に書いた属性だけ、その方法の組に必要な方法を使う
+        USE_CONFIG.update(parse_use(args.use)[0])
+        USE_PREP.update(parse_use(args.use)[1])
+        args.attrs = [a for a in args.attrs if a in USE_CONFIG]
+        if not args.attrs:
+            raise SystemExit("--use に書いた属性が、--attrs にありません")
+        BLEND = "fixed"
+        BASE_METHODS[:] = sorted({m for a in args.attrs for m in split_config(USE_CONFIG[a])})
+    COVERAGE = CONF = args.coverage and args.command == "eval"
+    if args.coverage and args.command == "eval" and not args.use:
+        raise SystemExit("eval の --coverage は、--use と一緒に使います")
     {"eval": run_eval, "apply": run_apply, "clusters": run_clusters, "curve": run_curve, "season2": run_season2, "field": run_field, "curve-field": run_curve_field}[args.command](args)
 
 

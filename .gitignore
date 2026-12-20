@@ -31,12 +31,15 @@ backend/data/attr_eval_results.csv
 backend/data/attr_eval_report.md
 backend/data/attr_estimates.csv
 backend/data/attr_samples.md
+backend/data/attr_coverage.md
+backend/data/attr_coverage.json
 backend/data/attr_clusters.md
 backend/data/attr_curve.md
 backend/data/attr_curve_field.md
 backend/data/attr_season2.md
 backend/data/attr_field*.md
 backend/data/vectors_*.npz
+backend/data/attr_graph_*.npz
 
 # このPCだけに置くもの（デザインのイメージ図など。共有しない）
 local/
