@@ -6,9 +6,9 @@ from contextlib import asynccontextmanager
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from . import config, db, embed, favorites, filters, picks, results, tree, vectors
+from . import blend, config, db, embed, favorites, filters, picks, results, tree, vectors
 
 
 @asynccontextmanager
@@ -235,6 +235,25 @@ def get_results() -> dict:
     """完成品の一覧（新しい順）。"""
     with db.connect() as conn:
         return {"results": results.list_results(conn)}
+
+
+class BlendIn(BaseModel):
+    a: int
+    b: int
+    level: int = Field(ge=0, le=blend.LEVELS - 1)
+    seed: int = Field(ge=0, le=blend.MAX_SEED)
+
+
+@app.post("/api/blend")
+def blend_results(body: BlendIn) -> dict:
+    """2つの完成品（id）を掛け合わせ、新しい始まりの言葉の候補を最大5つ返す。a と b を入れ替えても、同じ言葉が出る。"""
+    if body.a == body.b:
+        raise HTTPException(status_code=422, detail="別々の完成品を選んでください")
+    with db.connect() as conn:
+        words = blend.blend(conn, body.a, body.b, body.level, body.seed)
+    if words is None:
+        raise HTTPException(status_code=404, detail="完成品がありません")
+    return {"words": words}
 
 
 @app.get("/api/favorites")

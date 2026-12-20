@@ -882,6 +882,56 @@ export function useIdea(size: Size, tuning: Tuning) {
     }
   }, [draft, busy, showNotice, ask, resetCandidates])
 
+  /**
+   * 019 掛け合わせの「この言葉で始める」: 準備の画面へ移り、入力欄に言葉が上から入る（最大5つ。歩き始める欄は1つ目）。意外さは lv。完成品は消さない。
+   * 作りかけの網（draft）があるときは、「初めから」と同じ確認（「続きのデータは消えますが、よいですか」）をして、了承されたら作りかけを消す
+   * （了承されなければ何もしない＝作りかけは残る）。移る操作は wrap で包める（形の窓。確認と削除が終わってから呼ぶ）。移ったら true
+   */
+  const startWith = useCallback(
+    async (words: string[], lv: number, wrap: (op: () => void) => void = (op) => op()): Promise<boolean> => {
+      if (busy || entry || words.length === 0) return false
+      const id = net?.work.id ?? draft?.id // 作りかけは、1つだけ（網が開いていれば、それがいちばん新しい）
+      if (id !== undefined) {
+        if (!(await ask('続きのデータは消えますが、よいですか', '消す'))) return false
+        setBusy(true)
+        try {
+          await chain.current // 保存待ちのピックなどが終わってから
+          await api.deleteWork(id)
+        } catch (e) {
+          showNotice(message(e))
+          return false
+        } finally {
+          setBusy(false)
+        }
+      }
+      wrap(() => {
+        clearFx()
+        stopMove()
+        stopFirstMove()
+        workIdRef.current = null
+        picksRef.current = []
+        cutRef.current = []
+        memoRef.current = ''
+        setNetBoth(null)
+        setDraft(null)
+        setPicksState([])
+        setCutState([])
+        setMemoState('')
+        setUndo(null)
+        setGrow(null)
+        setInputs(words.slice(0, MAX_START))
+        setHomeIndex(0)
+        resetCandidates()
+        setLevel(lv)
+        setFilter(api.EMPTY_FILTER)
+        returnTo.current = 'prep'
+        setScreen('prep')
+      })
+      return true
+    },
+    [busy, entry, net, draft, ask, showNotice, clearFx, stopMove, stopFirstMove, setNetBoth, resetCandidates],
+  )
+
   // ---- 網のカメラ（続き） ----
   const pan = useCallback(
     (dx: number, dy: number) => setCameraNow(panBy(cameraRef.current, dx, dy)),
@@ -1235,6 +1285,20 @@ export function useIdea(size: Size, tuning: Tuning) {
     [busy, showResult, showNotice],
   )
 
+  // 完成品のページを開いている間、一覧を読み直す（「この瓶と掛け合わせる」を出すかを、完成品の数で決めるため。完成したばかりのときは、一覧が古い・まだ無い）
+  const openedId = resultWork?.id
+  useEffect(() => {
+    if (screen !== 'result') return
+    let alive = true
+    api
+      .getResults()
+      .then((r) => alive && setResults(r))
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [screen, openedId])
+
   /** 完成品のページの「一覧へ」: 網のカメラを戻して、一覧へ */
   const backToResults = useCallback(() => {
     if (savedCamera.current) setCameraNow(savedCamera.current)
@@ -1318,6 +1382,7 @@ export function useIdea(size: Size, tuning: Tuning) {
     draft,
     continueDraft,
     discardDraft,
+    startWith,
     inputs,
     setInput,
     addInput,

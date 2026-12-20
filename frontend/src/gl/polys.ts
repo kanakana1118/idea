@@ -1,7 +1,8 @@
 // 多角形（facets.ts の Poly）を three の三角形にする。小瓶の描画（gl/vial.ts）と、一人称のカテゴリの演出（gl/view.ts）で共有する。
 // 座標は画面の px で、y が下向き。three の y は上向きなので、符号を逆にして置く。
-import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh, MeshBasicMaterial, SRGBColorSpace, Scene, ShapeUtils, Vector2 } from 'three'
+import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh, MeshBasicMaterial, NormalBlending, SRGBColorSpace, Scene, ShapeUtils, Vector2 } from 'three'
 import type { Poly, Pt } from '../facets'
+import { glowBlend } from './light'
 
 const linear = new Color()
 
@@ -58,6 +59,20 @@ export class PolyLayer {
   constructor(scene: Scene, order: number) {
     this.scene = scene
     this.order = order
+  }
+
+  private lit = false
+
+  /** 重ね方: true なら「明るい方を残す」（光。重なっても明るくならない。gl/light.ts の glowBlend）、false なら普通に重ねる（変わったときだけ替える） */
+  setLight(on: boolean) {
+    if (on === this.lit) return
+    this.lit = on
+    if (on) glowBlend(this.material)
+    else {
+      this.material.blending = NormalBlending
+      this.material.premultipliedAlpha = false
+      this.material.needsUpdate = true
+    }
   }
 
   set(polys: Poly[]) {

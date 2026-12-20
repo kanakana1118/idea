@@ -58,6 +58,7 @@
     "sideW": 176
   },
   "look": {
+    "design": "lumen",
     "style": "facet",
     "shade": 0.25,
     "tag": "symbol"
@@ -79,6 +80,20 @@
     "entryMs": 2400,
     "fanPerChild": 12,
     "fanHalf": 60
+  },
+  "lumen": {
+    "glow": 1,
+    "falloff": 0.5,
+    "lantern": 0.5,
+    "horizon": 0.5,
+    "trail": 3,
+    "wipeMs": 600,
+    "enterMs": 600,
+    "bottleGlow": 0.5,
+    "gloss": 0.6,
+    "settle": 1,
+    "fly": 1,
+    "grid": 0.5
   },
   "colors": {
     "yellow": "#d9a400",

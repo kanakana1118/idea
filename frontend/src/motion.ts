@@ -18,6 +18,33 @@ export const GROW_MS = 500
 /** マウスが言葉から離れてから、虫眼鏡が現在地へ戻るまで待つ時間（ms）。虫眼鏡へ動かす間に消えないため */
 export const HOVER_LEAVE_MS = 300
 
+// ---- lumen の純化「線刻」の動き（R0・R3・R5。docs/ideas/20261210-ui-lumen.md） ----
+
+/** 「削るへ進む」を押してから、網のピックしていない言葉・点・線が消えるまで（ms。R0） */
+export const LEAVE_MS = 250
+
+/** 削る画面に入るとき、押し広げが始まるまで待つ時間（ms。線を引き始めるのも、ここから。R3） */
+export const ETCH_WAIT_MS = 150
+/** 入るとき、文字・輪が現れる時間（ms。R3） */
+export const ETCH_TEXT_MS = 200
+/** 入るとき、線1本を引く時間（ms）と、ずらし（ms。本数が多いときは ETCH_DRAW_SPAN ÷ 本数 に縮める。R3） */
+export const ETCH_DRAW_MS = 260
+export const ETCH_DRAW_STAGGER = 40
+export const ETCH_DRAW_SPAN = 640
+
+/** 残す語が 10 語以下になった瞬間に、線の上を溶けた金のしずくが走る。1本の長さ（ms）・ずらし（ms）・しずくが走る全体の上限（ms。R5） */
+export const GOLD_RUN_MS = 260
+export const GOLD_STAGGER = 60
+export const GOLD_TOTAL_MS = 1100
+/** しずくの長さ（線の長さに対する割合）・芯の太さ・にじみの広さ（px）と濃さ */
+export const GOLD_TAIL = 0.3
+export const GOLD_CORE_WIDTH = 3
+export const GOLD_GLOW_WIDTH = 12
+export const GOLD_GLOW_ALPHA = 0.35
+/** しずくが通り過ぎた線が、少し太くなって戻る時間（ms。金が染みた跡）と、そのいちばん太いとき（px） */
+export const GOLD_STAIN_MS = 400
+export const GOLD_STAIN_WIDTH = 2
+
 // ---- 動きの曲線（M3 の Easing and duration。docs/material-design.md）。小瓶の演出・カメラ・線が伸びる動きで使う ----
 
 /** 3次ベジェ（cubic-bezier(x1, y1, x2, y2) と同じ）の曲線。t は 0〜1 */

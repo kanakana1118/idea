@@ -33,6 +33,7 @@ type Props = {
 }
 
 const GROUPS: { name: Group; note: string }[] = [
+  { name: '提案', note: '0 にすると、その項目が消える' },
   { name: '網', note: '次の生成・作り直しで効く' },
   { name: '線', note: 'その場で効く' },
   { name: '文字とカメラ', note: 'その場で効く' },
