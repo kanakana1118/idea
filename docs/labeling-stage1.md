@@ -80,4 +80,4 @@
 ## 終わったら
 
 - 付けたものを `stage1.csv` に書き、コミットする（区切りごとでよい）。Claude が数え直して、足りない値があれば、段2（もう一度、足りない値だけ）を相談する
-- 語彙表を入れ替えたら、各自のPCで DB を作り直す（README の「DB の作り直し」）。`stage1.csv` を `vocab.csv` に足すのは、付け終えてから Claude が行う（`stage` の列は落とす）
+- 語彙表を入れ替えたら、各自のPCで DB を作り直す（[setup.md](setup.md) の「DB の作り直し」）。`stage1.csv` を `vocab.csv` に足すのは、付け終えてから Claude が行う（`stage` の列は落とす）

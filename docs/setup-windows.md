@@ -12,7 +12,7 @@ Windows のPCで、このリポジトリを初めて動かすときの手順。*
 
 ## 1. 前提を読む
 
-- `AGENTS.md`（共通のルール）、`README.md`（準備と起動）
+- `AGENTS.md`（共通のルール）、`docs/setup.md`（準備と起動）
 - `docs/machines.md`（Mac の記録。速さを比べる基準になる）
 
 ## 2. 置き場所と開き方を確かめる
@@ -65,7 +65,7 @@ PCごとの違いは、各自の `.env` で切り替える（`.env` はコミッ
 
 ## 5. 準備して、測る
 
-README の「準備」のとおりに入れる（WSL の中に git・curl・gh・uv・Node 24（nvm）、`gh auth login`、`git config fetch.prune true`）。
+`docs/setup.md` の「準備」のとおりに入れる（WSL の中に git・curl・gh・uv・Node 24（nvm）、`gh auth login`、`git config fetch.prune true`）。
 
 ```sh
 cd embedder && uv sync && uv run uvicorn main:app --host 127.0.0.1 --port 7997   # 初回はモデル（約1.3GB）を取ってくる
@@ -81,7 +81,7 @@ Antigravity のサンドボックスでは、ネットワーク・`.git/config`�
 
 ## 7. 残りを動かして確かめる
 
-- README の「準備」「起動」のとおりに、backend（`uv sync`・`uv run python -m app.seed`・`uv run pytest`）と frontend（`npm install`・`npm run lint && npm run build`）を動かす
+- `docs/setup.md` の「準備」「起動」のとおりに、backend（`uv sync`・`uv run python -m app.seed`・`uv run pytest`）と frontend（`npm install`・`npm run lint && npm run build`）を動かす
 - 3つを起動して、Windows の Chrome で http://127.0.0.1:5173 を開く。「夜」を広げる・言葉をたどる・ストックに入れる・読み直しても残る、を持ち主に確かめてもらう
 - AGENTS.md の内容を短くまとめて持ち主に見せ、ルールが読まれていることも確かめる
 
@@ -89,7 +89,7 @@ Antigravity のサンドボックスでは、ネットワーク・`.git/config`�
 
 - 新しいブランチ（例 `docs/machines-windows`）を main から切る
 - `docs/machines.md` の「Windows（もう1人）」に、次を書く: CPU・メモリ・GPU・NPU の型番、Windows と WSL の版、選んだ動かし方（`.env` で変えた項目）、測った速さ、つまずいた点
-- README の「メモ」に、Windows ならではの注意点があれば書く。この手順書で分かりにくかった所は、このファイルも直す
+- `docs/notes.md` に、Windows ならではの注意点があれば書く。この手順書で分かりにくかった所は、このファイルも直す
 - コミットして、終わったことを伝え、「push してもいいですか？」「PR を出してもいいですか？」と問いかける
 
 ## 9. Antigravity の守りの設定を提案する

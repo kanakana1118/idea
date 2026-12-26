@@ -6,10 +6,10 @@
 
 - 「操作すること自体が発想のきっかけになる」アイデア出しツール。構想は `docs/concept.md`、アプリの中身で決まったことは `docs/decisions.md`（仕様書はここから書く。`docs/ideas/` は話し合いの材料で、決まったことではない）
 - MVP の範囲・DB・API・画面と、切り分けの順番（002〜005）は `docs/mvp.md`。MVP の仕様書は、ここから書く
-- UI/UX の作り直し（デザイン案 `docs/ideas/20261123-ui-design.md`）の順番（006〜019）と共通の決まりは `docs/ui-plan.md`。006 から先の仕様書は、ここから書く。デザイン案 lumen（`docs/ideas/20261210-ui-lumen.md`。`tuning.json` の `look.design`・`frontend/src/design/`）は案で、決まったことではない
+- UI/UX の作り直し（デザイン案 `docs/ideas/20261123-ui-design.md`）の順番（006〜019）と共通の決まりは `docs/ui-plan.md`。006 から先の仕様書は、ここから書く。見た目は、当面 lumen（`docs/ideas/20261210-ui-lumen.md`。`tuning.json` の `look.design`・`frontend/src/design/`）を今の形にする
 - 構成: 画面（`frontend/` React + TypeScript + Vite :5173）→ バックエンド（`backend/` FastAPI :8000）→ SQLite と embedder（`embedder/` 言葉をベクトルにするサーバー :7997）
-- 準備と起動のしかたは README.md
-- 画面（`frontend/src/`）: 通信は `api.ts`、網の配置・線の太さ・カメラの計算（純粋な関数）は `layout.ts`、辿った線の形（4元素）と粒子の計算は `effects.ts`、一人称のカメラと写し方は `first.ts`（カテゴリの演出は `firstFx.ts`、フラスコに入る演出は `entry.ts`）、状態と操作は `useIdea.ts`、画面モードごとの色は `tuning.json`（デバッグ画面 Ctrl+Alt+Shift+D で変えて書き込む。`tuning.ts`。調整できる数もここ。値は仮）、角の丸みは `index.css` の `data-stage` の変数（`stage.ts`）、動きの数は `motion.ts`、描くだけの部品は `components/`。描画は素の Three.js（`gl/`。`view.ts` が2つの層（線と、文字・点・お気に入りの荷札）、`text.ts` が文字の絵、`lines.ts` が線、`color.ts` が CSS の変数の色、`thumbs.ts` が棚のポップアップの星座の絵（描画1つで全部）、`vial.ts` が小瓶（`renderVials` が描画1つで全部）、`seal.ts` が密閉の演出の1コマ、`polys.ts` が多角形を三角形にする部品と演出の層。React との橋は `useGlView.ts`。文字の間引き・当たり判定は `layout.ts`）。小瓶の計算は `vial.ts`（液体・粒・密閉の時間割。2.5D の面は `facets.ts`、瓶14種類は `bottles.ts`、カテゴリの形は `figures.ts`、案 lumen の粒を積む計算は `settle.ts`）、棚は `shelf.ts`・`decor.ts`、書き出しは `export.ts`。016 から、画面部品に Material Web（021 で全画面へ。`md.ts`・`md-jsx.d.ts`・`icons.tsx`。使い方と M3 の決まりは `docs/material-design.md`）。frontend のライブラリと、写した SVG の出典・ライセンスは `frontend/NOTICE.md`。新しいライブラリは、指示なしに入れない
+- README.md は外の人向け。作業の記録は書かず、概要・構成・今後の展望が変わったときだけ直す。準備と起動は `docs/setup.md`、使い方は `docs/usage.md`。古い文書の「README の進み具合／メモ／DB の作り直し」は、`docs/progress.md`・`notes.md`・`setup.md` のこと
+- 画面（`frontend/src/`）: 通信は `api.ts`、網の配置・線の太さ・カメラの計算（純粋な関数）は `layout.ts`、辿った線の形（4元素）と粒子の計算は `effects.ts`、一人称のカメラと写し方は `first.ts`（カテゴリの演出は `firstFx.ts`、フラスコに入る演出は `entry.ts`）、状態と操作は `useIdea.ts`、画面モードごとの色は `tuning.json`（デバッグ画面 Ctrl+Alt+Shift+D で変えて書き込む。`tuning.ts`。調整できる数もここ。値は仮）、角の丸みは `index.css` の `data-stage` の変数（`stage.ts`）、動きの数は `motion.ts`、描くだけの部品は `components/`。描画は素の Three.js（`gl/`。ファイルごとの役目は `docs/setup.md` の「フォルダ構成」。文字の間引き・当たり判定は `layout.ts`）。小瓶の計算は `vial.ts` ほか（`docs/setup.md`）、棚は `shelf.ts`・`decor.ts`、書き出しは `export.ts`。画面部品は Material Web（`md.ts`・`md-jsx.d.ts`・`icons.tsx`。使い方と M3 の決まりは `docs/material-design.md`）。frontend のライブラリと写した SVG の出典・ライセンスは `frontend/NOTICE.md`。新しいライブラリは、指示なしに入れない
 - `prototypes/` は、過去の試作の丸ごとの写し（例: `prototypes/000-hello/`・`001-ui-proposal/`）。中は直さない（読むだけ）。直すのは本体の `embedder/`・`backend/`・`frontend/`
 
 ## 話し方
@@ -20,7 +20,7 @@
 
 1. `git switch main && git pull`
 2. 手元に、マージ済みのブランチが残っていたら消す（下の「ブランチを消す」）
-3. README の「進み具合」、`docs/tasks.md`（これからやること）、`gh pr list`（マージ待ちの PR）、`git log --oneline -10` を見る
+3. `docs/progress.md`（進み具合）、`docs/tasks.md`（これからやること）、`gh pr list`（マージ待ちの PR）、`git log --oneline -10` を見る
 4. 続きの作業なら、仕様書の末尾の「作業メモ」と `docs/plan/` の計画を読む。新しい作業なら、下の「計画（plan）」の手順で始める
 5. 分かったことをユーザーに短く伝えてから始める
 
@@ -35,7 +35,7 @@
 
 ## 作業を終えるとき
 
-1. 仕様書の「完成の条件」と `docs/tasks.md` のチェック、README（進み具合・メモ）、ルールファイルを直す
+1. 仕様書の「完成の条件」と `docs/tasks.md` のチェック、`docs/progress.md`・`docs/notes.md`、ルールファイルを直す
 2. `docs/worklog.md` の先頭に、今回の分を書き足す（日付・時間・誰が・どの PC の AI か・やったこと・PR・決まったこと・次）。2人で進めたかは AI には分からないので、ユーザーに聞く
 3. コミットする
 4. 終わったことを伝えて、「push してもいいですか？」「PR を出してもいいですか？」と問いかける。「はい」をもらってから行う
@@ -44,13 +44,13 @@
 
 AI の記憶（Claude Code のメモリ、Antigravity の Knowledge）は各PCにしか残らず、共有されない。進み具合は、必ずリポジトリと GitHub に残す。
 
-- 全体 → README の「進み具合」（仕様書ごとに1行）。完了させる PR の中でチェックを付ける
+- 全体 → `docs/progress.md`（仕様書ごとに1行）。完了させる PR の中でチェックを付ける
 - これからやること全体 → `docs/tasks.md`（担当つき）。完了させる PR の中でチェックを付ける。バグも、ここの「バグ」に書く
 - 1つの機能 → 仕様書の「完成の条件」のチェックリスト。作業しながら付ける
 - その回の作業の進め方 → `docs/plan/` の計画（上の「計画（plan）」）
-- いつ・誰が・何をしたか → `docs/worklog.md`（作業を終えるたびに書き足す）
-- 今だれが何をしているか → 2人が話し合って決めている（下の「2人の進め方」）。push するまで GitHub に出ないので、README に「作業中」は書かない（同時に書き換えて、ぶつかるのを避けるため）
-- 途中で終わるとき → 仕様書の末尾の「作業メモ」に、どこまでやったか・次にやることを書いてコミットする。完了したら、要点を README のメモに移して、作業メモは消す
+- いつ・誰が・何をしたか → `docs/worklog.md`
+- 今だれが何をしているか → 2人が話し合って決めている（下の「2人の進め方」）。push するまで GitHub に出ないので、`docs/progress.md` に「作業中」は書かない（同時に書き換えて、ぶつかるのを避けるため）
+- 途中で終わるとき → 仕様書の末尾の「作業メモ」に、どこまでやったか・次にやることを書いてコミットする。完了したら、要点を `docs/notes.md` に移して、作業メモは消す
 
 ## 2人の進め方
 
@@ -110,7 +110,7 @@ AI の記憶（Claude Code のメモリ、Antigravity の Knowledge）は各PC�
 - ベクトルは、同じモデルで作ったものどうしでしか比べない（DB にモデル名を残す。モデルを替えたら seed をやり直す）
 - torch などの重いライブラリは `embedder/` にだけ入れる。`backend/` には入れない
 - DB（`idea.db`）とベクトルは共有しない。共有するのは語彙表（`backend/data/vocab_common.csv`・`vocab.csv`）だけで、DB は各自のPCで語彙表から作る。語彙表の方針は `docs/decisions.md` の「8.」
-- DB の形（表・列）を変えたら、`backend/app/db.py` の `SCHEMA_VERSION` を1つ上げ、`MIGRATIONS` に前の版からの移し方を書く（起動のときに自動で移る。書いていいのは表・列の足し引きだけ。言葉とベクトルの作り直しが要る変更は書かず、作り直しの案内に任せる。移した DB と新しい DB の形が同じかは、`test_db.py` が確かめる）。手順は README の「DB の作り直し」
+- DB の形（表・列）を変えたら、`backend/app/db.py` の `SCHEMA_VERSION` を1つ上げ、`MIGRATIONS` に前の版からの移し方を書く（起動のときに自動で移る。書いていいのは表・列の足し引きだけ。言葉とベクトルの作り直しが要る変更は書かず、作り直しの案内に任せる。移した DB と新しい DB の形が同じかは、`test_db.py` が確かめる）。手順は `docs/setup.md` の「DB の作り直し」
 - 語彙表は `backend/scripts/` のスクリプトで作る（元のデータ `backend/data/raw/` はコミットしない）。入れ替えたら、DB を消して seed をやり直す（読み込みは足すだけ）。`vocab.csv` は人が属性を付けるので（`stage1.csv` は 020 でここにまとめて消した）、`sample_jmdict.py`・`stage1_words.py` は動かし直さない（上書きで属性が消える）。テストは `backend/tests/data/` の決まった語彙表で動かす
 - 言葉の属性は `word_attrs` の表（1値1行。値の一覧と読み方は `backend/app/attrs.py`）。語彙表の属性の列はここへ入り、`words.attrs` には属性ではない列だけが残る。API は `attrs.get_attrs` で読む
 - 属性の推定は `backend/scripts/attr_eval.py` で比べる（結果は `docs/attr-eval.md`（020 の結果と選んだ方法は「まとめ（020）」）、選択肢は冒頭の説明。書き出すファイルはコミットしない。空の列は学習に使わない）。新しい方法は `--methods` で足し、選択肢なしの既定の数は変えない（`--vocab` で200語の表を差して確かめる）
@@ -118,8 +118,8 @@ AI の記憶（Claude Code のメモリ、Antigravity の Knowledge）は各PC�
 
 ## ドキュメントを直す
 
-- アプリに機能や仕組みを足したり変えたりしたら、同じ作業（同じ PR）の中で README.md とルールファイルも直す
-  - README: 準備・起動・フォルダ構成・進み具合・メモ（分かったこと、つまずいた点）
+- アプリに機能や仕組みを足したり変えたりしたら、同じ作業（同じ PR）の中で `docs/` とルールファイルも直す
+  - `docs/setup.md`（準備・起動・フォルダ構成）・`usage.md`（使い方）・`progress.md`（進み具合）・`notes.md`（分かったこと、つまずいた点）
   - ルールファイル: 新しくできた決まりや注意点
 - 調べて md を書いたときは、末尾に「出典」を置き、参考にした資料（Web は URL と見た日、リポジトリの中のファイル）を番号つきで並べ、本文に [1] のような印を付ける（例 `docs/finetune-research.md`）
 - ルールファイル（AGENTS.md・CLAUDE.md・GEMINI.md）に書き足したら、そのたびに全体を見直して整える
@@ -138,4 +138,5 @@ AI の記憶（Claude Code のメモリ、Antigravity の Knowledge）は各PC�
 - リポジトリは Public にする予定。ファイル・コミット・PR は、全部だれでも読めるつもりで書く
 - 本名、個人のメールアドレス、自分のPCのフォルダの場所（ユーザー名が入る）は、ファイルにもコミットにも書かない
 - 再配布してよいか分からないデータ（辞書・語彙表など）は、リポジトリに入れない。入れるときは、出典とライセンスを `backend/data/NOTICE.md` に書く
+- アプリには、再利用を許すライセンスを付けない（`docs/decisions.md` の「0.」）。LICENSE ファイルを足さない
 - git の作者名とメールは、このリポジトリのローカル設定にだけ書く。コミット前に `git config user.name` と `git config user.email` を確かめる

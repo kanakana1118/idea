@@ -158,7 +158,7 @@ Web
 12. Paik ほか「The World of an Octopus: How Reporting Bias Influences a Language Model's Perception of Color」[EMNLP 2021](https://aclanthology.org/2021.emnlp-main.63)
 
 このリポジトリの中
-13. [README.md](../README.md) の「メモ」（002 の土台・000 の試作・属性付け用の200語）
+13. [notes.md](notes.md) の「メモ」（002 の土台・000 の試作・属性付け用の200語）
 14. [attr-eval.md](attr-eval.md)（属性の推定の結果・ruri のまとまり）
 15. [machines.md](machines.md)（Mac と Windows の速さ）
 16. `backend/data/vocab.csv`（値ごとの語の数は、2026-11-20 にこの CSV から数えた）
