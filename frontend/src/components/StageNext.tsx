@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import type { Stage } from '../stage'
 
 type Props = {
@@ -25,14 +25,15 @@ export function StageNext({ to, label, blocked = false, busy = false, reason = n
   const [asked, setAsked] = useState(false) // 「理由を出す」の印（進めないのに押した）
   if (asked && !blocked) setAsked(false) // また進めなくなっても、押すまで出さない
 
-  // 押せるようになる時刻。行き先が決まる（変わる）たびに数え直す。数え始める前は押せない
+  // 押せるようになる時刻。行き先が決まる（変わる）たびに数え直す。数え始める前は押せない。
+  // 比べるのは、押した時刻（e.timeStamp）。処理した時刻で比べると、画面が重くて遅れて処理された早い2回目が通ってしまう
   const readyAt = useRef(Number.POSITIVE_INFINITY)
   useEffect(() => {
     readyAt.current = performance.now() + GUARD_MS
   }, [to])
 
-  const onClick = () => {
-    if (busy || performance.now() < readyAt.current) return
+  const onClick = (e: MouseEvent<HTMLButtonElement>) => {
+    if (busy || e.timeStamp < readyAt.current) return
     if (!blocked) onGo()
     else if (reason) setAsked(true)
   }
