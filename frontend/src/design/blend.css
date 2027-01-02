@@ -12,6 +12,11 @@
   z-index: 0; /* 窓の地の暗幕（Material Web の scrim。z-index 1）が、棚の上にかぶさるように（ふだんの 10 だと、棚が暗幕の上に出る） */
 }
 
+/* 作った直後の棚の「>」（022）も、選ぶモードの間は、窓の地の暗幕の下にする */
+.results-screen.picking ~ .stage-next {
+  z-index: 0;
+}
+
 /* ---- 選んだ瓶の輪と番号（.shelf-cell の中、瓶のボタンの後ろ） ---- */
 .shelf-pick {
   position: absolute;

@@ -55,7 +55,9 @@
   },
   "shelf": {
     "depth": 0.18,
-    "sideW": 176
+    "sideW": 176,
+    "placeDeg": 8,
+    "placeMs": 520
   },
   "look": {
     "shade": 0.25,

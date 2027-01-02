@@ -49,6 +49,8 @@ export type ViewMode = 'first' | 'third'
 const FIRST_DOLLY_MIN = 0.4 // 寄る・引くの範囲（tuning の dist の倍率）
 const FIRST_DOLLY_MAX = 3
 const TURN_STEP = (15 * Math.PI) / 180 // ←→ キーで見回す1回の角度
+/** 作った直後の完成品（022）。shown は棚に瓶の絵が出たか、fresh は置くときの揺れがまだか（1回だけ） */
+export type Made = { id: number; shown: boolean; fresh: boolean }
 /** 完成品のページの見せ方: 星座（削る直前の形）／当時の網 */
 export type ResultMode = 'stars' | 'net'
 export type { LabelMode, LineGroup, Marker, Segment } from './layout'
@@ -116,6 +118,7 @@ export function useIdea(size: Size, tuning: Tuning) {
   const [results, setResults] = useState<api.ResultSummary[] | null>(null) // 完成品の一覧（null は読み込み中）
   const [resultWork, setResultWork] = useState<api.Work | null>(null) // いま開いている完成品
   const [resultMode, setResultModeState] = useState<ResultMode>('stars') // 完成品のページの見せ方
+  const [made, setMade] = useState<Made | null>(null) // 作った直後の完成品（準備へ移るときに忘れる）
   const [draft, setDraft] = useState<api.Work | null>(null) // 続きから: 一時ストック（作りかけの作業）
   const [undo, setUndo] = useState<Undo | null>(null) // 「全部外す」の「元に戻す」
   const [grow, setGrow] = useState<Grow | null>(null) // ピックで伸びている途中の線
@@ -925,6 +928,7 @@ export function useIdea(size: Size, tuning: Tuning) {
         setLevel(lv)
         setFilter(api.EMPTY_FILTER)
         returnTo.current = 'prep'
+        setMade(null)
         setScreen('prep')
       })
       return true
@@ -1251,15 +1255,17 @@ export function useIdea(size: Size, tuning: Tuning) {
     showResults()
   }, [showResults])
 
-  /** 一覧の「戻る」: 一覧を開く前の画面へ */
+  /** 一覧の「戻る」（作った直後の棚では「>」）: 一覧を開く前の画面へ。作った直後は、準備へ戻る */
   const closeResults = useCallback(() => {
     const to = returnTo.current
+    setMade(null)
     setScreen((to === 'net' || to === 'cut') && !net ? 'prep' : to)
   }, [net])
 
   /** 完成品のページに入る（開く前の網のカメラは覚えておく） */
   const showResult = useCallback(
     (work: api.Work) => {
+      setMade((m) => (m?.fresh ? { ...m, fresh: false } : m)) // 揺れの途中で棚を離れても、もう出さない
       savedCamera.current = cameraRef.current
       setResultWork(work)
       setResultModeState('stars')
@@ -1285,7 +1291,7 @@ export function useIdea(size: Size, tuning: Tuning) {
     [busy, showResult, showNotice],
   )
 
-  // 完成品のページを開いている間、一覧を読み直す（「この瓶と掛け合わせる」を出すかを、完成品の数で決めるため。完成したばかりのときは、一覧が古い・まだ無い）
+  // 完成品のページを開いている間、一覧を読み直す（「この瓶と掛け合わせる」を出すかを、完成品の数で決めるため）
   const openedId = resultWork?.id
   useEffect(() => {
     if (screen !== 'result') return
@@ -1306,7 +1312,7 @@ export function useIdea(size: Size, tuning: Tuning) {
     showResults()
   }, [setCameraNow, showResults])
 
-  /** 完成した作業を、完成品のページに移す（作りかけは片付ける） */
+  /** 完成した作業を片付けて、棚へ移る（022） */
   const finishComplete = useCallback(
     (work: api.Work) => {
       clearFx()
@@ -1327,9 +1333,10 @@ export function useIdea(size: Size, tuning: Tuning) {
       setLevel(0)
       setFilter(api.EMPTY_FILTER)
       returnTo.current = 'prep'
-      showResult(work)
+      setMade(work.result ? { id: work.result.id, shown: false, fresh: true } : null)
+      showResults()
     },
-    [showResult, resetCandidates, setNetBoth, clearFx],
+    [showResults, resetCandidates, setNetBoth, clearFx],
   )
 
   /** 削る画面の「完成」: 瓶を選ぶ窓（確認つき）→ 保存の順番待ちが終わるのを待って、完成品にする → 密閉の演出 */
@@ -1346,7 +1353,7 @@ export function useIdea(size: Size, tuning: Tuning) {
       await chain.current // ピック・外した語・メモの保存が、全部終わってから
       const work = await api.completeWork(net.work.id, bottle)
       if (reducedMotion()) {
-        finishComplete(work) // 動きを減らす設定: 演出なしで、そのまま完成品のページへ
+        finishComplete(work) // 動きを減らす設定: 演出なしで、そのまま棚へ
       } else {
         sealing = true
         setSeal({ work, items, bottle })
@@ -1358,7 +1365,7 @@ export function useIdea(size: Size, tuning: Tuning) {
     }
   }, [net, busy, remaining, cutTargets, cut, chooseBottle, finishComplete, showNotice])
 
-  /** 密閉の演出で栓が閉じた: 画面を完成品のページ（完成「赤」）へ移す */
+  /** 密閉の演出で栓が閉じた: 画面を棚（完成「赤」）へ移す */
   const sealClosed = useCallback(() => {
     if (seal) finishComplete(seal.work)
   }, [seal, finishComplete])
@@ -1368,6 +1375,10 @@ export function useIdea(size: Size, tuning: Tuning) {
     setSeal(null)
     setBusy(false)
   }, [])
+  /** 棚に、作った瓶の絵が出た */
+  const madeShown = useCallback(() => setMade((m) => (m && !m.shown ? { ...m, shown: true } : m)), [])
+  /** 作った瓶の置くときの揺れが終わった */
+  const madePlaced = useCallback(() => setMade((m) => (m?.fresh ? { ...m, fresh: false } : m)), [])
 
   const onNetResult = screen === 'result' && resultMode === 'net' && resultScene !== null
 
@@ -1436,6 +1447,9 @@ export function useIdea(size: Size, tuning: Tuning) {
     seal,
     sealClosed,
     sealEnd,
+    made,
+    madeShown,
+    madePlaced,
     results,
     openResults,
     closeResults,

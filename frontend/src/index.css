@@ -828,6 +828,7 @@ md-assist-chip {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-height: 40px; /* ボタンが1つも無いとき（作った直後の棚の選ぶモード。022）も、棚の位置を変えない */
   width: min(960px, calc(100% - 32px));
   margin: 0 auto 16px;
 }
@@ -909,6 +910,76 @@ button.shelf-bottle img {
 button.shelf-bottle md-ripple,
 button.shelf-bottle md-focus-ring {
   border-radius: inherit;
+}
+
+/* 作った瓶を置くときの揺れ（022。ResultList の Placing）。傾いて待ち、コトン（右端を軸に、底の左が着く）、トン（左端を軸に、少し返して着く）。
+   軸（--foot-l・--foot-r・--foot-y）・傾き・長さは、ResultList が渡す。回るのは瓶の絵だけ */
+.shelf-place,
+.shelf-place > span {
+  display: block;
+}
+
+.shelf-place {
+  transform-origin: var(--foot-r) var(--foot-y);
+}
+
+.shelf-place > span {
+  transform-origin: var(--foot-l) var(--foot-y);
+}
+
+.shelf-place.tilted {
+  transform: rotate(var(--place-deg));
+}
+
+.shelf-place.run {
+  animation: shelf-place-right var(--place-ms) both;
+}
+
+.shelf-place.run > span {
+  animation: shelf-place-left var(--place-ms) both;
+}
+
+@keyframes shelf-place-right {
+  0% {
+    transform: rotate(var(--place-deg));
+    animation-timing-function: cubic-bezier(0.3, 0, 0.8, 0.15);
+  }
+
+  50%,
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes shelf-place-left {
+  0% {
+    transform: rotate(0deg);
+  }
+
+  50% {
+    transform: rotate(0deg);
+    animation-timing-function: cubic-bezier(0.05, 0.7, 0.1, 1);
+  }
+
+  75% {
+    transform: rotate(calc(var(--place-deg) * -0.38));
+    animation-timing-function: cubic-bezier(0.3, 0, 0.8, 0.15);
+  }
+
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shelf-place.tilted {
+    transform: none;
+  }
+
+  .shelf-place.run,
+  .shelf-place.run > span {
+    animation: none;
+  }
 }
 
 /* 穴の下の板: 上下に明るい線。始まりの言葉は穴の真下 */

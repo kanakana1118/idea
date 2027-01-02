@@ -216,6 +216,12 @@ function App() {
     },
     [startWith, wipe],
   )
+  // 棚の「戻る」（作った直後の棚では「>」）: 選ぶモードをやめて、形の窓で戻る
+  const { closeResults } = idea
+  const onShelfBack = useCallback(() => {
+    setPicking(null)
+    wipe(closeResults, 0.75)
+  }, [wipe, closeResults])
   const openedResultId = idea.resultWork?.result?.id
   const onBlendFrom = useCallback(() => {
     if (openedResultId === undefined) return
@@ -382,16 +388,18 @@ function App() {
             size={size}
             colorsKey={colorsKey}
             onOpen={(id) => void idea.openResult(id)}
-            onBack={() => {
-              setPicking(null)
-              wipe(idea.closeResults, 0.75)
-            }}
+            onBack={idea.made ? null : onShelfBack}
+            made={idea.made}
+            sealed={idea.seal !== null}
+            onMadeShown={idea.madeShown}
+            onMadePlaced={idea.madePlaced}
             picking={picking}
             onPicking={setPicking}
             level={idea.level}
             onStart={onBlendStart}
           />
         )}
+        {idea.screen === 'results' && idea.made && <StageNext to="prep" label="準備に戻る" onGo={onShelfBack} />}
         {idea.screen === 'result' && idea.resultWork && (
           <>
             {idea.resultWork.result && (
@@ -503,7 +511,7 @@ function App() {
         <ConfirmDialog confirm={idea.confirm} onAnswer={idea.answerConfirm} />
         <BottleDialog choice={idea.bottleChoice} tuning={tuning} colorsKey={colorsKey} onAnswer={idea.answerBottle} />
         {idea.entry && <FlaskEntry entry={idea.entry} tuning={tuning} size={size} from={flyFrom} onDone={idea.finishEntry} />}
-        {idea.seal && <SealOverlay seal={idea.seal} tuning={tuning} size={size} onClosed={idea.sealClosed} onEnd={idea.sealEnd} />}
+        {idea.seal && <SealOverlay seal={idea.seal} tuning={tuning} size={size} ready={idea.made?.shown === true} onClosed={idea.sealClosed} onEnd={idea.sealEnd} />}
         <Snackbar content={snack} />
       </main>
     </LumenContext.Provider>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { blendWords, formatDate, type BlendWord, type ResultSummary } from '../api'
 import { bottleShape } from '../bottles'
 import { decorItem } from '../decor'
@@ -6,12 +6,12 @@ import { renderThumbs, whenSettled } from '../gl/thumbs'
 import { renderVials } from '../gl/vial'
 import { BackIcon } from '../icons'
 import { thumbScene, type Size } from '../layout'
-import { BOARD_H, BOTTLE_H, BOTTLE_W, HOLE_GAP, HOLE_H, HOLE_W, holeShape, pickDecor, seededRandom, shelfLayout, type Rect } from '../shelf'
+import { BOARD_H, BOTTLE_H, BOTTLE_W, HOLE_GAP, HOLE_H, HOLE_W, bottleFeet, holeShape, pickDecor, seededRandom, shelfLayout, type Rect } from '../shelf'
 import { glLook } from '../stage'
 import type { Tuning } from '../tuning'
 import { useLumen } from '../lumen'
 import { reducedMotion } from '../motion'
-import { LEVEL_COUNT } from '../useIdea'
+import { LEVEL_COUNT, type Made } from '../useIdea'
 import { BOTTLE_LABEL, glowRgb, keptItems, vialScene } from '../vial'
 import { BlendBar } from './BlendBar'
 import { BlendDialog } from './BlendDialog'
@@ -23,7 +23,11 @@ type Props = {
   size: Size // 画面の大きさ（段ごとの穴の数を決める）
   colorsKey: string // 色を変えたら変わる値（変わったら絵を描き直す）
   onOpen: (workId: number) => void
-  onBack: () => void
+  onBack: (() => void) | null // null は「戻る」を出さない（作った直後の棚。022）
+  made: Made | null // 作った直後の完成品（022）
+  sealed: boolean // 密閉の重ねが出ている（消えるまで、置くときの揺れは始めない）
+  onMadeShown: () => void // 作った瓶の絵が出た
+  onMadePlaced: () => void // 置くときの揺れが終わった
   /** 掛け合わせ（019）の選ぶモード: 選んだ完成品の id（押した順）。選ぶモードでないときは null。持つのは App（完成品のページからの近道で使うため） */
   picking: number[] | null
   onPicking: (ids: number[] | null) => void
@@ -70,11 +74,31 @@ function DecorSide({ ids, side, width }: { ids: string[]; side: 'left' | 'right'
 }
 
 /**
+ * 作った瓶を置くときの揺れ（022）。傾いた形（tilted）で待ち、run で、底の右端 → 左端を軸に揺れてまっすぐになる（index.css の shelf-place）。
+ * 軸を途中で切り替えるので、2つの要素を重ねる（外＝右端・内＝左端）
+ */
+function Placing({ bottle, deg, ms, tilted, run, onDone, children }: { bottle: ResultSummary['bottle']; deg: number; ms: number; tilted: boolean; run: boolean; onDone: () => void; children: ReactNode }) {
+  const feet = bottleFeet(bottle)
+  const style = {
+    '--place-deg': `${deg}deg`,
+    '--place-ms': `${ms}ms`,
+    '--foot-l': `${feet.left * 100}%`,
+    '--foot-r': `${feet.right * 100}%`,
+    '--foot-y': `${feet.bottom * 100}%`,
+  } as CSSProperties
+  return (
+    <span className={`shelf-place${tilted ? ' tilted' : ''}${run ? ' run' : ''}`} style={style} onAnimationEnd={(e) => e.target === e.currentTarget && onDone()}>
+      <span>{children}</span>
+    </span>
+  )
+}
+
+/**
  * 完成品の棚（新しい順）。穴（奥行きのある窪み）に瓶だけが立ち、穴の下の板に始まりの言葉が書いてある。
  * 瓶にカーソル・焦点を当てると、簡単な詳細（始まりの言葉・星座・日付）がポップアップで出る。段の左右の端に、段ごとのカテゴリの飾りが並ぶ。
  * 瓶の絵と星座の絵は、Three.js の描画1つで全部描いて画像にして貼る（gl/vial.ts・gl/thumbs.ts）
  */
-export function ResultList({ results, tuning, size, colorsKey, onOpen, onBack, picking, onPicking, level, onStart }: Props) {
+export function ResultList({ results, tuning, size, colorsKey, onOpen, onBack, made, sealed, onMadeShown, onMadePlaced, picking, onPicking, level, onStart }: Props) {
   const [bottles, setBottles] = useState<Map<number, string>>(() => new Map())
   const [stars, setStars] = useState<Map<number, string>>(() => new Map())
   const [hover, setHover] = useState<Hover | null>(null)
@@ -238,6 +262,21 @@ export function ResultList({ results, tuning, size, colorsKey, onOpen, onBack, p
     )
   }
 
+  // 瓶の絵。作った瓶は、置くときの揺れで包む（揺れが終わっても、包みは残す。絵を作り直さないため）
+  const { placeDeg, placeMs } = tuning.shelf
+  const place = made !== null && made.fresh && placeDeg > 0 && placeMs > 0 && !reducedMotion()
+  const bottleNode = (r: ResultSummary) => {
+    const src = bottles.get(r.id)
+    const isMade = made?.id === r.id
+    const img = src ? <img src={src} width={BOTTLE_W} height={BOTTLE_H} alt="" onLoad={isMade ? onMadeShown : undefined} /> : null
+    if (!isMade) return img
+    return (
+      <Placing bottle={r.bottle} deg={placeDeg} ms={placeMs} tilted={place} run={place && made.shown && !sealed} onDone={onMadePlaced}>
+        {img}
+      </Placing>
+    )
+  }
+
   const slots = [0, 1].map((i) => (sel[i] !== undefined ? (results?.find((r) => r.id === sel[i]) ?? null) : null))
   const glows = slots.map((r) => {
     if (!r) return null
@@ -250,12 +289,14 @@ export function ResultList({ results, tuning, size, colorsKey, onOpen, onBack, p
     <section className={pickMode ? 'results-screen picking' : 'results-screen'} onScroll={() => setHover(null)}>
       <header className="results-head">
         <h1>完成品</h1>
-        <md-text-button onClick={onBack}>
-          <md-icon slot="icon">
-            <BackIcon />
-          </md-icon>
-          戻る
-        </md-text-button>
+        {onBack && (
+          <md-text-button onClick={onBack}>
+            <md-icon slot="icon">
+              <BackIcon />
+            </md-icon>
+            戻る
+          </md-text-button>
+        )}
         {!pickMode && (
           <md-filled-tonal-button className="blend-start" disabled={!results || results.length < 2} onClick={startPick}>
             掛け合わせる
@@ -301,7 +342,7 @@ export function ResultList({ results, tuning, size, colorsKey, onOpen, onBack, p
                             onFocus={(e) => show(r.id, e.currentTarget)}
                             onBlur={leave}
                           >
-                            {bottles.get(r.id) ? <img src={bottles.get(r.id)} width={BOTTLE_W} height={BOTTLE_H} alt="" /> : null}
+                            {bottleNode(r)}
                             <md-ripple />
                             <md-focus-ring />
                           </button>

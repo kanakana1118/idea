@@ -183,6 +183,8 @@ export const TUNING_FIELDS: Field[] = [
   num('棚', ['shelf', 'depth'], '穴の奥行き', 0, 0.4, 0.01),
   num('棚', ['shelf', 'sideW'], '左右の飾りの場所の幅（px）', 120, 260, 4),
   num('棚', ['lumen', 'bottleGlow'], '棚の瓶の灯り', 0, 1, 0.05),
+  num('棚', ['shelf', 'placeDeg'], '置くときの傾き（度。0＝揺れない）', 0, 20, 1),
+  num('棚', ['shelf', 'placeMs'], '揺れの長さ（ms）', 0, 1500, 20),
   num('網と星座の見た目', ['look', 'shade'], '2.5D の明暗の差', 0, 0.6, 0.01),
   { kind: 'choice', group: '網と星座の見た目', path: ['look', 'tag'], label: 'お気に入りの印', options: [['tag', '荷札（013）'], ['symbol', 'sell（Material Symbols）']], now: true },
   num('網と星座の見た目', ['lumen', 'glow'], '光の強さ', 0, 2, 0.05),
