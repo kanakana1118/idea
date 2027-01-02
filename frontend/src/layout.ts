@@ -19,7 +19,8 @@ export type Marker = {
   start: boolean
   current: boolean
   font: number
-  bold: boolean
+  spacing: number // 字間（em）。四角の大きさ（wordSize）と、文字の絵（gl/text.ts）が同じ値を使う
+  bold: boolean // 強調する言葉（太さは gl/text.ts の STRONG_WEIGHT）
   color: 'accent' | 'text' | 'word' | 'current'
   alpha: number
   /** 属性の色。ピックしていない語の文字の色（省くか null なら、color の色） */
@@ -62,9 +63,9 @@ export const WIDTH_METHOD = tuning.line.widthMethod as WidthMethod
 
 // ---- 言葉の四角 ----
 
-/** 言葉の四角の大きさ（幅 ≒ 文字数 × 文字の大きさ、高さ ≒ 文字の大きさ × 1.4。余白を少し足す） */
-export function wordSize(text: string, font: number): { w: number; h: number } {
-  return { w: [...text].length * font + 12, h: font * 1.4 }
+/** 言葉の四角の大きさ（幅 ≒ 文字数 × 文字の大きさ ×（1 + 字間 spacing）、高さ ≒ 文字の大きさ × 1.4。余白を少し足す） */
+export function wordSize(text: string, font: number, spacing: number): { w: number; h: number } {
+  return { w: [...text].length * font * (1 + spacing) + 12, h: font * 1.4 }
 }
 
 export type PlacedNode = Point & { text: string; start: boolean; index: number }
@@ -334,6 +335,7 @@ export type NetSceneInput = {
   levels: number[] // 線ごとの太さの段（edgeLevels。edges と同じ順）
   startFont: number
   wordFont: number
+  wordSpacing: number // 言葉の字間（em）
   lineLength: number
   widthMin: number
   widthMax: number
@@ -376,7 +378,7 @@ export function connectedWords(nodes: Work['nodes'], edges: Work['edges'], revea
 
 /** 網に描くもの（言葉・網の線・辿った線・始まりの言葉への補助線）を決める */
 export function netScene(i: NetSceneInput): NetScene {
-  const { nodes, edges, picks, reveal, current, levels, startFont, wordFont, lineLength, widthMin, widthMax, chroma } = i
+  const { nodes, edges, picks, reveal, current, levels, startFont, wordFont, wordSpacing, lineLength, widthMin, widthMax, chroma } = i
   const startSet = new Set(nodes.filter((n) => n.depth === 0).map((n) => n.text))
   const walked = new Set(picks.map((p) => p.word))
 
@@ -388,7 +390,7 @@ export function netScene(i: NetSceneInput): NetScene {
     const isStart = startSet.has(n.text)
     const isCurrent = n.text === current
     const rgb = attrRgb(n.attrs, chroma) // 属性の無い語は null（今の色のまま）
-    const base = { text: n.text, x: p.x, y: p.y, index, start: isStart, current: isCurrent }
+    const base = { text: n.text, x: p.x, y: p.y, index, start: isStart, current: isCurrent, spacing: wordSpacing }
     // ピックした語（と現在地）は、文字が読みやすい色で、属性の色はまわりの光に。ピックしていない語は、文字が属性の色
     if (isCurrent) {
       ranked.push({ rank: 0, m: { ...base, font: startFont, bold: true, color: 'current', alpha: 1, glow: rgb } })
@@ -482,7 +484,7 @@ export function flatProjector(cam: Camera, size: Size): Projector {
 }
 
 /** 画面に描く文字（sx, sy は画面の px。中心）。scale は大きさの倍率・depth は奥行き（一人称。省くと 1・0） */
-export type LabelDraw = Pick<Marker, 'text' | 'font' | 'bold' | 'color' | 'alpha' | 'tint' | 'glow'> & { sx: number; sy: number; scale?: number; depth?: number }
+export type LabelDraw = Pick<Marker, 'text' | 'font' | 'spacing' | 'bold' | 'color' | 'alpha' | 'tint' | 'glow'> & { sx: number; sy: number; scale?: number; depth?: number }
 /** 画面に描く点（間引いた言葉） */
 export type DotDraw = { sx: number; sy: number; alpha: number; tint?: Rgb | null; glow?: Rgb | null; scale?: number; depth?: number; text?: string }
 /** お気に入りの荷札（sx, sy は、紐の付け根。画面の px。形は gl/view.ts。scale は大きさの倍率） */
@@ -492,9 +494,9 @@ export const TAG_H = 12 // 荷札の高さ
 export const TAG_STRING = 6 // 紐の長さ（付け根から札の上まで）
 
 /** 文字の言葉の荷札の付け根: 文字の右下の角（文字の四角は余白を12px含むので、その分を引く） */
-export function labelTag(l: Pick<LabelDraw, 'text' | 'font' | 'sx' | 'sy' | 'alpha' | 'scale'>): TagDraw {
+export function labelTag(l: Pick<LabelDraw, 'text' | 'font' | 'spacing' | 'sx' | 'sy' | 'alpha' | 'scale'>): TagDraw {
   const k = l.scale ?? 1
-  return { sx: l.sx + ((wordSize(l.text, l.font).w - 12) / 2) * k, sy: l.sy + l.font * 0.4 * k, alpha: l.alpha, scale: k }
+  return { sx: l.sx + ((wordSize(l.text, l.font, l.spacing).w - 12) / 2) * k, sy: l.sy + l.font * 0.4 * k, alpha: l.alpha, scale: k }
 }
 
 /** 点の言葉の荷札の付け根: 点の右下 */
@@ -562,7 +564,7 @@ export function planLabels(
     const alpha = m.alpha * at.alpha
     if (alpha <= 0.004) continue
     if (sx < -100 || sx > size.w + 100 || sy < -30 || sy > size.h + 30) continue
-    const base = wordSize(m.text, m.font)
+    const base = wordSize(m.text, m.font, m.spacing)
     const box = { w: base.w * scale, h: base.h * scale }
     const always = m.current || m.start
     const show =
@@ -572,7 +574,7 @@ export function planLabels(
           ? claim(taken, { x: sx, y: sy, w: box.w, h: box.h }) || m.current
           : always || showsLabel(m, step)
     if (show) {
-      const label: LabelDraw = { text: m.text, font: m.font, bold: m.bold, color: m.color, alpha, sx, sy, tint: m.tint, glow: m.glow }
+      const label: LabelDraw = { text: m.text, font: m.font, spacing: m.spacing, bold: m.bold, color: m.color, alpha, sx, sy, tint: m.tint, glow: m.glow }
       if (project) {
         label.scale = scale
         label.depth = depth
@@ -647,8 +649,8 @@ export const CUT_MARGIN = 60 // 星座の外枠のまわりの余白（世界の
 const CUT_MAX_ITER = 300 // 押し広げる回数の上限
 const CUT_EPS = 0.5 // これ以下の重なり（px）は、重なっていないことにする
 
-/** 削る画面に置く言葉（x, y は世界の座標。font は文字の大きさ） */
-export type CutItem = { word: string; x: number; y: number; font: number }
+/** 削る画面に置く言葉（x, y は世界の座標。font は文字の大きさ・spacing は字間（em）） */
+export type CutItem = { word: string; x: number; y: number; font: number; spacing: number }
 export type CutOptions = { gap: number; maxScale: number; minScale: number }
 
 /**
@@ -684,8 +686,8 @@ export function cutLayoutFrom(items: CutItem[], area: Size, opts: CutOptions): {
   const px = items.map((i) => (i.x - cx) * scale + area.w / 2)
   const py = items.map((i) => (i.y - cy) * scale + area.h / 2)
   const from = items.map((_, i) => ({ x: px[i], y: py[i] }))
-  const hw = items.map((i) => (wordSize(i.word, i.font).w + opts.gap) / 2) // 四角の半分の幅・高さ
-  const hh = items.map((i) => (wordSize(i.word, i.font).h + opts.gap) / 2)
+  const hw = items.map((i) => (wordSize(i.word, i.font, i.spacing).w + opts.gap) / 2) // 四角の半分の幅・高さ
+  const hh = items.map((i) => (wordSize(i.word, i.font, i.spacing).h + opts.gap) / 2)
 
   // 四角が area の中に収まるように（四角のほうが大きいときは真ん中）
   const keepIn = () => {
@@ -735,8 +737,8 @@ export const ETCH_BONE_WIDTH = 0.8 // 外した語につながる線
 export type EtchEnd = { hw: number; hh: number; round: boolean }
 
 /** 残す語の端（文字の四角を ETCH_GAP だけ広げた四角） */
-export function etchTextEnd(text: string, font: number): EtchEnd {
-  const box = wordSize(text, font)
+export function etchTextEnd(text: string, font: number, spacing: number): EtchEnd {
+  const box = wordSize(text, font, spacing)
   return { hw: box.w / 2 + ETCH_GAP, hh: box.h / 2 + ETCH_GAP, round: false }
 }
 
@@ -807,6 +809,7 @@ export type ThumbInput = {
   startWords: string[]
   words: string[] // 削った後の語（残した語）
   dotAlpha: number // 外した語の点の濃さ
+  spacing: number // 言葉の字間（em）
   /** 絵の大きさ・余白・始まりの言葉の文字の大きさ・線の太さの倍率（PNG の書き出しで大きく描くとき。省くと棚のポップアップの値） */
   look?: { size: Size; pad: number; font: number; lineScale: number }
 }
@@ -856,10 +859,10 @@ export function thumbScene(input: ThumbInput): ThumbScene {
     const alpha = kept.has(word) ? 1 : input.dotAlpha
     if (starts.has(word)) {
       // 文字が絵の縁で切れないように、絵の中に収める
-      const box = wordSize(word, font)
+      const box = wordSize(word, font, input.spacing)
       const sx = Math.min(size.w - box.w / 2, Math.max(box.w / 2, p.x))
       const sy = Math.min(size.h - box.h / 2, Math.max(box.h / 2, p.y))
-      labels.push({ text: word, font, bold: true, color: 'text', alpha, sx, sy })
+      labels.push({ text: word, font, spacing: input.spacing, bold: true, color: 'text', alpha, sx, sy })
     } else {
       dots.push({ sx: p.x, sy: p.y, alpha })
     }

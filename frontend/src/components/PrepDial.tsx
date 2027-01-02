@@ -7,6 +7,7 @@ type Props = {
   level: number // 意外さの段（0〜4）
   ratio: number | null // 残る語数の割合（0〜1。数えている途中は null）
   busy: boolean
+  spacing: number // 画面の文字の字間（em）
   onHome: (index: number) => void
 }
 
@@ -16,8 +17,8 @@ const TICKS = ticks()
  * 準備の「調合の円」（lumen の P1）。入力の形を、五角形に並んだ点・中心への線・意外さの小枝・残る語数の弧で映す。描くだけ（座標は dial.ts）。
  * 入力欄と丸いボタンが本体なので、円は読み上げから外す（aria-hidden）。点を押すと、その欄が歩き始める言葉になる（マウスの近道）
  */
-export function PrepDial({ inputs, homeIndex, level, ratio, busy, onHome }: Props) {
-  const shape = dialShape(inputs, homeIndex, level)
+export function PrepDial({ inputs, homeIndex, level, ratio, busy, spacing, onHome }: Props) {
+  const shape = dialShape(inputs, homeIndex, level, spacing)
   const arc = arcOf(ratio)
   return (
     <svg className="prep-dial" viewBox={`0 0 ${DIAL_SIZE} ${DIAL_SIZE}`} aria-hidden="true" focusable="false">

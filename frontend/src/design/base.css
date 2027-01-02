@@ -3,7 +3,7 @@
    色（--bg・--panel・--text・--accent など）は tuning.json の値（変えない） */
 
 :root {
-  --font-display: 'Hiragino Mincho ProN', 'Yu Mincho', 'YuMincho', 'Noto Serif JP', serif;
+  --font-display: var(--font-body); /* 見出し・題の書体。今は本文と同じ（並びは index.css の --font-body） */
   --hair: color-mix(in srgb, var(--text) 14%, transparent); /* 細い線 */
   --glass-bg: color-mix(in srgb, var(--panel) 74%, transparent); /* 板の地 */
   --glass-hi: color-mix(in srgb, var(--text) 24%, transparent); /* 板の縁（左上・明るい） */
@@ -108,7 +108,7 @@
 :root .stage-rail-name {
   margin: 0 8px;
   font-size: 12px;
-  letter-spacing: 0.14em;
+  letter-spacing: calc(0.14em + var(--tracking, 0%));
   white-space: nowrap;
 }
 
@@ -179,21 +179,21 @@
   mask-image: linear-gradient(to bottom, transparent 48px, #000 64px); /* 帯の高さ（48px）までは見せない。中身の始まり（64px）からは全部見せる */
 }
 
-/* ---- C3 書体（18px 以上の見出し・題だけ明朝体。小さい見出しは今の書体のまま） ---- */
+/* ---- C3 書体（全部の文字が明朝体。18px 以上の見出し・題は --font-display と字間 0.04em） ---- */
 :root :is(.start h1, .top .title, .results-head h1) {
   font-family: var(--font-display);
-  letter-spacing: 0.04em;
+  letter-spacing: calc(0.04em + var(--tracking, 0%));
 }
 
 :root md-dialog [slot='headline'] {
   font-family: var(--font-display);
-  letter-spacing: 0.04em;
+  letter-spacing: calc(0.04em + var(--tracking, 0%));
 }
 
 :root :is(.side-panel h2, .candidates-label, .filter-label) {
   font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
+  font-weight: var(--weight-strong);
+  letter-spacing: calc(0.14em + var(--tracking, 0%));
   color: color-mix(in srgb, var(--text) 70%, transparent);
 }
 

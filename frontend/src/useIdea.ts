@@ -93,16 +93,16 @@ export function typedWords(inputs: string[]): string[] {
 
 /** 調整できる数（tuning）から、よく使う値を取り出す */
 function useTuned(tuning: Tuning) {
-  const { startFont, wordFont, labelMode } = tuning.text
+  const { startFont, wordFont, wordSpacing, labelMode } = tuning.text
   const { length: lineLength, widthMethod, widthMin, widthMax } = tuning.line
   const { minScale, maxScale } = tuning.camera
   const { chroma } = tuning.attr
   const range = useMemo(() => ({ min: minScale, max: maxScale }), [minScale, maxScale])
-  return { startFont, wordFont, labelMode, lineLength, widthMethod, widthMin, widthMax, range, chroma }
+  return { startFont, wordFont, wordSpacing, labelMode, lineLength, widthMethod, widthMin, widthMax, range, chroma }
 }
 
 export function useIdea(size: Size, tuning: Tuning) {
-  const { startFont, wordFont, labelMode, lineLength, widthMethod, widthMin, widthMax, range, chroma } = useTuned(tuning)
+  const { startFont, wordFont, wordSpacing, labelMode, lineLength, widthMethod, widthMin, widthMax, range, chroma } = useTuned(tuning)
   const [screen, setScreen] = useState<Screen>('prep')
   const [inputs, setInputs] = useState<string[]>([''])
   const [homeIndex, setHomeIndex] = useState(0) // 歩き始める言葉（現在地にする始まりの言葉）の入力欄の番号
@@ -984,12 +984,13 @@ export function useIdea(size: Size, tuning: Tuning) {
       levels: allLevels,
       startFont,
       wordFont,
+      wordSpacing,
       lineLength,
       widthMin,
       widthMax,
       chroma,
     })
-  }, [net, reveal, picks, current, allLevels, startFont, wordFont, lineLength, widthMin, widthMax, chroma])
+  }, [net, reveal, picks, current, allLevels, startFont, wordFont, wordSpacing, lineLength, widthMin, widthMax, chroma])
 
   /** 完成品の「星座」: 削る対象（ピックの言葉・同じ言葉は1つ）と、そのうち削った後の語に無いもの（外した語） */
   const resultStars = useMemo(() => {
@@ -1013,13 +1014,14 @@ export function useIdea(size: Size, tuning: Tuning) {
       levels: edgeLevels(resultWork.edges, widthMethod),
       startFont,
       wordFont,
+      wordSpacing,
       lineLength,
       widthMin,
       widthMax,
       chroma,
     })
     return { reveal, scene }
-  }, [resultWork, widthMethod, startFont, wordFont, lineLength, widthMin, widthMax, chroma])
+  }, [resultWork, widthMethod, startFont, wordFont, wordSpacing, lineLength, widthMin, widthMax, chroma])
 
   const showAll = useCallback(() => {
     if (screen === 'result') {

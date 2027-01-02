@@ -147,7 +147,7 @@
 :root .dial-home .dial-name {
   fill: var(--current);
   font-family: var(--font-display);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 /* 点の押しやすい当たり（半径 16。透明）。キーボードの焦点は置かない（丸いボタンが本体） */

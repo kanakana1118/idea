@@ -797,7 +797,7 @@ export class GlView {
         }
         for (const l of shownLabels) {
           if (!l.glow) continue
-          const box = wordSize(l.text, l.font)
+          const box = wordSize(l.text, l.font, l.spacing)
           const k = l.scale ?? 1
           put(l.glow, l.sx, l.sy, (box.w + r * 2) * k, (box.h + r * 2) * k, l.alpha)
         }
@@ -811,7 +811,7 @@ export class GlView {
       const r = attr.glowRadius
       for (const l of labels) {
         if (!l.glow) continue
-        const box = wordSize(l.text, l.font)
+        const box = wordSize(l.text, l.font, l.spacing)
         const k = l.scale ?? 1
         glows.push({ sx: l.sx, sy: l.sy, w: (box.w + r * 2) * k, h: (box.h + r * 2) * k, color: l.glow })
       }
@@ -887,8 +887,8 @@ export class GlView {
       const y = -Math.round(l.sy * this.dpr) / this.dpr
       const k = l.scale ?? 1 // 大きさの倍率（一人称）
       if (edges && edges[i] > 0) {
-        const edge = this.texts.edge(l.text, l.font, l.bold, this.dpr)
-        const mesh = this.textMesh(`e|${l.bold ? 'b' : 'n'}|${l.font}|${l.text}`, edge, true)
+        const edge = this.texts.edge(l.text, l.font, l.spacing, l.bold, this.dpr)
+        const mesh = this.textMesh(`e|${l.bold ? 'b' : 'n'}|${l.font}|${l.spacing}|${l.text}`, edge, true)
         mesh.visible = true
         mesh.renderOrder = ORDER_EDGE
         mesh.position.set(x, y, 0)
@@ -897,16 +897,16 @@ export class GlView {
       }
       // 背景に沈む色の文字には、細い輪郭光を後ろに付ける
       if (attr && sinks(l.tint)) {
-        const halo = this.texts.get(l.text, l.font, l.bold, this.dpr, false, true, family)
-        const mesh = this.textMesh(`h|${fk}${l.bold ? 'b' : 'n'}|${l.font}|${l.text}`, halo)
+        const halo = this.texts.get(l.text, l.font, l.spacing, l.bold, this.dpr, false, true, family)
+        const mesh = this.textMesh(`h|${fk}${l.bold ? 'b' : 'n'}|${l.font}|${l.spacing}|${l.text}`, halo)
         mesh.visible = true
         mesh.renderOrder = ORDER_TEXT + (n - i) * 2 - 1
         mesh.position.set(x, y, 0)
         mesh.scale.set(halo.w * k, halo.h * k, 1)
         this.setColor(mesh.material, haloColor, l.alpha * attr.haloAlpha)
       }
-      const image = this.texts.get(l.text, l.font, l.bold, this.dpr, dark, false, family)
-      const mesh = this.textMesh(`${dark ? 'd' : 'l'}|${fk}${l.bold ? 'b' : 'n'}|${l.font}|${l.text}`, image)
+      const image = this.texts.get(l.text, l.font, l.spacing, l.bold, this.dpr, dark, false, family)
+      const mesh = this.textMesh(`${dark ? 'd' : 'l'}|${fk}${l.bold ? 'b' : 'n'}|${l.font}|${l.spacing}|${l.text}`, image)
       mesh.visible = true
       mesh.renderOrder = ORDER_TEXT + (n - i) * 2 // 強い言葉（先頭）を上に
       mesh.position.set(x, y, 0)

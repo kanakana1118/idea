@@ -1,6 +1,6 @@
 /* lumen の探索（E1〜E9） の規則。全部 :root で始める */
 
-/* ---- E6 軌跡（components/PickList.tsx）: 縦の細い線に点が並ぶ。行＝点（8px）＋言葉。現在地（最後）は白く大きい点（12px）で、言葉は太字 ---- */
+/* ---- E6 軌跡（components/PickList.tsx）: 縦の細い線に点が並ぶ。行＝点（8px）＋言葉。現在地（最後）は白く大きい点（12px）で、言葉は強調の太さ（--weight-strong） ---- */
 :root .pick-track {
   padding: 6px 8px;
 }
@@ -71,7 +71,7 @@
 
 :root .pick-track li.now .pick-word {
   color: var(--text);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 /* 「×」は、行に当てたとき・焦点のときだけ見える（触る画面では、いつも） */

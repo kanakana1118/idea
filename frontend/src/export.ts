@@ -3,7 +3,7 @@ import { formatDate } from './api'
 import { readColor } from './gl/color'
 import { renderThumbs } from './gl/thumbs'
 import { renderVials } from './gl/vial'
-import { FONT_FAMILY } from './gl/text'
+import { FONT_FAMILY, setLetterSpacing, STRONG_WEIGHT } from './gl/text'
 import { thumbScene, type Size } from './layout'
 import { glLook } from './stage'
 import type { Tuning } from './tuning'
@@ -100,10 +100,9 @@ const css = (name: string, fallback: string): string => {
 const FRAME_OUTER = 28
 const FRAME_INNER = 36
 const DIAMOND = 14
-const FALLBACK_DISPLAY = "'Hiragino Mincho ProN', 'Yu Mincho', 'YuMincho', 'Noto Serif JP', serif"
 
-/** 明朝体の並び（画面の --font-display と同じ。読めなければ既定の並び） */
-const displayFont = (): string => getComputedStyle(document.documentElement).getPropertyValue('--font-display').trim() || FALLBACK_DISPLAY
+/** 明朝体の並び（画面の --font-display と同じ。読めなければ FONT_FAMILY） */
+const displayFont = (): string => getComputedStyle(document.documentElement).getPropertyValue('--font-display').trim() || FONT_FAMILY
 
 /** 小瓶の後ろの、瓶の色のやわらかい光（lumen の D5）。瓶の灯りのつまみ（bottleGlow）が 0 なら無し */
 function paintGlow(ctx: CanvasRenderingContext2D, box: Box, input: ExportInput, tuning: Tuning, strength: number): void {
@@ -184,6 +183,7 @@ export async function renderExport(input: ExportInput, tuning: Tuning): Promise<
       startWords: input.startWords,
       words: input.words,
       dotAlpha: tuning.cut.dotAlpha,
+      spacing: tuning.text.wordSpacing,
       look: { size, pad: 24, font: 18, lineScale: 2 },
     }),
   ], glLook(tuning.look, lumen, 'done'))
@@ -192,12 +192,17 @@ export async function renderExport(input: ExportInput, tuning: Tuning): Promise<
   const T = L.text
   ctx.textBaseline = 'alphabetic'
   ctx.fillStyle = css('--text', '#ece6e6')
-  ctx.font = `700 ${T.startFont}px ${displayFont()}`
+  // 下の3行の文字には、画面の文字の字間を付ける（折り返し・省略も、字間こみの幅で測る）
+  const spacing = tuning.text.uiSpacing
+  ctx.font = `${STRONG_WEIGHT} ${T.startFont}px ${displayFont()}`
+  setLetterSpacing(ctx, T.startFont * spacing)
   ctx.fillText(wrapLines(input.startWords.join('・'), T.maxW, 1, (s) => ctx.measureText(s).width)[0] ?? '', T.x, T.startY)
   ctx.font = `400 ${T.wordsFont}px ${FONT_FAMILY}`
+  setLetterSpacing(ctx, T.wordsFont * spacing)
   wrapLines(input.words.join('・'), T.maxW, T.wordsMaxLines, (s) => ctx.measureText(s).width).forEach((line, i) => ctx.fillText(line, T.x, T.wordsY + i * T.wordsLine))
   ctx.fillStyle = css('--trail', '#8a8284')
   ctx.font = `400 ${T.dateFont}px ${FONT_FAMILY}`
+  setLetterSpacing(ctx, T.dateFont * spacing)
   ctx.fillText(formatDate(input.createdAt), T.x, T.dateY)
   paintFrame(ctx, L.size)
   return canvas
