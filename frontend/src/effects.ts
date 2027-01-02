@@ -13,7 +13,7 @@ export type EffectTuning = {
   threshold: number // 熱冷・湿乾が、これ未満なら無いとみなす
   wobble: number // 揺らぎ・変形の大きさ（世界の座標。強さ 1 のとき）
   lineSpeed: number // 線の動きの速さ
-  lineTint: number // 辿った線に混ぜる属性の色の強さ
+  lineTint: number // 火の炎の塗りに混ぜる属性の色の強さ（023 から。線の色は wire.tint）
   flameAlpha: number // 火の炎の塗りの濃さ（小さいほど透明）
   particleCount: number // 現在地の粒子の数
   particleWords: number // 現在地の前の、粒子を出すピックの数

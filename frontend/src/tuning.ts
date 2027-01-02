@@ -167,7 +167,7 @@ export const TUNING_FIELDS: Field[] = [
   num('エフェクト', ['effect', 'threshold'], '元素とみなす熱冷・湿乾の大きさ（これ未満は無し）', 0, 1, 0.01),
   num('エフェクト', ['effect', 'wobble'], '線の揺らぎ・変形の大きさ', 0, 40, 1),
   num('エフェクト', ['effect', 'lineSpeed'], '線の動きの速さ', 0, 4, 0.1),
-  num('エフェクト', ['effect', 'lineTint'], '線に混ぜる属性の色の強さ', 0, 1, 0.05),
+  num('エフェクト', ['effect', 'lineTint'], '炎に混ぜる属性の色の強さ', 0, 1, 0.05),
   num('エフェクト', ['effect', 'flameAlpha'], '火の炎の塗りの濃さ（小さいほど透明）', 0, 1, 0.05),
   num('エフェクト', ['effect', 'particleCount'], '粒子の数（現在地）', 0, 40, 1),
   num('エフェクト', ['effect', 'particleWords'], '粒子を出す、現在地の前のピックの数', 0, 5, 1),

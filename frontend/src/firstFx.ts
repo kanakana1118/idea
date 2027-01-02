@@ -403,7 +403,7 @@ const FISH_TAIL: [number, number][][] = [-1, 1].map((k): [number, number][] => [
 ])
 const FISH_LIFE = 1.1 // 1匹が跳ねて戻るまで
 
-/** 行動: 魚（ひし形に近い胴と三角の尾の薄い板）5〜7 匹が、輪の上の点から順に跳ね出し、輪に沿って 50° 進む弧を描いて輪へ戻る */
+/** 行動: 魚（8角の胴と、切れ込みのある尾の薄い板）5〜7 匹が、輪の上の点から順に跳ね出し、輪に沿って 50° 進む弧を描いて輪へ戻る */
 function fishes(c: Ctx) {
   const S = c.size
   const n = 5 + Math.floor(c.rnd(0) * 3)
