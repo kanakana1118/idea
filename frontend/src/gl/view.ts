@@ -561,7 +561,7 @@ export class GlView {
   /** WebGL が使えないときは、例外を投げる。preserveDrawingBuffer は、描いた絵を toDataURL で読むとき（gl/thumbs.ts）に true */
   constructor(canvas: HTMLCanvasElement, preserveDrawingBuffer = false) {
     this.canvas = canvas
-    this.renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, stencil: true, preserveDrawingBuffer }) // stencil は、光の折れ線のつなぎ目を1回だけ描くため（gl/lines.ts）
+    this.renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer })
     this.renderer.setClearColor(0x000000, 0)
     this.renderer.autoClear = false
     // 世界の層は、立体が手前・奥で切れないよう、z の見える範囲を広く取る（真上からなので、絵は変わらない）
