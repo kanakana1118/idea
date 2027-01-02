@@ -2,6 +2,13 @@
 
 作業の中で分かったこと・つまずいた点の記録。新しいものを上に書き足す。
 
+- 023 金属のワイヤーと輪（2027-01-03。[docs/specs/023-wire-effects.md](specs/023-wire-effects.md)）
+  - three 0.187 では、映り込みの絵を `scene.environment` に置くと、素材の `envMapIntensity`（映り込みの強さ）が効かない。素材の `envMap` に入れる
+  - `RoomEnvironment` は y が上なので、z が上の世界では回して使う。回すだけだと、真上を向いた面に天井の明かりがそのまま映って白く飛ぶので、さらに傾ける
+  - 透明なキャンバスでは、霧（遠くを消す仕組み）を色ではなく濃さに掛ける（`onBeforeCompile` で `fog_fragment` を差し替える）
+  - 一人称は、現在地が目から約 60 と近く、世界の座標 1 が約 13px になる。太さ・高さの初期値は小さくする
+  - 見下ろす角度 5° では、床の上の物が薄く見える
+
 - フォントを、一旦、全部明朝体にそろえた（2027-01-02。Mac。計画 `docs/plan/20270102-2118_font-mincho.md`）
   - 直したのは `index.css`・`design/base.css`・`gl/text.ts`・`export.ts`。書体の並びを書くのは CSS 1か所（`--font-body`）と TS 1か所（`FONT_FAMILY`）で、同じにする
   - Material Web の部品は、`--md-ref-typeface-brand`・`plain` の2つで全部に届いた。部品の中の影の DOM（部品の内側に隠れている要素）も含めて、実際に使われた書体は、撮った場面では全部ヒラギノ明朝だった（Chrome の開発者用の機能で調べた）。Canvas の文字（網・星座・書き出し）も同じ並び

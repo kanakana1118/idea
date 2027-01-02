@@ -25,6 +25,8 @@
 
 ## 2. 線の形（`effectSegments(seg, element, strength, t, tuning)`）
 
+> **023 で変えた**（→ [023](023-wire-effects.md) の「2.」）: 辿った線は金属のワイヤー（立体の管）にした（この節の形は、その芯に使う。土の結晶は `effectCrystals` の粒）。色は前の語 → 次の語の属性の色のグラデーション（強さは `wire.tint`）。`lineTint` は、火の炎の塗りだけに効く。
+
 1本の線（前のピック → 行き先のピック。世界の座標）を、元素の形の短い線の列（`Segment[]`）にする。`t` は秒（動かないときは 0）。線の端（語）に着くよう、揺れは端で 0 になる包絡 sin(πu)（u は 0〜1 の線の上の位置）を掛ける。太さ・濃さは、元の線と同じ
 
 | 元素 | 形 |
@@ -40,6 +42,8 @@
 - 返すもの: `{ sx, sy, size, alpha, color }` の並び。季節ごとの動きで位置・大きさ・濃さを決める。粒子ごとの乱数は `key` と番号から決まる（同じ入力なら同じ答え）。舞う範囲は `particleRange`、速さは `particleSpeed`、大きさは `particleSize`
 
 ## 4. 描く
+
+> **023 で変えた**（→ [023](023-wire-effects.md) の「3.」）: 辿った線は `gl/lines.ts` の線ではなく、`gl/metal.ts` の立体で描く。炎と粒子は、この節のまま。
 
 - `layout.ts`: `Segment` に `to?: string`（行き先の語）。`netScene` の `trailLines` と `grownSegment` で入れる
 - `gl/lines.ts`: `LineBatch` に `tint?: Rgb`・`tintMix?: number`。`styleLineObject` で、CSS の変数の色と tint を混ぜる
