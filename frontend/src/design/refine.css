@@ -1,6 +1,6 @@
 /* lumen の純化（R0〜R5） の規則。全部 :root で始める */
 
-/* ---- R4 数と理由（components/CutList.tsx・CountPips.tsx・MemoPanel.tsx） ---- */
+/* ---- R4 数（components/CutList.tsx・CountPips.tsx） ---- */
 /* 大きい数字（明朝 40px）＋「/ 10語」（12px） */
 :root .cut-list .cut-count {
   display: flex;
@@ -71,18 +71,6 @@
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-/* 右の欄: 押せない理由を1行。「完成」は欄の幅いっぱい */
-:root .complete-reason {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--bad);
-}
-
-:root .memo-panel > md-filled-button {
-  align-self: stretch;
 }
 
 /* ---- C7 絵の側: 一覧の行に当てた言葉のまわりの輪（components/CutView.tsx）。角ばった四角（純化の丸み） ---- */

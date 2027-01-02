@@ -62,7 +62,7 @@ type Props = {
   starts: string[]
   size: Size
   left: number // 左の欄の幅（px）。星座は、その右に収める
-  right: number // 右の欄の幅（px）。星座は、その左に収める
+  right: number // 右に空ける幅（px。右の欄か、進む矢印）。星座は、その左に収める
   startFont: number // 文字の大きさ（px）
   wordFont: number
   cutTuning: Tuning['cut']

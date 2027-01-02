@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { BottleDialog } from './components/BottleDialog'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { CutList } from './components/CutList'
@@ -15,6 +15,7 @@ import { ResumeChoice } from './components/ResumeChoice'
 import { Snackbar } from './components/Snackbar'
 import { Status } from './components/Status'
 import { Backdrop } from './components/Backdrop'
+import { StageNext } from './components/StageNext'
 import { StageRail } from './components/StageRail'
 import { FlaskEntry } from './components/FlaskEntry'
 import { readDialDots, type DialDot } from './dialDots'
@@ -24,7 +25,7 @@ import { colorByWord } from './attrColor'
 import { BackIcon, ShelvesIcon } from './icons'
 import { exportFileName, resultText, savePng } from './export'
 import { keptItems } from './vial'
-import { CUT_BOTTOM, CUT_TOP, PANEL_W } from './layout'
+import { CUT_BOTTOM, CUT_TOP, nextWidth, PANEL_W } from './layout'
 import { LumenContext } from './lumen'
 import { LEAVE_MS, reducedMotion, STAGE_MS } from './motion'
 import { runWipe, trackWipeOrigin } from './wipe'
@@ -224,8 +225,9 @@ function App() {
   const blendable = (idea.results?.length ?? 0) >= 2
 
   // 知らせ（M3 の snackbar は同時に1つ。エラーなどの知らせを優先し、なければ「全部外す」の元に戻す）
-  // 純化の背景の、星座を置く四角（CutView と同じ場所）
-  const cutArea = useMemo(() => ({ x: PANEL_W, y: CUT_TOP, w: Math.max(1, size.w - PANEL_W * 2), h: Math.max(1, size.h - CUT_TOP - CUT_BOTTOM) }), [size])
+  // 純化の背景の、星座を置く四角（CutView と同じ場所。削る画面の右は、進む矢印の幅だけ空ける）
+  const nextW = nextWidth(tuning.next)
+  const cutArea = useMemo(() => ({ x: PANEL_W, y: CUT_TOP, w: Math.max(1, size.w - PANEL_W - nextW), h: Math.max(1, size.h - CUT_TOP - CUT_BOTTOM) }), [size, nextW])
   // 準備の背景の星: 絞り込みの残る語数の割合（数えている途中は null）。「続きから」の画面は 1
   const keepRatio = idea.screen !== 'prep' ? 1 : idea.filterCount && idea.filterCount.total > 0 ? idea.filterCount.count / idea.filterCount.total : null
 
@@ -235,9 +237,26 @@ function App() {
       ? { text: 'ピックを全部外しました', action: { label: '元に戻す', onAction: idea.undoClear } }
       : null
 
+  // 進む矢印（StageNext）の数を、CSS の変数で渡す（デバッグ画面で変えると、すぐ効く）
+  const next = tuning.next
+  const nextVars = {
+    '--next-alpha': next.alpha,
+    '--next-blocked-alpha': next.blockedAlpha,
+    '--next-size': next.size,
+    '--next-stroke': `${next.stroke}px`,
+    '--next-hover-scale': next.hoverScale,
+    '--next-hover-stroke': `${next.hoverStroke}px`,
+    '--next-hit-w': `${next.hitW}px`,
+    '--next-hit-h': `${next.hitH}px`,
+    '--next-edge': `${next.edge}px`,
+    '--next-width': `${nextW}px`,
+  } as CSSProperties
+  // 準備の、絞り込みの残りが 0語（生成できない）
+  const noWords = idea.filterCount !== null && idea.filterCount.count === 0
+
   return (
     <LumenContext.Provider value={lumen}>
-      <main className="app">
+      <main className="app" style={nextVars}>
         <Backdrop stage={stage} size={size} ratio={keepRatio} area={cutArea} grid={lumen.grid} />
         {(idea.screen === 'net' || (idea.screen === 'result' && idea.resultMode === 'net')) && (
           <NetView idea={idea} size={size} colorsKey={colorsKey} hint={hint} onHint={setHint} leaving={leaving} />
@@ -310,7 +329,6 @@ function App() {
             candidates={idea.candidates}
             candidatesFailed={idea.candidatesFailed}
             homeIndex={idea.homeIndex}
-            homeReady={idea.homeReady}
             level={idea.level}
             levels={LEVEL_COUNT}
             busy={idea.busy}
@@ -326,7 +344,17 @@ function App() {
             filterCount={idea.filterCount}
             onFilter={idea.toggleFilter}
             onFilterClear={idea.clearFilter}
-            onGenerate={() => {
+          />
+        )}
+        {idea.screen === 'prep' && (
+          <StageNext
+            to="explore"
+            label={idea.busy ? '網を作っています…' : '生成する'}
+            blocked={!idea.homeReady || noWords}
+            busy={idea.busy}
+            reason={!idea.homeReady ? '歩き始める言葉の欄に、言葉を入れてください' : noWords ? '絞り込むと0語です。条件をゆるめてください' : null}
+            note={idea.busy ? '網を作っています…' : null}
+            onGo={() => {
               setFlyFrom(lumen.fly > 0 ? readDialDots() : null)
               void idea.generate()
             }}
@@ -334,7 +362,8 @@ function App() {
         )}
         {idea.screen === 'net' && (
           <>
-            <PickList picks={idea.picks} onRemove={idea.removePick} onClear={() => void idea.clearPicks()} onCut={onCut} glows={cutGlows} hint={hint} onHint={setHint} />
+            <PickList picks={idea.picks} onRemove={idea.removePick} onClear={() => void idea.clearPicks()} glows={cutGlows} hint={hint} onHint={setHint} />
+            <StageNext to="refine" label="削るへ進む" blocked={idea.picks.length === 0} reason="言葉を押すと、ピックになります" onGo={onCut} />
             <ZoomButtons
               left
               first={idea.viewMode === 'first'}
@@ -403,27 +432,35 @@ function App() {
           </>
         )}
         {idea.screen === 'cut' && idea.work && (
-          <CutList
-            targets={idea.cutTargets}
-            cut={idea.cut}
-            remaining={idea.remaining}
-            maxWords={MAX_RESULT_WORDS}
-            onToggle={idea.toggleCut}
-            favorites={idea.favoriteSet}
-            onFavorite={idea.toggleFavorite}
-            hint={hint}
-            onHint={setHint}
-          />
+          <div className="side-panel panel cut-side">
+            <CutList
+              targets={idea.cutTargets}
+              cut={idea.cut}
+              remaining={idea.remaining}
+              maxWords={MAX_RESULT_WORDS}
+              onToggle={idea.toggleCut}
+              favorites={idea.favoriteSet}
+              onFavorite={idea.toggleFavorite}
+              hint={hint}
+              onHint={setHint}
+            />
+            <MemoPanel memo={idea.memo} maxLength={MAX_MEMO} onChange={idea.setMemo} />
+          </div>
         )}
         {idea.screen === 'cut' && idea.work && (
-          <MemoPanel
-            memo={idea.memo}
-            maxLength={MAX_MEMO}
-            remaining={idea.remaining}
-            maxWords={MAX_RESULT_WORDS}
+          <StageNext
+            to="done"
+            label="完成"
+            blocked={idea.remaining < 1 || idea.remaining > MAX_RESULT_WORDS}
             busy={idea.busy}
-            onChange={idea.setMemo}
-            onComplete={() => void idea.completeCurrent()}
+            reason={
+              idea.remaining > MAX_RESULT_WORDS
+                ? `あと ${idea.remaining - MAX_RESULT_WORDS} 語外すと完成できます`
+                : idea.remaining < 1
+                  ? '言葉を1つ以上残してください'
+                  : null
+            }
+            onGo={() => void idea.completeCurrent()}
           />
         )}
         {idea.screen === 'cut' && idea.work && (
@@ -434,7 +471,7 @@ function App() {
             starts={idea.work.start_words}
             size={size}
             left={PANEL_W}
-            right={PANEL_W}
+            right={nextW}
             startFont={tuning.text.startFont}
             wordFont={tuning.text.wordFont}
             cutTuning={tuning.cut}

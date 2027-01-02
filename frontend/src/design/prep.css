@@ -11,6 +11,7 @@
   align-content: safe center;
   align-items: center;
   padding-top: 64px; /* 上の帯（高さ 48px ほど）に隠れない */
+  padding-inline: var(--next-width); /* 右端の進む矢印の下に入らないように、左右を同じだけ空ける */
 }
 
 :root .start-lumen > * {
@@ -63,20 +64,9 @@
   padding: 8px 0 16px;
 }
 
-:root .prep-form > :is(.candidates, .favorites, .filter, .slider, .actions) {
+:root .prep-form > :is(.candidates, .favorites, .filter, .slider) {
   padding-block: 16px;
   border-top: 1px solid var(--hair);
-}
-
-/* 「歩き始める言葉の欄に…」は、生成のかたまりの頭に置く（線はその上） */
-:root .prep-form > .slider + .hint {
-  padding-top: 16px;
-  border-top: 1px solid var(--hair);
-}
-
-:root .prep-form > .hint + .actions {
-  padding-top: 12px;
-  border-top: 0;
 }
 
 :root .prep-form :is(.candidates, .favorites) {
@@ -92,10 +82,6 @@
 }
 
 :root .prep-form md-chip-set {
-  justify-content: flex-start;
-}
-
-:root .prep-form .actions {
   justify-content: flex-start;
 }
 

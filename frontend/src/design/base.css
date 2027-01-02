@@ -247,3 +247,114 @@
     transition: none;
   }
 }
+
+/* ---- 次へ進む矢印（components/StageNext.tsx）。右端・上下のまん中の「>」。数は App.tsx が渡す --next-…（tuning.json の next） ---- */
+:root .stage-next {
+  position: fixed;
+  top: calc(50% - var(--next-hit-h) / 2);
+  right: var(--next-edge);
+  z-index: 20;
+  width: var(--next-hit-w);
+  height: var(--next-hit-h);
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+:root .stage-next[data-to='explore'] {
+  --next-color: var(--white);
+}
+
+:root .stage-next[data-to='refine'] {
+  --next-color: var(--yellow);
+}
+
+:root .stage-next[data-to='done'] {
+  --next-color: var(--red);
+}
+
+:root .stage-next[data-to='prep'] {
+  --next-color: #07070a;
+}
+
+/* 絵の原点（左上）を、押せる場所のまん中に置く */
+:root .stage-next svg {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  opacity: var(--next-alpha);
+  pointer-events: none;
+  transition: opacity 300ms var(--ease-emph);
+}
+
+/* 大きさは scale で付ける。線の太さは、大きさによらず画面の px（non-scaling-stroke） */
+:root .stage-next polyline {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: var(--next-stroke);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  transform: scale(var(--next-size));
+  transition:
+    transform 300ms var(--ease-emph),
+    stroke-width 300ms var(--ease-emph),
+    stroke 300ms var(--ease-emph);
+}
+
+:root .stage-next polyline.stage-next-edge {
+  stroke: transparent;
+}
+
+:root .stage-next:not([aria-disabled='true']):is(:hover, :focus-visible) svg {
+  opacity: 1;
+}
+
+:root .stage-next:not([aria-disabled='true']):is(:hover, :focus-visible) polyline {
+  stroke: var(--next-color);
+  stroke-width: var(--next-hover-stroke);
+  transform: scale(calc(var(--next-size) * var(--next-hover-scale)));
+}
+
+/* 黒の線の外側の、明るい輪郭（線の両側に 1px ずつ） */
+:root .stage-next:not([aria-disabled='true']):is(:hover, :focus-visible) polyline.stage-next-edge {
+  stroke: color-mix(in srgb, var(--text) 45%, transparent);
+  stroke-width: calc(var(--next-hover-stroke) + 2px);
+}
+
+:root .stage-next[aria-disabled='true'] {
+  cursor: default;
+}
+
+:root .stage-next[aria-disabled='true'] svg {
+  opacity: var(--next-blocked-alpha);
+}
+
+/* 矢印の下の文（理由・知らせ） */
+:root .stage-next-text {
+  position: fixed;
+  top: calc(50% + var(--next-hit-h) / 2 + 4px);
+  right: calc(var(--next-edge) + 4px);
+  z-index: 20;
+  max-width: 180px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: right;
+  color: var(--trail);
+  pointer-events: none;
+}
+
+:root .stage-next-text.bad {
+  color: var(--bad);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root .stage-next svg,
+  :root .stage-next polyline {
+    transition: none;
+  }
+}

@@ -151,6 +151,7 @@ export function DebugPanel({ tuning, stage, dirty, canRebuild, busy, onChange, o
           )}
           {swatch('黄', tuning.colors.yellow, (hex) => onChange(setPath(tuning, ['colors', 'yellow'], hex)), false, 'debug-color-yellow')}
           {swatch('赤', tuning.colors.red, (hex) => onChange(setPath(tuning, ['colors', 'red'], hex)), false, 'debug-color-red')}
+          {swatch('白', tuning.colors.white, (hex) => onChange(setPath(tuning, ['colors', 'white'], hex)), false, 'debug-color-white')}
         </section>
       </div>
       <footer>

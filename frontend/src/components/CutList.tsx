@@ -15,13 +15,13 @@ type Props = {
 }
 
 /**
- * 削る画面の左: 残っている語数「N / 10語」と、言葉の一覧（押すと外す ⇄ 戻す。星座の言葉を押すのと同じ）。
+ * 削る画面の左の欄の上: 残っている語数「N / 10語」と、言葉の一覧（押すと外す ⇄ 戻す。星座の言葉を押すのと同じ）。
  * 語数は大きい数字と六角形の粒 10個で（R4）、行の頭に小さな六角形（残す＝塗り・外した＝輪郭だけ）を付け、行に当てると星座のその言葉に手がかりを出す（C7）
  */
 export function CutList({ targets, cut, remaining, maxWords, onToggle, favorites, onFavorite, hint, onHint }: Props) {
   const cutSet = new Set(cut)
   return (
-    <aside className="side-panel panel cut-list" aria-label="削る言葉の一覧">
+    <aside className="cut-list" aria-label="削る言葉の一覧">
       <p className="cut-count" role="status">
         <strong>{remaining}</strong>
         <span className="cut-max"> / {maxWords}語</span>

@@ -36,6 +36,19 @@ export type LumenTuning = {
   grid: number // 純化の経緯線の濃さ
 }
 
+/** 次へ進む矢印「>」（022）の数（tuning.json の next。範囲と意味は TUNING_FIELDS） */
+export type NextTuning = {
+  alpha: number // ふだんの濃さ
+  blockedAlpha: number // 進めないときの濃さ
+  size: number // ふだんの高さ（px。幅はその半分）
+  stroke: number // ふだんの線の太さ（px）
+  hoverScale: number // 合わせたときの倍率
+  hoverStroke: number // 合わせたときの線の太さ（px）
+  hitW: number // 押せる場所の幅（px）
+  hitH: number // 押せる場所の高さ（px）
+  edge: number // 右端からの距離（px）
+}
+
 /** 一人称視点（017）の数（tuning.json の first。範囲と意味は TUNING_FIELDS） */
 export type FirstTuning = {
   fade: number // 地平線のフェード距離（世界の座標。ここで消える。半分から薄くなる）
@@ -69,7 +82,8 @@ export type Tuning = {
   look: LookTuning
   first: FirstTuning
   lumen: LumenTuning
-  colors: { yellow: string; red: string; stages: Record<Stage, StageColors> }
+  next: NextTuning
+  colors: { yellow: string; red: string; white: string; stages: Record<Stage, StageColors> }
 }
 
 export const RANDOM_LEVELS = 5 // 意外さのつまみの段の数（バックエンドの RANDOM_RATES と同じ）
@@ -112,6 +126,15 @@ const num = (group: Group, path: Path, label: string, min: number, max: number, 
 })
 
 export const TUNING_FIELDS: Field[] = [
+  num('進む矢印', ['next', 'alpha'], 'ふだんの濃さ', 0, 1, 0.05),
+  num('進む矢印', ['next', 'blockedAlpha'], '進めないときの濃さ', 0, 1, 0.01),
+  num('進む矢印', ['next', 'size'], 'ふだんの高さ（px。幅はその半分）', 12, 80, 1),
+  num('進む矢印', ['next', 'stroke'], 'ふだんの線の太さ（px）', 0.5, 8, 0.5),
+  num('進む矢印', ['next', 'hoverScale'], '合わせたときの倍率', 1, 5, 0.1),
+  num('進む矢印', ['next', 'hoverStroke'], '合わせたときの線の太さ（px）', 1, 16, 0.5),
+  num('進む矢印', ['next', 'hitW'], '押せる場所の幅（px）', 48, 200, 4),
+  num('進む矢印', ['next', 'hitH'], '押せる場所の高さ（px）', 48, 300, 4),
+  num('進む矢印', ['next', 'edge'], '右端からの距離（px）', 0, 64, 1),
   num('進む矢印', ['lumen', 'wipeMs'], '形の窓の長さ（ms）', 0, 1500, 50),
   num('網', ['net', 'branches'], '枝の本数', 1, 8, 1, false),
   ...Array.from({ length: RANDOM_LEVELS }, (_, i) =>
@@ -244,6 +267,7 @@ export function cleanTuning(raw: unknown, fallback: Tuning = FILE): Tuning {
     colors: {
       yellow: pick(colors.yellow, fallback.colors.yellow),
       red: pick(colors.red, fallback.colors.red),
+      white: pick(colors.white, fallback.colors.white),
       stages: cleanStages,
     },
   }
@@ -275,7 +299,7 @@ export function stageCss(colors: Tuning['colors']): string {
     return `${selector} {\n${lines.join('\n')}\n}`
   }
   return [
-    `:root {\n  --yellow: ${colors.yellow};\n  --red: ${colors.red};\n}`,
+    `:root {\n  --yellow: ${colors.yellow};\n  --red: ${colors.red};\n  --white: ${colors.white};\n}`,
     block(":root,\n:root[data-stage='prep']", 'prep'),
     block(":root[data-stage='explore']", 'explore'),
     block(":root[data-stage='refine']", 'refine'),

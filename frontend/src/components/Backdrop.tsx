@@ -17,7 +17,7 @@ type Props = {
   size: Size
   /** 準備: 絞り込みの残る語数の割合（0〜1。数えている途中は null で、前の値のまま） */
   ratio: number | null
-  /** 純化: 星座を置く四角（CutView が星座を置く場所。上の欄と左右の欄を除く） */
+  /** 純化: 星座を置く四角（CutView が星座を置く場所。上の欄・左の欄・右の進む矢印の幅を除く） */
   area: Area
   /** 経緯線の濃さ（lumen.grid。0 なら経緯線を出さない） */
   grid: number

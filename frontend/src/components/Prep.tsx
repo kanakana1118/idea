@@ -4,14 +4,12 @@ import { FILTER_OPTIONS, filterSize, type WordFilter } from '../api'
 import { MAX_START, typedWords } from '../useIdea'
 import { ratioOf } from '../dial'
 import { PrepDial } from './PrepDial'
-import { StageGlyph } from './StageGlyph'
 
 type Props = {
   inputs: string[]
   candidates: string[] | null // 候補（null は取ってくる途中）
   candidatesFailed: boolean
   homeIndex: number // 歩き始める言葉の欄の番号
-  homeReady: boolean // 歩き始める欄に言葉が入っているか
   level: number
   levels: number
   busy: boolean
@@ -27,10 +25,9 @@ type Props = {
   filterCount: { count: number; total: number } | null // 残る語数（null は数えている途中）
   onFilter: (key: keyof WordFilter, value: string) => void
   onFilterClear: () => void
-  onGenerate: () => void
 }
 
-/** 準備の画面: 言葉を入れる・候補から入れる・意外さを決める・生成する、を1画面で行う */
+/** 準備の画面: 言葉を入れる・候補から入れる・意外さを決める、を1画面で行う（「生成する」は右端の矢印。StageNext） */
 export function Prep(p: Props) {
   type Field = HTMLElement & { updateComplete?: Promise<unknown> }
   const fields = useRef<(Field | null)[]>([])
@@ -62,7 +59,6 @@ export function Prep(p: Props) {
   const typed = typedWords(p.inputs)
   const [filterOpen, setFilterOpen] = useState(false) // 絞り込みの欄（ふだんは閉じている）
   const chosen = filterSize(p.filter)
-  const empty = p.filterCount !== null && p.filterCount.count === 0 // 0語のときは生成できない
   const [favOpen, setFavOpen] = useState(false) // お気に入りの一覧（ふだんは閉じている。この画面を離れたら忘れる）
 
   // 中身。調合の円と並べる（2列）ので div.prep-form に入れる
@@ -177,7 +173,6 @@ export function Prep(p: Props) {
             </md-text-button>
           </div>
         )}
-        {empty && <p className="hint">絞り込むと0語です。条件をゆるめてください</p>}
       </div>
       <div className="slider">
         <span>近い</span>
@@ -192,17 +187,6 @@ export function Prep(p: Props) {
           aria-label="近い ↔ 意外"
         />
         <span>意外</span>
-      </div>
-      {!p.homeReady && !p.busy && <p className="hint">歩き始める言葉の欄に、言葉を入れてください</p>}
-      <div className="actions">
-        <md-filled-button disabled={!p.homeReady || p.busy || empty} onClick={p.onGenerate}>
-          {!p.busy && (
-            <md-icon slot="icon">
-              <StageGlyph stage="explore" size={12} />
-            </md-icon>
-          )}
-          {p.busy ? '網を作っています…' : '生成する'}
-        </md-filled-button>
       </div>
     </>
   )
