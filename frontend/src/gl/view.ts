@@ -1,5 +1,5 @@
 // Three.js の描画の入れ物。React は知らない（描くだけ）。
-// 2つの層を重ねて描く: 世界の層（線。カメラの拡大縮小・移動に従う）と、画面の層（文字と点。拡大率によらず同じ大きさ）。
+// 2つの層を重ねて描く: 世界の層（線と金属の立体。カメラの拡大縮小・移動に従う）と、画面の層（文字と点。拡大率によらず同じ大きさ）。
 // 画面の層は、いつも OrthographicCamera。世界の層は、三人称では真上から見る OrthographicCamera、一人称（Frame の view3）では
 // PerspectiveCamera と霧（Fog）。座標は、世界も画面も y が下向き。three の y は上向きなので、符号を逆にして置く。
 import {
@@ -25,6 +25,7 @@ import {
   Scene,
   Shape,
   ShapeGeometry,
+  WebGLRenderTarget,
   WebGLRenderer,
 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
@@ -41,7 +42,9 @@ import { disposeFillObject, makeFillObject, styleFillObject, type FillBatch, typ
 import { brightness, eraseBlend, horizonY, lightBlend } from './light'
 import { disposeLineObject, makeLineObject, makeShadow, styleLineObject, type LightLine, type LineBatch, type LineColor, type LineObject } from './lines'
 import { PolyLayer } from './polys'
+import { MetalLayer, makeEnvironment, metalMaterial } from './metal'
 import { TextImages } from './text'
+import type { Solid } from '../wire'
 
 /** 言葉の色の名前（CSS の変数に対応する） */
 export type WordColor = LabelDraw['color']
@@ -63,8 +66,11 @@ const TAG_VAR: [string, string] = ['--fav', '#d9b97a']
 
 // 描く順（大きいほど上）
 const ORDER_LINES = 1
+const ORDER_FLAT = 20000 // 平らな輪と道は、網の線・補助線の上
+const ORDER_METAL = 21000 // 金属の立体
+const ORDER_LIVE_METAL = 22000 // 毎コマ作る立体。ここまでが、炎より下
 const ORDER_FILLS = 40000 // 辿った線の炎（塗りつぶし）は、止めた線の上
-const ORDER_GROW = 50000 // 動いている線（伸びている線・動いている辿った線）は、ほかの線より上
+const ORDER_GROW = 50000 // 動いている線（ランタンで灯る線）は、立体・炎より上
 const ORDER_AURA = 80000 // 光（light）の、現在地の光・地平線の光は、いちばん下
 const ORDER_GLOW = 90000 // ピックした語のまわりの光は、点の下
 const ORDER_EDGE = 95000 // 光（light）の文字の縁は、線・にじみ・まわりの光の上、点・文字の下
@@ -89,7 +95,8 @@ export type Frame = {
   fxRings?: FxGlowItem[] // 光のときの、演出の光の輪（もののりんごが落ちたところ。足し合わせ）
   fxFronts?: FxGlowItem[] // 光のときの、形の手前の光（時計の針の先の火花。多角形の上。足し合わせ）
   light?: LightFrame // 光（look.style が light）のときだけ使う（省くと、現在地の光も遠くの暗さもランタンも無し）
-  lineFade?: number // 網の線（--line の線。辿った線は含まない）の濃さの倍率 0〜1（省くと 1。削るへ進む前の「蒸発」）
+  lineFade?: number // 網の線（--line の線と、止めた平らな輪と道。辿った道は含まない）の濃さの倍率 0〜1（省くと 1。削るへ進む前の「蒸発」）
+  metal?: { rough: number; shine: number } // 金属のざらつきと、映り込みの強さ（立体を置くときに渡す）
 }
 
 /** 演出の光の1つ。中心（画面の px）・大きさ・色（強さを掛けてある） */
@@ -507,7 +514,16 @@ export class GlView {
   private fillSource: FillBatch[] | null = null // 置かれた炎（2.5D に分ける前）
   private look: GlLook = FIRST_LOOK // 見た目（描き方・明暗の差・お気に入りの印・lumen の数）。setLook で替える
   private liveFills: FillObject[] = [] // 動いている炎。毎回作り直す
-  private live: LineObject[] = [] // 動いている線（伸びている途中の線・動いている辿った線）。毎回作り直す
+  private live: LineObject[] = [] // 動いている線（ランタンで灯る線）。毎回作り直す
+  // 金属の立体（023）: 平らな分（止めた）・金属（止めた）・毎コマの分。映り込みの絵は、立体が初めて渡されたときに作る
+  private flatMaterial = metalMaterial(false)
+  private solidMaterial = metalMaterial(true)
+  private liveMaterial = metalMaterial(true)
+  private flatLayer = new MetalLayer(this.world, this.flatMaterial, ORDER_FLAT)
+  private solidLayer = new MetalLayer(this.world, this.solidMaterial, ORDER_METAL)
+  private liveLayer = new MetalLayer(this.world, this.liveMaterial, ORDER_LIVE_METAL)
+  private wireSource: { solid: Solid; flat: Solid } | null = null // 置かれた止めた立体
+  private environment: WebGLRenderTarget | null = null
   private texts = new TextImages()
   private textMeshes = new Map<string, TextMesh>()
   private plane = new PlaneGeometry(1, 1)
@@ -548,7 +564,10 @@ export class GlView {
     this.renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, stencil: true, preserveDrawingBuffer }) // stencil は、光の折れ線のつなぎ目を1回だけ描くため（gl/lines.ts）
     this.renderer.setClearColor(0x000000, 0)
     this.renderer.autoClear = false
-    this.worldCam.position.z = 10
+    // 世界の層は、立体が手前・奥で切れないよう、z の見える範囲を広く取る（真上からなので、絵は変わらない）
+    this.worldCam.position.z = 1000
+    this.worldCam.near = 1
+    this.worldCam.far = 2000
     this.screenCam.position.z = 10
   }
 
@@ -633,6 +652,31 @@ export class GlView {
         this.world.add(o.mesh)
         return o
       })
+  }
+
+  /** 止めた立体を置き換える（null は無し）。同じ入れ物なら、何もしない。solid は金属・flat は平らな輪と道（濃さは lineFade が掛かる） */
+  setWire(wire: { solid: Solid; flat: Solid } | null) {
+    if (wire === this.wireSource) return
+    this.wireSource = wire
+    if (wire && (wire.solid.pos.length > 0 || wire.flat.pos.length > 0)) this.ensureEnvironment()
+    this.solidLayer.set(wire?.solid ?? null)
+    this.flatLayer.set(wire?.flat ?? null)
+  }
+
+  /** 毎コマ作る立体を置き換える（null は無し） */
+  setLiveWire(solid: Solid | null) {
+    if (solid && solid.pos.length > 0) this.ensureEnvironment()
+    this.liveLayer.set(solid)
+  }
+
+  /** 金属の映り込みの絵を、まだ無ければ作る（立体を描かない棚・小瓶の絵では作らない） */
+  private ensureEnvironment() {
+    if (this.environment) return
+    this.environment = makeEnvironment(this.renderer)
+    for (const m of [this.flatMaterial, this.solidMaterial, this.liveMaterial]) {
+      m.envMap = this.environment.texture
+      m.needsUpdate = true
+    }
   }
 
   private fit(size: Size) {
@@ -733,6 +777,13 @@ export class GlView {
         if (o.halo) o.halo.material.opacity *= fade
       }
     }
+    if (frame.metal) {
+      for (const m of [this.flatMaterial, this.solidMaterial, this.liveMaterial]) {
+        m.roughness = frame.metal.rough
+        m.envMapIntensity = frame.metal.shine
+      }
+    }
+    this.flatMaterial.opacity = fade // 蒸発は、平らな輪と道だけ薄くする
     const fillColor = readColor(...LINE_VARS.accent)
     for (const o of [...this.fills, ...this.liveFills]) styleFillObject(o, fillColor, shade)
     const attr = frame.attr
@@ -936,6 +987,10 @@ export class GlView {
     this.setLiveLines([])
     this.setFills([])
     this.setLiveFills([])
+    for (const layer of [this.flatLayer, this.solidLayer, this.liveLayer]) layer.dispose()
+    for (const m of [this.flatMaterial, this.solidMaterial, this.liveMaterial]) m.dispose()
+    this.environment?.dispose()
+    this.environment = null
     this.clearTexts()
     this.glowLayer.dispose()
     this.auraLayer.dispose()

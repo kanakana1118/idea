@@ -82,7 +82,7 @@ export type FxRun = { id: number; word: string; targets: FxTarget[]; seed: strin
 export type Grow = { seg: Segment; start: number }
 
 const NO_RUNS: FxRun[] = []
-const NO_SCENE: NetScene = { markers: [], lines: [], trailLines: [], nearLines: [] }
+const NO_SCENE: NetScene = { markers: [], lines: [], roads: [], trailLines: [], nearLines: [] }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -1420,6 +1420,7 @@ export function useIdea(size: Size, tuning: Tuning) {
     work: net?.work ?? null,
     markers: onNetResult ? resultScene.scene.markers : view.markers,
     lines: onNetResult ? resultScene.scene.lines : view.lines,
+    roads: onNetResult ? resultScene.scene.roads : view.roads,
     trailLines: onNetResult ? resultScene.scene.trailLines : view.trailLines,
     nearLines: onNetResult ? resultScene.scene.nearLines : view.nearLines,
     current,
@@ -1478,6 +1479,7 @@ export function useIdea(size: Size, tuning: Tuning) {
     attrTuning: tuning.attr,
     lookTuning: tuning.look,
     effectTuning: tuning.effect,
+    wireTuning: tuning.wire,
     attrsByWord,
     pan,
     zoom,

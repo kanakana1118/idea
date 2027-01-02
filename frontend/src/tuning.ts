@@ -6,6 +6,7 @@ import type { AttrTuning } from './attrColor'
 import type { EffectTuning } from './effects'
 import type { ShelfTuning } from './shelf'
 import type { VialTuning } from './vial'
+import type { WireTuning } from './wire'
 import type { Stage } from './stage'
 
 export type { Stage }
@@ -58,8 +59,6 @@ export type FirstTuning = {
   lead: number // 見る点の、現在地からの先
   moveMs: number // 次の語へ進む時間（ms）
   switchMs: number // 視点の切り替えの時間（ms）
-  roadWidth: number // 光の道の太さ（世界の座標）
-  roadTint: number // 光の道に混ぜる属性の色の強さ
   fxSize: number // カテゴリの演出の形の大きさ（世界の座標）
   fxSpeed: number // 演出の速さ
   fxAlpha: number // 演出の濃さ
@@ -81,6 +80,7 @@ export type Tuning = {
   shelf: ShelfTuning
   look: LookTuning
   first: FirstTuning
+  wire: WireTuning
   lumen: LumenTuning
   next: NextTuning
   colors: { yellow: string; red: string; white: string; stages: Record<Stage, StageColors> }
@@ -119,7 +119,7 @@ export type NumberField = { kind: 'number'; group: Group; path: Path; label: str
 export type ChoiceField = { kind: 'choice'; group: Group; path: Path; label: string; options: [string, string][]; now: boolean }
 export type Field = NumberField | ChoiceField
 /** now は「その場で効く」（false は、次の生成・作り直しで効く） */
-export type Group = '網' | '線' | '文字とカメラ' | '削る' | '属性の色' | 'エフェクト' | '小瓶' | '棚' | '網と星座の見た目' | '一人称' | '進む矢印'
+export type Group = '網' | '線' | '文字とカメラ' | '削る' | '属性の色' | 'エフェクト' | '小瓶' | '棚' | '網と星座の見た目' | '一人称' | '進む矢印' | 'ワイヤー'
 
 const num = (group: Group, path: Path, label: string, min: number, max: number, step: number, now = true): NumberField => ({
   kind: 'number', group, path, label, min, max, step, now,
@@ -175,6 +175,18 @@ export const TUNING_FIELDS: Field[] = [
   num('エフェクト', ['effect', 'particleSpeed'], '粒子の速さ', 0, 4, 0.1),
   num('エフェクト', ['effect', 'particleSize'], '粒子の大きさ（px）', 1, 12, 0.5),
   num('エフェクト', ['effect', 'particleRange'], '粒子が舞う範囲（px）', 10, 120, 5),
+  num('ワイヤー', ['wire', 'width'], 'ワイヤーの太さ（世界の座標）', 0.5, 20, 0.5),
+  num('ワイヤー', ['wire', 'tint'], 'ワイヤーに混ぜる属性の色の強さ', 0, 1, 0.05),
+  num('ワイヤー', ['wire', 'ring'], '輪の半径（世界の座標）', 6, 60, 1),
+  num('ワイヤー', ['wire', 'flatScale'], '候補の道の幅（線の太さの段に掛ける）', 0.1, 2, 0.05),
+  num('ワイヤー', ['wire', 'flatAlpha'], '候補の輪と道の濃さ', 0, 1, 0.05),
+  num('ワイヤー', ['wire', 'lift'], '文字が浮く高さ（世界の座標。一人称）', 0, 60, 1),
+  num('ワイヤー', ['wire', 'bob'], '文字の揺れの幅（px）', 0, 12, 0.5),
+  num('ワイヤー', ['wire', 'bobSpeed'], '文字の揺れの速さ（1秒あたりの往復）', 0, 3, 0.05),
+  num('ワイヤー', ['wire', 'rough'], '金属のざらつき（0 で鏡）', 0, 1, 0.05),
+  num('ワイヤー', ['wire', 'shine'], '映り込みの強さ', 0, 3, 0.1),
+  num('ワイヤー', ['wire', 'senseGap'], '五感の動きの間（秒）', 1, 30, 0.5),
+  num('ワイヤー', ['wire', 'senseAmount'], '五感の動きの大きさ', 0, 3, 0.1),
   num('小瓶', ['vial', 'blendSteps'], '液体の層の境目の中間色の段数', 0, 4, 1),
   num('小瓶', ['vial', 'pieceScale'], '粒の大きさ', 0.5, 2, 0.05),
   num('小瓶', ['vial', 'pieceLighten'], '粒の色を白へ寄せる割合', 0, 1, 0.05),
@@ -199,8 +211,6 @@ export const TUNING_FIELDS: Field[] = [
   num('一人称', ['first', 'lead'], '見る点の、現在地からの先', 0, 400, 10),
   num('一人称', ['first', 'moveMs'], '次の語へ進む時間（ms）', 200, 3000, 50),
   num('一人称', ['first', 'switchMs'], '視点の切り替えの時間（ms）', 0, 3000, 50),
-  num('一人称', ['first', 'roadWidth'], '光の道の太さ（世界の座標）', 0.5, 20, 0.5),
-  num('一人称', ['first', 'roadTint'], '光の道に混ぜる属性の色の強さ', 0, 1, 0.05),
   num('一人称', ['first', 'fxSize'], '演出の形の大きさ（世界の座標）', 10, 200, 5),
   num('一人称', ['first', 'fxSpeed'], '演出の速さ', 0.25, 4, 0.05),
   num('一人称', ['first', 'fxAlpha'], '演出の濃さ', 0, 1, 0.05),
