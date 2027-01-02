@@ -14,7 +14,7 @@ import {
   type FirstCamera,
   type FirstLook,
 } from './first'
-import { hasFx } from './firstFx'
+import { fxTargets } from './firstFx'
 import { drawBottles, keptItems, type Bottle, type VialItem } from './vial'
 import type { Tuning } from './tuning'
 import {
@@ -477,18 +477,15 @@ export function useIdea(size: Size, tuning: Tuning) {
     setFxRuns([])
   }, [])
 
-  /** 現在地（ピックの最後）に着いた: つながっている語（カテゴリのあるもの）で、演出の流れを始める。動きを減らす設定・一人称でないとき・つながる語が無いときは、何もしない */
+  /** 現在地（ピックの最後）に着いた: つながっている候補の語（カテゴリのあるもの）で、演出の流れを始める。動きを減らす設定・一人称でないとき・そういう語が無いときは、何もしない */
   const startFx = useCallback(
     (work: api.Work, walked: api.PickItem[]) => {
       const last = walked[walked.length - 1]
       if (!last || reducedMotion() || viewModeRef.current !== 'first') return
       const reveal = visibleWords(work.nodes, startPositions(work), walked, lineLength, false, firstFan) // 演出は一人称だけ。狭い扇の並べ方で
       const categoryOf = new Map(work.nodes.map((n) => [n.text, n.attrs?.category]))
-      const targets = connectedWords(work.nodes, work.edges, reveal, last.word, lineLength).flatMap((word): FxTarget[] => {
-        const category = categoryOf.get(word)
-        const at = reveal.get(word)
-        return hasFx(category) && at ? [{ word, category, x: at.x, y: at.y }] : []
-      })
+      // 出すのは候補の語だけ（ピックした語は除く。来た道の前の語にも出さない）
+      const targets: FxTarget[] = fxTargets(connectedWords(work.nodes, work.edges, reveal, last.word, lineLength), walked, categoryOf, reveal)
       if (targets.length === 0) return
       const start = performance.now()
       const run: FxRun = { id: ++fxId.current, word: last.word, targets, seed: Math.random().toString(36).slice(2), start, yaw: firstCamRef.current.yaw }

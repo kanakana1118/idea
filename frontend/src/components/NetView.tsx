@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } 
 import type { PickItem } from '../api'
 import { attrRgb } from '../attrColor'
 import { firstView, project3 } from '../first'
-import { FX_LIGHT_ALPHA, FX_TRAIL, FX_TRAIL_ALPHA, FX_TRAIL_STEP, fxLightElements, fxLightPolys, fxSchedule, type FxElement } from '../firstFx'
-import { mix, WHITE, type Poly } from '../facets'
+import { fxSchedule, fxShapes } from '../firstFx'
+import { mix, WHITE } from '../facets'
 import { effectCrystals, effectFills, effectSegments, elementOf, particleColor, particleDraws, tintedFills, unit, type Crystal, type Fill, type ParticleCenter } from '../effects'
 import {
   FIRST_LENGTH,
@@ -317,20 +317,11 @@ export function NetView({ idea, size, colorsKey, hint, onHint, leaving = false }
       if (p < 1) more = true
       else endGrow() // 伸び終わったら、止めた立体に戻す（同じ形なので、見た目は変わらない）
     }
-    const wl = lookOf(accent, line, vanish)
-    view.setLiveWire(joinSolids(roadSolid(candidates.near, wl), trailSolid(moving.lines, moving.crystals, wl), ringSolids(rising, wl).metal))
-    view.setLiveLines(lantern?.batches ?? [])
-    view.setLiveFills(toFillBatches(liveFills))
-    const particles = particleDraws(particleCenters(t), t, fx)
-    if (particles.length > 0 && fx.particleSpeed > 0) more = true
-    // カテゴリの演出（一人称だけ）: 現在地ごとの流れ（fxSchedule）の、今出ている演出。色はその語の属性の色（小瓶の粒と同じ決め方。無ければ --accent）。
-    // 全部を1回の fxLightPolys にまとめる
-    let fxDraw: Poly[] | undefined
-    let fxGlows: FxGlowItem[] | undefined
-    let fxRings: FxGlowItem[] | undefined
-    let fxFronts: FxGlowItem[] | undefined
+    // カテゴリの演出（一人称だけ）: 現在地ごとの流れ（fxSchedule）の、今出ている演出。語の輪のまわりの金属の立体（毎コマの立体に足す）と、
+    // 光（世界の点を画面へ写して、やわらかい光の層に出す）。色はワイヤーと同じ語の属性の色（無ければ --accent）
+    const fxSolids: Solid[] = []
+    const fxGlows: FxGlowItem[] = []
     if (view3 && fxRuns.length > 0) {
-      const elements: FxElement[] = []
       for (const run of fxRuns) {
         const sec = (now - run.start) / 1000
         const at = new Map(run.targets.map((tg) => [tg.word, tg]))
@@ -340,30 +331,40 @@ export function NetView({ idea, size, colorsKey, hint, onHint, leaving = false }
           const tg = at.get(show.word)
           if (!tg) continue
           active++
-          const rgb = attrRgb(attrsByWord.get(show.word), attrTuning.chroma)
-          const color = rgb ? mix(rgb, WHITE, vialTuning.pieceLighten) : { r: accent.r, g: accent.g, b: accent.b }
-          const anchor = { x: tg.x, y: tg.y, yaw: run.yaw }
-          // 光: 足し合わせ・後ろの光・個別の光。動くカテゴリは、40ms おきの前の時刻の形を、lumen.trail 個、だんだん薄く重ねる（光は本体だけ）
-          const own = sec - show.start
-          for (const e of fxLightElements(show.category, show.seed, own, anchor, ft, look.lumen.glow)) elements.push({ ...e, color })
-          if (FX_TRAIL.has(show.category)) {
-            for (let k = 1; k <= Math.round(look.lumen.trail) && own - k * FX_TRAIL_STEP >= 0; k++) {
-              const fade = FX_TRAIL_ALPHA[Math.min(k, FX_TRAIL_ALPHA.length) - 1]
-              for (const e of fxLightElements(show.category, show.seed, own - k * FX_TRAIL_STEP, anchor, ft, 0)) elements.push({ ...e, glows: undefined, noEdge: true, alpha: e.alpha * fade, color })
-            }
+          const shapes = fxShapes({
+            category: show.category,
+            seed: show.seed,
+            t: sec - show.start,
+            at: tg,
+            yaw: run.yaw,
+            size: ft.fxSize,
+            speed: ft.fxSpeed,
+            alpha: ft.fxAlpha * vanish,
+            ring: wire.ring,
+            width: wire.width,
+            lift: wire.lift,
+            color: wireColorOf(show.word) ?? accent,
+            view: view3,
+          })
+          fxSolids.push(shapes.solid)
+          for (const g of shapes.glows) {
+            const q = project3(view3, g)
+            const strength = q ? g.power * q.alpha * look.lumen.glow * vanish : 0
+            if (!q || strength < 0.004) continue
+            const w = (g.size * view3.focal) / q.depth // 立体と同じ遠近の大きさ
+            fxGlows.push({ sx: q.x, sy: q.y, w, h: w, color: { r: g.color.r * strength, g: g.color.g * strength, b: g.color.b * strength } })
           }
         }
         if (run.stopAt !== undefined && active === 0) dropFxRun(run.id) // 進んだあとの流れは、出ている演出が全部終わったら外す
       }
-      if (elements.length > 0) {
-        const lit = fxLightPolys(elements, view3, { r: 1, g: 1, b: 1 }, vialTuning.facetShade, ft.fxAlpha * FX_LIGHT_ALPHA * vanish, look.lumen.glow * vanish)
-        fxDraw = lit.polys
-        fxGlows = lit.glows
-        fxRings = lit.rings
-        fxFronts = lit.fronts
-      }
       more = true
     }
+    const wl = lookOf(accent, line, vanish)
+    view.setLiveWire(joinSolids(roadSolid(candidates.near, wl), trailSolid(moving.lines, moving.crystals, wl), ringSolids(rising, wl).metal, ...fxSolids))
+    view.setLiveLines(lantern?.batches ?? [])
+    view.setLiveFills(toFillBatches(liveFills))
+    const particles = particleDraws(particleCenters(t), t, fx)
+    if (particles.length > 0 && fx.particleSpeed > 0) more = true
     const light = lightOn ? { at: first ? null : currentAt, length: FIRST_LENGTH, arrive, lit: first ? null : (lantern?.lit ?? null) } : undefined
     let labels = vanish < 1 ? plan.labels.map((l) => (keepWords.has(l.text) ? l : { ...l, alpha: l.alpha * vanish })) : plan.labels
     let dots = vanish < 1 ? plan.dots.map((d) => (d.text !== undefined && keepWords.has(d.text) ? d : { ...d, alpha: d.alpha * vanish })) : plan.dots
@@ -375,7 +376,7 @@ export function NetView({ idea, size, colorsKey, hint, onHint, leaving = false }
       tags = tags.map((g) => (g.text === undefined ? g : { ...g, sy: g.sy + bob(g.text, t, g.scale) }))
       if (wire.bobSpeed > 0 && labels.length + dots.length > 0) more = true
     }
-    view.render({ size, camera, view3: view3 ?? undefined, labels, dots, tags, attr: attrTuning, particles, fx: fxDraw, fxGlows, fxRings, fxFronts, light, lineFade: vanish, metal: { rough: wire.rough, shine: wire.shine } })
+    view.render({ size, camera, view3: view3 ?? undefined, labels, dots, tags, attr: attrTuning, particles, fxGlows, light, lineFade: vanish, metal: { rough: wire.rough, shine: wire.shine } })
     return more
   })
 

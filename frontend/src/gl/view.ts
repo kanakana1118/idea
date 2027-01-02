@@ -31,7 +31,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { needsHalo, type AttrTuning, type Rgb } from '../attrColor'
 import type { ParticleDraw } from '../effects'
-import { fanFaces, mix, regularPolygon, splitFlames, toneColor, WHITE, type Poly, type Pt, type Tone } from '../facets'
+import { fanFaces, mix, regularPolygon, splitFlames, toneColor, WHITE, type Pt, type Tone } from '../facets'
 import { pixelsPerUnit, type FirstView } from '../first'
 import { SELL_FILL_PATH } from '../icons'
 import { FILE_TUNING } from '../tuning'
@@ -41,7 +41,6 @@ import { readColor, type Rgba } from './color'
 import { disposeFillObject, makeFillObject, styleFillObject, type FillBatch, type FillObject } from './fills'
 import { brightness, eraseBlend, horizonY, lightBlend } from './light'
 import { disposeLineObject, makeLineObject, makeShadow, styleLineObject, type LightLine, type LineBatch, type LineColor, type LineObject } from './lines'
-import { PolyLayer } from './polys'
 import { MetalLayer, makeEnvironment, metalMaterial } from './metal'
 import { TextImages } from './text'
 import type { Solid } from '../wire'
@@ -77,7 +76,7 @@ const ORDER_EDGE = 95000 // 光（light）の文字の縁は、線・にじみ�
 const ORDER_DOT_HALO = 99999 // 背景に沈む点の淡い輪
 const ORDER_DOTS = 100000
 const ORDER_PARTICLES = 120000 // 粒子は、点の上・荷札の下
-const ORDER_FX = 130000 // 一人称のカテゴリの演出は、粒子の上・荷札の下
+const ORDER_FX_GLOW = 130000 // 一人称のカテゴリの演出の光は、粒子の上・荷札の下
 const ORDER_TAGS = 150000 // お気に入りの荷札は、点の上・文字の下（2.5D の明るい面・暗い面は、その上に重ねる）
 const ORDER_TEXT = 200000
 
@@ -90,10 +89,7 @@ export type Frame = {
   tags?: TagDraw[] // お気に入りの荷札（省くと無し）
   attr?: AttrTuning // 属性の色の数（省くと、輪郭光もまわりの光も無し）
   particles?: ParticleDraw[] // 粒子（省くと無し）
-  fx?: Poly[] // 一人称のカテゴリの演出の多角形（画面の px。y は下向き。省くと無し。粒子の上・文字の下に描く。光のときは足し合わせ）
-  fxGlows?: FxGlowItem[] // 光のときの、演出の後ろ・まわりのやわらかい光（多角形の下。足し合わせ。色に強さを掛けてある）
-  fxRings?: FxGlowItem[] // 光のときの、演出の光の輪（もののりんごが落ちたところ。足し合わせ）
-  fxFronts?: FxGlowItem[] // 光のときの、形の手前の光（時計の針の先の火花。多角形の上。足し合わせ）
+  fxGlows?: FxGlowItem[] // 光のときの、一人称のカテゴリの演出のやわらかい光（粒子の上・文字の下。足し合わせ。色に強さを掛けてある。省くと無し）
   light?: LightFrame // 光（look.style が light）のときだけ使う（省くと、現在地の光も遠くの暗さもランタンも無し）
   lineFade?: number // 網の線（--line の線と、止めた平らな輪と道。辿った道は含まない）の濃さの倍率 0〜1（省くと 1。削るへ進む前の「蒸発」）
   metal?: { rough: number; shine: number } // 金属のざらつきと、映り込みの強さ（立体を置くときに渡す）
@@ -303,7 +299,7 @@ class InstanceLayer {
   }
 }
 
-type GlowVariant = 'soft' | 'steps' | 'diamond' | 'aura' | 'ring'
+type GlowVariant = 'soft' | 'steps' | 'diamond' | 'aura'
 /** 重ね方。normal＝普通に重ねる・add＝足し合わせ（粒子。色に濃さを掛けておく）・light＝光の足し合わせ（キャンバスの透明度を変えない。gl/light.ts） */
 type GlowBlend = 'normal' | 'add' | 'light'
 
@@ -374,17 +370,6 @@ class GlowLayer {
         g.addColorStop(0.4, 'rgba(255, 255, 255, 0.3)')
         g.addColorStop(0.6, 'rgba(255, 255, 255, 0.12)')
         g.addColorStop(0.8, 'rgba(255, 255, 255, 0.03)')
-        g.addColorStop(1, 'rgba(255, 255, 255, 0)')
-        ctx.fillStyle = g
-        ctx.fillRect(0, 0, 64, 64)
-      } else if (this.variant === 'ring') {
-        // 輪: 外の縁（半径の 0.78 あたり）がいちばん明るく、内へも外へも薄れる
-        const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
-        g.addColorStop(0, 'rgba(255, 255, 255, 0)')
-        g.addColorStop(0.5, 'rgba(255, 255, 255, 0.06)')
-        g.addColorStop(0.7, 'rgba(255, 255, 255, 0.6)')
-        g.addColorStop(0.8, 'rgba(255, 255, 255, 0.9)')
-        g.addColorStop(0.9, 'rgba(255, 255, 255, 0.3)')
         g.addColorStop(1, 'rgba(255, 255, 255, 0)')
         ctx.fillStyle = g
         ctx.fillRect(0, 0, 64, 64)
@@ -531,10 +516,7 @@ export class GlView {
   private glowLayer = new GlowLayer(this.screen) // 光のときは、足し合わせ（にじみも、ここ）
   private particleLayer = new GlowLayer(this.screen, ORDER_PARTICLES, 'add')
   private auraLayer = new GlowLayer(this.screen, ORDER_AURA, 'light') // 光: 現在地の光・地平線の光
-  private fxLayer = new PolyLayer(this.screen, ORDER_FX)
-  private fxGlowLayer = new GlowLayer(this.screen, ORDER_FX - 2, 'light') // 光: 演出の後ろ・まわりのやわらかい光
-  private fxRingLayer = new GlowLayer(this.screen, ORDER_FX - 1, 'light') // 光: 演出の光の輪
-  private fxFrontLayer = new GlowLayer(this.screen, ORDER_FX + 1, 'light') // 光: 形の手前の光（針の先の火花）
+  private fxGlowLayer = new GlowLayer(this.screen, ORDER_FX_GLOW, 'light') // 光: 演出のやわらかい光
   private lightDotGeometry = new CircleGeometry(DOT_RADIUS * LIGHT_DOT_SCALE, 16) // 光の粒の芯
   private lightDotLayer = new InstanceLayer(this.screen, this.lightDotGeometry, ORDER_DOTS)
   private etchRingGeometry = new RingGeometry(ETCH_RING - ETCH_RING_WIDTH / 2, ETCH_RING + ETCH_RING_WIDTH / 2, 24) // 線刻: 外した語の中抜きの輪
@@ -906,13 +888,8 @@ export class GlView {
       })),
       1,
     )
-    // 光: 演出は足し合わせで描き、後ろにやわらかい光・輪を置く（光でないときは、これまでどおり普通に重ね、光の層は空）
-    this.fxLayer.setLight(light)
+    // 光: 演出のやわらかい光（光でないときは出さない。立体は、世界の層の毎コマの立体）
     this.fxGlowLayer.draw(light ? (frame.fxGlows ?? []) : [], 1)
-    this.fxRingLayer.setVariant('ring')
-    this.fxRingLayer.draw(light ? (frame.fxRings ?? []) : [], 1)
-    this.fxFrontLayer.draw(light ? (frame.fxFronts ?? []) : [], 1)
-    this.fxLayer.set(frame.fx ?? [])
 
     this.renderer.clear()
     this.renderer.render(this.world, view3 ? this.perspCam : this.worldCam)
@@ -999,10 +976,7 @@ export class GlView {
     this.etchRingLayer.dispose()
     this.etchRingGeometry.dispose()
     this.particleLayer.dispose()
-    this.fxLayer.dispose()
     this.fxGlowLayer.dispose()
-    this.fxRingLayer.dispose()
-    this.fxFrontLayer.dispose()
     this.tagLayer.dispose()
     this.tagBrightLayer.dispose()
     this.tagDarkLayer.dispose()

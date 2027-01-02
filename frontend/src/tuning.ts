@@ -27,7 +27,6 @@ export type LumenTuning = {
   falloff: number // 遠くの暗さ（現在地から遠い言葉・線を暗くする量）
   lantern: number // ランタンで、ほかを沈める量
   horizon: number // 一人称の地平線の光
-  trail: number // カテゴリの演出の残像の数
   wipeMs: number // 形の窓の長さ（ms）
   enterMs: number // 削る画面で、星座がほどける長さ（ms）
   bottleGlow: number // 棚の瓶の灯り
@@ -219,7 +218,6 @@ export const TUNING_FIELDS: Field[] = [
   num('一人称', ['first', 'fanPerChild'], '枝の扇の、1語あたりの角度（度）', 4, 30, 1),
   num('一人称', ['first', 'fanHalf'], '枝の扇の、片側の上限（度）', 15, 180, 5),
   num('一人称', ['lumen', 'horizon'], '一人称の地平線の光', 0, 1, 0.05),
-  num('一人称', ['lumen', 'trail'], '演出の残像の数', 0, 5, 1),
   num('一人称', ['lumen', 'fly'], '円の点がフラスコへ飛ぶ（0＝口の上から落ちる）', 0, 1, 1),
 ]
 

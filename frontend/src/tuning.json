@@ -100,7 +100,6 @@
     "falloff": 0.5,
     "lantern": 0.5,
     "horizon": 0.5,
-    "trail": 3,
     "wipeMs": 600,
     "enterMs": 600,
     "bottleGlow": 0.5,
