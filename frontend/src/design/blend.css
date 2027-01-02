@@ -1,5 +1,5 @@
-/* 019 掛け合わせ の規則。このファイルだけは、classic でも使えるよう、前置きなしの規則を書く（棚の「掛け合わせる」・選んだ瓶の輪と番号・下の帯・窓の並び）。
-   lumen だけの飾り（ガラスの帯・細い赤の輪・明朝の番号・混ざる演出）は、:root[data-design='lumen'] で始める */
+/* 019 掛け合わせ の規則。上は土台で、前置きなし（棚の「掛け合わせる」・選んだ瓶の輪と番号・下の帯・窓の並び）。
+   下は lumen の飾り（ガラスの帯・細い赤の輪・明朝の番号・混ざる演出）で、土台の上に重ねるので :root で始める */
 
 /* ---- 棚の見出し: 「掛け合わせる」は右の端（「完成品」「戻る」の場所は変えない） ---- */
 .results-head .blend-start {
@@ -127,11 +127,6 @@
   gap: 8px;
 }
 
-/* 混ざる演出の光（lumen だけ。classic では出さない） */
-.blend-fuse {
-  display: none;
-}
-
 /* ---- 窓「生まれた言葉」 ---- */
 .blend-dialog {
   width: 480px;
@@ -184,22 +179,22 @@ md-text-button.blend-reroll {
   }
 }
 
-/* ---- lumen だけの飾り ---- */
+/* ---- lumen の飾り ---- */
 
 /* 輪: 細い赤（角を切った形＝完成の段の形）。番号は明朝 */
-:root[data-design='lumen'] .shelf-pick {
+:root .shelf-pick {
   border: 1.5px solid var(--red);
   border-radius: 12px;
 }
 
 @supports (corner-shape: bevel) {
-  :root[data-design='lumen'] .shelf-pick,
-  :root[data-design='lumen'] .shelf-pick-no {
+  :root .shelf-pick,
+  :root .shelf-pick-no {
     corner-shape: bevel;
   }
 }
 
-:root[data-design='lumen'] .shelf-pick-no {
+:root .shelf-pick-no {
   left: -1.5px;
   top: -1.5px;
   width: 22px;
@@ -213,21 +208,21 @@ md-text-button.blend-reroll {
 }
 
 /* 窓の地は、後ろの棚の板の言葉が透けないよう、棚の上では濃く（C4 の 92% より） */
-:root[data-design='lumen'] md-dialog.blend-dialog {
+:root md-dialog.blend-dialog {
   --md-dialog-container-color: var(--panel);
 }
 
 /* 帯: ガラスの板（縁は base.css の .panel の規則）。縁の線は、板の縁の細い線だけにする。
    低い画面では棚の札の上に重なるので、地は、ほかの板より濃くして、下の札が透けないようにする */
-:root[data-design='lumen'] .blend-bar {
+:root .blend-bar {
   border-color: transparent;
 }
 
-:root[data-design='lumen'] .panel.blend-bar {
+:root .panel.blend-bar {
   background: color-mix(in srgb, var(--panel) 94%, transparent);
 }
 
-:root[data-design='lumen'] .blend-slot {
+:root .blend-slot {
   border-color: var(--hair);
   corner-shape: bevel;
   transition:
@@ -235,16 +230,16 @@ md-text-button.blend-reroll {
     opacity 500ms var(--ease-emph);
 }
 
-:root[data-design='lumen'] .blend-slot.filled {
+:root .blend-slot.filled {
   border-color: transparent;
 }
 
-:root[data-design='lumen'] .blend-slot-no {
+:root .blend-slot-no {
   font-family: var(--font-display);
 }
 
 /* 混ざる演出（約 0.8 秒）: 2つの瓶の絵がまん中へ寄り、あいだに2つの瓶の色のやわらかい光が1つ灯る */
-:root[data-design='lumen'] .blend-fuse {
+:root .blend-fuse {
   position: absolute;
   left: 50%;
   top: 50%;
@@ -261,27 +256,27 @@ md-text-button.blend-reroll {
     transform 550ms var(--ease-emph) 250ms;
 }
 
-:root[data-design='lumen'] .blend-bar.fusing .blend-fuse {
+:root .blend-bar.fusing .blend-fuse {
   opacity: 1;
   transform: scale(1);
 }
 
-:root[data-design='lumen'] .blend-bar.fusing .blend-slot:first-child {
+:root .blend-bar.fusing .blend-slot:first-child {
   opacity: 0.35;
   transform: translateX(29px);
 }
 
-:root[data-design='lumen'] .blend-bar.fusing .blend-slot:last-child {
+:root .blend-bar.fusing .blend-slot:last-child {
   opacity: 0.35;
   transform: translateX(-29px);
 }
 
-:root[data-design='lumen'] .blend-bar.fusing .blend-slot-no {
+:root .blend-bar.fusing .blend-slot-no {
   opacity: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :root[data-design='lumen'] :is(.blend-slot, .blend-fuse) {
+  :root :is(.blend-slot, .blend-fuse) {
     transition: none;
   }
 }

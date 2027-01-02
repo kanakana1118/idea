@@ -22,7 +22,7 @@ export function SealOverlay({ seal, tuning, size, onClosed, onEnd }: Props) {
   const rootRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const skip = useRef(false)
-  const lumen = useLumen() // lumen のときだけ、瓶の照りと封の輪（D1・D3）
+  const lumen = useLumen() // 瓶の照りと封の輪（D1・D3）
   const latest = useRef({ tuning, size, onClosed, onEnd, lumen })
   useEffect(() => {
     latest.current = { tuning, size, onClosed, onEnd, lumen }
@@ -41,7 +41,7 @@ export function SealOverlay({ seal, tuning, size, onClosed, onEnd }: Props) {
       latest.current.onEnd()
       return
     }
-    const plan = prepareSeal(seal.items, seal.bottle, latest.current.tuning, (latest.current.lumen?.settle ?? 0) > 0)
+    const plan = prepareSeal(seal.items, seal.bottle, latest.current.tuning, latest.current.lumen.settle > 0)
     const start = performance.now()
     let closed = false
     let frame = 0

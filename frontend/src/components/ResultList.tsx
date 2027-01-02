@@ -40,7 +40,7 @@ const GLOW_W = 150 // 瓶の灯り（lumen の D2）の大きさ（px）
 const GLOW_H = 170
 const GLOW_ALPHA = 0.7 // 灯りの濃さの元（× bottleGlow）
 const PICK_PAD = 6 // 選んだ瓶の輪が、瓶より外へ出る大きさ（px）
-const FUSE_MS = 800 // 掛け合わせる演出（lumen）の長さ。2つの絵が寄り、光が灯ってから、窓が開く
+const FUSE_MS = 800 // 掛け合わせる演出の長さ。2つの絵が寄り、光が灯ってから、窓が開く
 
 type Hover = { id: number; anchor: Rect }
 
@@ -92,8 +92,8 @@ export function ResultList({ results, tuning, size, colorsKey, onOpen, onBack, p
   const { attr, effect, vial, cut } = tuning
   const lumen = useLumen()
   const look = useMemo(() => glLook(tuning.look, lumen, 'done'), [tuning.look, lumen])
-  const gloss = lumen?.gloss ?? 0 // 瓶の照り（classic は 0＝今の絵）
-  const settle = (lumen?.settle ?? 0) > 0 // 粒を積む置き方（classic は false＝今の絵）
+  const gloss = lumen.gloss // 瓶の照り
+  const settle = lumen.settle > 0 // 粒を積む置き方
   useEffect(() => {
     if (!results || results.length === 0) return
     let cancelled = false
@@ -176,11 +176,11 @@ export function ResultList({ results, tuning, size, colorsKey, onOpen, onBack, p
       .then((res) => run === blendRun.current && setBlend((b) => ({ ...b, status: 'done', words: res.words })))
       .catch(() => run === blendRun.current && setBlend((b) => ({ ...b, status: 'error', words: [] })))
   }
-  /** 「掛け合わせる」: 通信を始め、演出（lumen のとき。約 0.8 秒）と並べて、窓を開く */
+  /** 「掛け合わせる」: 通信を始め、演出（約 0.8 秒）と並べて、窓を開く */
   const doBlend = () => {
     if (sel.length < 2 || fusing) return
     fetchBlend(0)
-    if (lumen && !reducedMotion()) {
+    if (!reducedMotion()) {
       setFusing(true)
       fuseTimer.current = window.setTimeout(() => {
         setFusing(false)
@@ -219,7 +219,7 @@ export function ResultList({ results, tuning, size, colorsKey, onOpen, onBack, p
   const hovered = hover && results ? results.find((r) => r.id === hover.id) : undefined
   // 瓶の灯り（lumen の D2）: 瓶の色（いちばん下の層）の、やわらかい光。瓶の後ろだけ。当てる・焦点を置くと強まる
   const glowNode = (r: ResultSummary) => {
-    if (!lumen || lumen.bottleGlow <= 0) return null
+    if (lumen.bottleGlow <= 0) return null
     const c = glowRgb(keptItems(r.words, r.attrs), attr.chroma)
     const { liquid } = bottleShape(r.bottle)
     const rgb = [c.r, c.g, c.b].map((v) => Math.round(v * 255)).join(' ')
@@ -240,7 +240,7 @@ export function ResultList({ results, tuning, size, colorsKey, onOpen, onBack, p
 
   const slots = [0, 1].map((i) => (sel[i] !== undefined ? (results?.find((r) => r.id === sel[i]) ?? null) : null))
   const glows = slots.map((r) => {
-    if (!lumen || !r) return null
+    if (!r) return null
     const c = glowRgb(keptItems(r.words, r.attrs), attr.chroma)
     return [c.r, c.g, c.b].map((v) => Math.round(v * 255)).join(' ')
   })

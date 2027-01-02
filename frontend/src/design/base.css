@@ -1,8 +1,8 @@
 /* lumen（デザイン案 docs/ideas/20261210-ui-lumen.md）の土台: 変数・背景（C1）・道しるべ（C2）・書体（C3）・ガラスの板（C4）。
-   全部の規則を :root[data-design='lumen'] で始める（classic では何も当たらない）。.debug-panel の中には当てない。
-   index.css は変えない。色（--bg・--panel・--text・--accent など）は tuning.json の値（変えない） */
+   index.css（土台）の上に重ねるので、全部の規則を :root で始める（詳細度を1つ上げる）。.debug-panel の中には当てない。
+   色（--bg・--panel・--text・--accent など）は tuning.json の値（変えない） */
 
-:root[data-design='lumen'] {
+:root {
   --font-display: 'Hiragino Mincho ProN', 'Yu Mincho', 'YuMincho', 'Noto Serif JP', serif;
   --hair: color-mix(in srgb, var(--text) 14%, transparent); /* 細い線 */
   --glass-bg: color-mix(in srgb, var(--panel) 74%, transparent); /* 板の地 */
@@ -13,7 +13,7 @@
 }
 
 /* 読み上げ用（見えない） */
-:root[data-design='lumen'] .sr-only {
+:root .sr-only {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -23,57 +23,57 @@
 }
 
 /* ---- C1 背景（components/Backdrop.tsx）。キャンバス（.net・.cut-view）は透明なので、その後ろに見える ---- */
-:root[data-design='lumen'] .backdrop {
+:root .backdrop {
   position: fixed;
   inset: 0;
   z-index: 0;
   pointer-events: none;
 }
 
-:root[data-design='lumen'] .backdrop-prep {
+:root .backdrop-prep {
   background: radial-gradient(ellipse at 50% 42%, rgb(255 255 255 / 0.045), transparent 60%);
 }
 
-:root[data-design='lumen'] .backdrop-explore {
+:root .backdrop-explore {
   background: radial-gradient(ellipse at center, transparent 55%, rgb(0 0 0 / 0.45) 100%);
 }
 
-:root[data-design='lumen'] .backdrop-done {
+:root .backdrop-done {
   background: radial-gradient(ellipse at 50% 110%, color-mix(in srgb, var(--red) 7%, transparent), transparent 60%);
 }
 
-:root[data-design='lumen'] .backdrop svg {
+:root .backdrop svg {
   display: block;
 }
 
-:root[data-design='lumen'] .backdrop-stars circle {
+:root .backdrop-stars circle {
   fill: var(--text);
   transition: opacity 400ms var(--ease-emph);
 }
 
-:root[data-design='lumen'] .chart-grid {
+:root .chart-grid {
   fill: none;
   stroke: var(--text);
   stroke-width: 1;
 }
 
-:root[data-design='lumen'] .chart-frame {
+:root .chart-frame {
   fill: none;
   stroke: var(--accent);
   stroke-width: 1;
 }
 
-:root[data-design='lumen'] .chart-frame .frame-outer,
-:root[data-design='lumen'] .chart-frame .frame-tick {
+:root .chart-frame .frame-outer,
+:root .chart-frame .frame-tick {
   stroke-opacity: 0.6;
 }
 
-:root[data-design='lumen'] .chart-frame .frame-inner {
+:root .chart-frame .frame-inner {
   stroke-opacity: 0.35;
 }
 
 /* ---- C2 上の帯のまん中の道しるべ（components/StageRail.tsx・StageGlyph.tsx） ---- */
-:root[data-design='lumen'] .stage-rail {
+:root .stage-rail {
   position: absolute;
   left: 50%;
   top: 50%;
@@ -86,26 +86,26 @@
   pointer-events: none;
 }
 
-:root[data-design='lumen'] .stage-rail li {
+:root .stage-rail li {
   display: flex;
   align-items: center;
 }
 
 /* 形と形をつなぐ細い線（間は 26px） */
-:root[data-design='lumen'] .stage-rail li + li::before {
+:root .stage-rail li + li::before {
   content: '';
   width: 26px;
   height: 1px;
   background: var(--hair);
 }
 
-:root[data-design='lumen'] .stage-rail .stage-glyph {
+:root .stage-rail .stage-glyph {
   transition:
     width 300ms var(--ease-emph),
     height 300ms var(--ease-emph);
 }
 
-:root[data-design='lumen'] .stage-rail-name {
+:root .stage-rail-name {
   margin: 0 8px;
   font-size: 12px;
   letter-spacing: 0.14em;
@@ -113,84 +113,84 @@
 }
 
 /* 019 掛け合わせの選ぶモード: 完成のひし形から準備の丸へ戻る、細い点線の弧（道しるべの下側。押せない） */
-:root[data-design='lumen'] .stage-rail li.stage-rail-loop {
+:root .stage-rail li.stage-rail-loop {
   position: absolute;
   left: 0;
   top: 0;
   display: block;
 }
 
-:root[data-design='lumen'] .stage-rail li.stage-rail-loop::before {
+:root .stage-rail li.stage-rail-loop::before {
   content: none;
 }
 
-:root[data-design='lumen'] .stage-rail-loop svg {
+:root .stage-rail-loop svg {
   display: block;
   overflow: visible;
 }
 
-:root[data-design='lumen'] .stage-rail-loop path {
+:root .stage-rail-loop path {
   fill: none;
   stroke: color-mix(in srgb, var(--text) 45%, transparent);
   stroke-width: 1;
   stroke-dasharray: 2 4;
 }
 
-:root[data-design='lumen'] .stage-rail-loop .stage-rail-loop-tip {
+:root .stage-rail-loop .stage-rail-loop-tip {
   stroke-dasharray: none;
 }
 
 /* 段階の形の輪郭（どの地の上でも見えるよう、--text の 45% の細い線） */
-:root[data-design='lumen'] .stage-glyph {
+:root .stage-glyph {
   display: block;
   flex: none;
 }
 
-:root[data-design='lumen'] .stage-glyph :is(circle, rect, polygon) {
+:root .stage-glyph :is(circle, rect, polygon) {
   stroke: color-mix(in srgb, var(--text) 45%, transparent);
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
 }
 
 /* 状態は、正常なら点だけ（文字は title と読み上げ用） */
-:root[data-design='lumen'] .status:has(.sr-only) {
+:root .status:has(.sr-only) {
   gap: 0;
 }
 
 /* 上の帯は、どの画面でも同じ高さにする（道しるべの高さをそろえる） */
-:root[data-design='lumen'] .top {
+:root .top {
   min-height: 48px;
 }
 
 /* 題は長いと「…」で切る（最大 28vw）。まん中の道しるべにかからない幅までにする。完成品のページは、左に見せ方の切り替えもあるので、さらに狭く */
-:root[data-design='lumen'] .top .title {
+:root .top .title {
   max-width: min(28vw, max(120px, calc(50vw - 355px)));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-:root[data-design='lumen'] .top:has(.mode-tabs) .title {
+:root .top:has(.mode-tabs) .title {
   max-width: min(28vw, max(120px, calc(50vw - 455px)));
 }
 
 /* 上の帯の下に、スクロールした中身が入り込んでも、道しるべに重ならないよう、帯のあたりで薄れさせる */
-:root[data-design='lumen'] :is(.start:not(.resume), .results-screen) {
+:root :is(.start:not(.resume), .results-screen) {
   mask-image: linear-gradient(to bottom, transparent 48px, #000 64px); /* 帯の高さ（48px）までは見せない。中身の始まり（64px）からは全部見せる */
 }
 
 /* ---- C3 書体（18px 以上の見出し・題だけ明朝体。小さい見出しは今の書体のまま） ---- */
-:root[data-design='lumen'] :is(.start h1, .top .title, .results-head h1) {
+:root :is(.start h1, .top .title, .results-head h1) {
   font-family: var(--font-display);
   letter-spacing: 0.04em;
 }
 
-:root[data-design='lumen'] md-dialog [slot='headline'] {
+:root md-dialog [slot='headline'] {
   font-family: var(--font-display);
   letter-spacing: 0.04em;
 }
 
-:root[data-design='lumen'] :is(.side-panel h2, .candidates-label, .filter-label) {
+:root :is(.side-panel h2, .candidates-label, .filter-label) {
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.14em;
@@ -198,19 +198,19 @@
 }
 
 /* ---- C4 欄・窓・通知（ガラスの板）。地は半透明・縁は左上が明るく右下が暗い細い線。板の外に影は付けない ---- */
-:root[data-design='lumen'] :is(.panel:not(.debug-panel), .shelf-tooltip, .start.resume) {
+:root :is(.panel:not(.debug-panel), .shelf-tooltip, .start.resume) {
   background: var(--glass-bg);
   box-shadow:
     inset 1px 1px 0 var(--glass-hi),
     inset -1px -1px 0 var(--glass-lo);
 }
 
-:root[data-design='lumen'] .shelf-tooltip {
+:root .shelf-tooltip {
   border-color: transparent;
 }
 
 /* 通知は、地を明るくせず、板の地に文字（--text）で */
-:root[data-design='lumen'] .snackbar {
+:root .snackbar {
   --snack-action: var(--accent-text);
   background: var(--glass-bg);
   color: var(--text);
@@ -220,17 +220,17 @@
 }
 
 /* 後ろにキャンバスがある探索・純化だけ、後ろをぼかす */
-:root[data-design='lumen']:is([data-stage='explore'], [data-stage='refine']) :is(.panel:not(.debug-panel), .snackbar) {
+:root:is([data-stage='explore'], [data-stage='refine']) :is(.panel:not(.debug-panel), .snackbar) {
   backdrop-filter: blur(var(--glass-blur));
 }
 
 /* 窓（Material Web の md-dialog）の地。後ろの線が文字に重ならないよう、板より濃くする */
-:root[data-design='lumen'] md-dialog {
+:root md-dialog {
   --md-dialog-container-color: color-mix(in srgb, var(--panel) 92%, transparent);
 }
 
 /* 「続きから」の画面: 全面ではなく、まん中の板 */
-:root[data-design='lumen'] .start.resume {
+:root .start.resume {
   inset: auto;
   top: 50%;
   left: 50%;
@@ -242,8 +242,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :root[data-design='lumen'] .backdrop-stars circle,
-  :root[data-design='lumen'] .stage-rail .stage-glyph {
+  :root .backdrop-stars circle,
+  :root .stage-rail .stage-glyph {
     transition: none;
   }
 }

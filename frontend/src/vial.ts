@@ -264,7 +264,7 @@ export function placePieces(items: VialItem[], bottle: Bottle, chroma: number, l
   })
 }
 
-/** 小瓶の場面を作る。settle が true なら、粒を積む（lumen の D6）。classic と、つまみが 0 のときは false（今までの置き方） */
+/** 小瓶の場面を作る。settle が true なら、粒を積む（lumen の D6）。つまみが 0 のときは false（底の弧に横1列） */
 export function vialScene(items: VialItem[], bottle: Bottle, tuning: { attr: AttrTuning; effect: EffectTuning; vial: VialTuning }, settle = false): VialScene {
   const stack = settle ? { pieceScale: tuning.vial.pieceScale } : undefined
   return {
@@ -391,7 +391,7 @@ export function glossPoly(inner: Pt[][], liquid: { bottom: number; top: number }
 
 /**
  * 小瓶を描く部品にする。px は、1単位が何 px か（線の太さを決める）。
- * gloss は lumen の照りの濃さ（0 または省くと、照りも液面の線も出さない＝今の絵のまま）
+ * gloss は lumen の照りの濃さ（0 または省くと、照りも液面の線も出さない）
  */
 export function composeVial(scene: VialScene, pose: VialPose, colors: VialColors, tuning: Pick<VialTuning, 'blendSteps' | 'facetShade' | 'pieceScale'>, px: number, gloss = 0): DrawList {
   const shape = bottleShape(scene.bottle)

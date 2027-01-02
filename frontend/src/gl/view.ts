@@ -89,7 +89,7 @@ export type Frame = {
   fxRings?: FxGlowItem[] // 光のときの、演出の光の輪（もののりんごが落ちたところ。足し合わせ）
   fxFronts?: FxGlowItem[] // 光のときの、形の手前の光（時計の針の先の火花。多角形の上。足し合わせ）
   light?: LightFrame // 光（look.style が light）のときだけ使う（省くと、現在地の光も遠くの暗さもランタンも無し）
-  lineFade?: number // 網の線（--line の線。辿った線は含まない）の濃さの倍率 0〜1（省くと 1。削るへ進む前の「蒸発」。lumen）
+  lineFade?: number // 網の線（--line の線。辿った線は含まない）の濃さの倍率 0〜1（省くと 1。削るへ進む前の「蒸発」）
 }
 
 /** 演出の光の1つ。中心（画面の px）・大きさ・色（強さを掛けてある） */
@@ -154,7 +154,7 @@ function makeTagGeometry(): BufferGeometry {
   return merged
 }
 
-const FLAT_LOOK: GlLook = { style: 'flat', shade: 0.25, tag: 'tag', lumen: FILE_TUNING.lumen }
+const FIRST_LOOK: GlLook = { style: 'facet', shade: 0.25, tag: 'tag', lumen: FILE_TUNING.lumen } // setLook の前の見た目
 const SYMBOL_SIZE = 14 // お気に入りの印（sell）の大きさ（px）
 const SYMBOL_CENTER: Pt = [4, -12] // 印の中心の、言葉の右下の付け根からのずれ（px。three の y は上向き）
 
@@ -505,16 +505,13 @@ export class GlView {
   private batches: LineBatch[] | null = null
   private fills: FillObject[] = [] // 止めた炎（塗りつぶし）
   private fillSource: FillBatch[] | null = null // 置かれた炎（2.5D に分ける前）
-  private look: GlLook = FLAT_LOOK // 見た目（描き方・明暗の差・お気に入りの印・lumen の数）。setLook で替える
+  private look: GlLook = FIRST_LOOK // 見た目（描き方・明暗の差・お気に入りの印・lumen の数）。setLook で替える
   private liveFills: FillObject[] = [] // 動いている炎。毎回作り直す
   private live: LineObject[] = [] // 動いている線（伸びている途中の線・動いている辿った線）。毎回作り直す
   private texts = new TextImages()
   private textMeshes = new Map<string, TextMesh>()
   private plane = new PlaneGeometry(1, 1)
-  private dotGeometry = new CircleGeometry(DOT_RADIUS, 16)
   private tagGeometry = makeTagGeometry()
-  private dotHaloGeometry = new CircleGeometry(DOT_HALO_RADIUS, 20)
-  private dotHaloLayer = new InstanceLayer(this.screen, this.dotHaloGeometry, ORDER_DOT_HALO)
   private glowLayer = new GlowLayer(this.screen) // 光のときは、足し合わせ（にじみも、ここ）
   private particleLayer = new GlowLayer(this.screen, ORDER_PARTICLES, 'add')
   private auraLayer = new GlowLayer(this.screen, ORDER_AURA, 'light') // 光: 現在地の光・地平線の光
@@ -522,7 +519,6 @@ export class GlView {
   private fxGlowLayer = new GlowLayer(this.screen, ORDER_FX - 2, 'light') // 光: 演出の後ろ・まわりのやわらかい光
   private fxRingLayer = new GlowLayer(this.screen, ORDER_FX - 1, 'light') // 光: 演出の光の輪
   private fxFrontLayer = new GlowLayer(this.screen, ORDER_FX + 1, 'light') // 光: 形の手前の光（針の先の火花）
-  private dotLayer = new InstanceLayer(this.screen, this.dotGeometry, ORDER_DOTS)
   private lightDotGeometry = new CircleGeometry(DOT_RADIUS * LIGHT_DOT_SCALE, 16) // 光の粒の芯
   private lightDotLayer = new InstanceLayer(this.screen, this.lightDotGeometry, ORDER_DOTS)
   private etchRingGeometry = new RingGeometry(ETCH_RING - ETCH_RING_WIDTH / 2, ETCH_RING + ETCH_RING_WIDTH / 2, 24) // 線刻: 外した語の中抜きの輪
@@ -573,7 +569,7 @@ export class GlView {
       })
   }
 
-  /** 見た目を決める（描き方・明暗の差・お気に入りの印・lumen の数）。描く前に、毎回渡してよい（変わったときだけ作り直す）。light は探索の網の光。etch は線刻（削る画面。lumen）。点は中抜きの輪・文字は明朝体 */
+  /** 見た目を決める（描き方・明暗の差・お気に入りの印・lumen の数）。描く前に、毎回渡してよい（変わったときだけ作り直す）。light は探索の網の光。etch は線刻（削る画面）。点は中抜きの輪・文字は明朝体 */
   setLook(look: GlLook) {
     const restyled = look.style !== this.look.style
     const relit = (look.style === 'light') !== (this.look.style === 'light')
@@ -742,24 +738,19 @@ export class GlView {
     const attr = frame.attr
     const sinks = (c: Rgb | null | undefined): c is Rgb => !!c && !!attr && attr.haloAlpha > 0 && needsHalo(c, bg, attr.haloContrast)
     const dotColor = readColor(...DOT_VAR)
-    // 点: 今の見た目は丸1つ。2.5D は、八角形を扇形に分けた面を、明るい・中・暗いの3段の濃さで塗る
-    this.dotLayer.draw(
-      facet || light || etch ? [] : dots.map((d) => ({ sx: d.sx, sy: d.sy, alpha: d.alpha, scale: d.scale, color: d.tint })),
-      dotColor,
-    )
     // 線刻: 点の代わりに、中抜きの小さな輪
     this.etchRingLayer.draw(etch ? dots.map((d) => ({ sx: d.sx, sy: d.sy, alpha: d.alpha, scale: d.scale, color: d.tint })) : [], dotColor)
+    // 2.5D の点: 八角形を扇形に分けた面を、明るい・中・暗いの3段の濃さで塗る（光の点は、下の lightDotLayer）
     for (const t of this.dotTones) {
       t.layer.draw(
         facet ? dots.map((d) => ({ sx: d.sx, sy: d.sy, alpha: d.alpha, scale: d.scale, color: toneColor(d.tint ?? dotColor, t.tone, shade) })) : [],
         dotColor,
       )
     }
-    // 背景に沈む色の点には、淡い輪を下に敷く（2.5D は八角形）
+    // 2.5D: 背景に沈む色の点には、淡い八角形の輪を下に敷く
     const haloBase = readColor(...WORD_VARS.text)
     const haloColor = { ...haloBase, a: haloBase.a * (attr?.haloAlpha ?? 0) * DOT_HALO_ALPHA }
     const sinking = dots.filter((d) => sinks(d.tint))
-    this.dotHaloLayer.draw(facet || light || etch ? [] : sinking, haloColor)
     this.dotHaloOctLayer.draw(facet ? sinking : [], haloColor)
     // お気に入りの印: 荷札（2.5D は左＝明るい面・右＝暗い面を重ねる）か、sell
     const tagColor = readColor(...TAG_VAR)
@@ -818,19 +809,16 @@ export class GlView {
       }
     } else if (attr && attr.glowRadius > 0) {
       const r = attr.glowRadius
-      // 一人称では、倍率をかけ、濃さ（地平線のフェード）の分だけ背景の色へ寄せる（普通に重ねる層なので、色で薄くする）
-      const faded = (c: Rgb, alpha: number): Rgb =>
-        alpha >= 1 ? c : { r: bg.r + (c.r - bg.r) * alpha, g: bg.g + (c.g - bg.g) * alpha, b: bg.b + (c.b - bg.b) * alpha }
       for (const l of labels) {
         if (!l.glow) continue
         const box = wordSize(l.text, l.font)
         const k = l.scale ?? 1
-        glows.push({ sx: l.sx, sy: l.sy, w: (box.w + r * 2) * k, h: (box.h + r * 2) * k, color: view3 ? faded(l.glow, l.alpha) : l.glow })
+        glows.push({ sx: l.sx, sy: l.sy, w: (box.w + r * 2) * k, h: (box.h + r * 2) * k, color: l.glow })
       }
       for (const d of dots) {
         if (!d.glow) continue
         const k = d.scale ?? 1
-        glows.push({ sx: d.sx, sy: d.sy, w: r * 2 * k, h: r * 2 * k, color: view3 ? faded(d.glow, d.alpha) : d.glow })
+        glows.push({ sx: d.sx, sy: d.sy, w: r * 2 * k, h: r * 2 * k, color: d.glow })
       }
     }
     if (!light) this.lightDotLayer.draw([], dotColor)
@@ -949,8 +937,6 @@ export class GlView {
     this.setFills([])
     this.setLiveFills([])
     this.clearTexts()
-    this.dotLayer.dispose()
-    this.dotHaloLayer.dispose()
     this.glowLayer.dispose()
     this.auraLayer.dispose()
     this.lightDotLayer.dispose()
@@ -977,8 +963,6 @@ export class GlView {
     this.symbolGeometry.dispose()
     this.symbolTexture.dispose()
     this.plane.dispose()
-    this.dotGeometry.dispose()
-    this.dotHaloGeometry.dispose()
     this.tagGeometry.dispose()
     this.renderer.dispose()
     this.renderer.forceContextLoss()

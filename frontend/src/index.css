@@ -169,11 +169,6 @@ button:disabled {
   cursor: default;
 }
 
-button.primary {
-  border-color: var(--accent);
-  color: var(--accent-text);
-}
-
 button:focus-visible,
 input:focus-visible {
   outline: 2px solid var(--accent);
@@ -322,15 +317,10 @@ input:focus-visible {
   text-align: center;
 }
 
-.hint,
-.ask {
+.hint {
   margin: 0;
   color: var(--trail);
   text-align: center;
-}
-
-.ask {
-  color: var(--text);
 }
 
 .inputs {
@@ -602,32 +592,6 @@ md-assist-chip {
   animation: ripple var(--dur-ripple) var(--ease-decelerate) forwards;
 }
 
-/* 2.5D（デバッグ画面の「網と星座の見た目」）のときは、波紋を八角形の輪にする */
-:root[data-look='facet'] .ripple {
-  border: none;
-  border-radius: 0;
-  background: var(--current);
-  clip-path: polygon(
-    evenodd,
-    29.29% 0,
-    70.71% 0,
-    100% 29.29%,
-    100% 70.71%,
-    70.71% 100%,
-    29.29% 100%,
-    0 70.71%,
-    0 29.29%,
-    30.53% 3%,
-    69.47% 3%,
-    97% 30.53%,
-    97% 69.47%,
-    69.47% 97%,
-    30.53% 97%,
-    3% 69.47%,
-    3% 30.53%
-  );
-}
-
 @keyframes ripple {
   from {
     opacity: 0.9;
@@ -643,11 +607,6 @@ md-assist-chip {
   .ripple {
     display: none;
   }
-}
-
-button.on {
-  border-color: var(--accent);
-  color: var(--accent);
 }
 
 /* ---- ピックの一覧（左） ---- */
@@ -730,12 +689,6 @@ button.on {
   position: fixed;
   inset: 0;
   display: block;
-}
-
-.warn {
-  margin: 0;
-  font-size: 13px;
-  color: var(--bad);
 }
 
 /* ---- 左の欄（メモ・完成品） ---- */
@@ -1039,7 +992,7 @@ md-tabs.mode-tabs {
   --md-divider-color: var(--line-faint);
 }
 
-/* 完成品のページの右の欄: 小瓶・瓶の名前・書き出しのボタン */
+/* 完成品のページの右の欄: 小瓶・標本の札・書き出しのボタン */
 .vial-panel {
   bottom: auto;
   align-items: center;
@@ -1049,12 +1002,6 @@ md-tabs.mode-tabs {
 .vial-panel img,
 .vial-blank {
   display: block;
-}
-
-.vial-name {
-  margin: 0;
-  font-size: 12px;
-  color: var(--trail);
 }
 
 .vial-panel md-filled-tonal-button,

@@ -24,7 +24,7 @@ type Props = {
 }
 
 /**
- * 背景（C1。lumen のときだけ。main.app の最初の子）。キャンバスは透明なので、その後ろに見える。
+ * 背景（C1。main.app の最初の子）。キャンバスは透明なので、その後ろに見える。
  * 準備＝わずかな明るさと動かない星（残る語数の割合だけ）・探索＝四隅が沈む・純化＝経緯線と目盛りつきの枠・完成＝下がわずかに暖かい
  */
 export function Backdrop({ stage, size, ratio, area, grid }: Props) {

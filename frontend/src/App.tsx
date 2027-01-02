@@ -29,7 +29,7 @@ import { LumenContext } from './lumen'
 import { LEAVE_MS, reducedMotion, STAGE_MS } from './motion'
 import { runWipe, trackWipeOrigin } from './wipe'
 import { refineMix, stageOf } from './stage'
-import { COLOR_STYLE_ID, FILE_TUNING, lumenOf, stageCss, type Tuning } from './tuning'
+import { COLOR_STYLE_ID, FILE_TUNING, stageCss, type Tuning } from './tuning'
 import {
   LEVEL_COUNT,
   MAX_MEMO,
@@ -134,15 +134,13 @@ function App() {
     }
   }, [tuning, notify])
 
-  // 見た目（デバッグ画面の「網と星座の見た目」）: <html> の data-look（波紋の形）・data-tag（お気に入りの印）・data-design（classic｜lumen）。CSS が切り替える
+  // お気に入りの印（デバッグ画面の「網と星座の見た目」）: <html> の data-tag。CSS が、印の形を切り替える
   useEffect(() => {
-    document.documentElement.dataset.look = tuning.look.style
     document.documentElement.dataset.tag = tuning.look.tag
-    document.documentElement.dataset.design = tuning.look.design
-  }, [tuning.look.style, tuning.look.tag, tuning.look.design])
+  }, [tuning.look.tag])
 
-  // 提案（lumen）の数。classic のときは null（足す要素を出さない）。部品は useLumen() で受け取る
-  const lumen = lumenOf(tuning)
+  // lumen の数。部品は useLumen() で受け取る
+  const lumen = tuning.lumen
   // 一覧と絵の相互の手がかり（C7）と、削るへ進む前の「蒸発」の間（R0）。土台の段では、持って渡すだけ
   // 手がかりは、当てた画面の言葉として持つ（画面が替わったら無かったことにする。当てていた行・言葉が無くなると、離れた知らせ＝pointerleave・blur が来ず、次の画面に残るため）
   const [hintAt, setHintAt] = useState<{ word: string; screen: string } | null>(null)
@@ -171,12 +169,11 @@ function App() {
     return () => window.clearTimeout(timer)
   }, [stage, mix])
 
-  // 形の窓（C6）: 段階が変わる操作を包む。出さないとき（classic・wipeMs が 0・動きを減らす設定・使えないブラウザ）は、操作をそのまま。
+  // 形の窓（C6）: 段階が変わる操作を包む。出さないとき（wipeMs が 0・動きを減らす設定・使えないブラウザ）は、操作をそのまま。
   // フラスコに入る演出・密閉の演出が出ている間も、重ねない。slow は長さの倍率（棚の開け閉めは 0.75）。行き先の段階は、操作のあとの data-stage から取る
-  const wipeMs = lumen ? lumen.wipeMs : 0
+  const wipeMs = lumen.wipeMs
   const wipeBusy = idea.entry !== null || idea.seal !== null
-  const lumenOn = lumen !== null
-  useEffect(() => (lumenOn ? trackWipeOrigin() : undefined), [lumenOn])
+  useEffect(() => trackWipeOrigin(), [])
   const wipe = useCallback(
     (op: () => void, slow = 1) => {
       if (wipeMs <= 0 || wipeBusy) op()
@@ -185,14 +182,14 @@ function App() {
     [wipeMs, wipeBusy],
   )
 
-  // 削るへ進む（R0）: lumen では、網のピックしていない言葉・点・線を LEAVE_MS で消してから、形の窓で移る（待っている間の二度押しは無視する）。
-  // lumen でない・動きを減らす設定では、すぐ移る。蒸発の印（leaving）は、移る操作と同じときに戻す（窓の前の絵が、元に戻らないように）
+  // 削るへ進む（R0）: 網のピックしていない言葉・点・線を LEAVE_MS で消してから、形の窓で移る（待っている間の二度押しは無視する）。
+  // 動きを減らす設定では、すぐ移る。蒸発の印（leaving）は、移る操作と同じときに戻す（窓の前の絵が、元に戻らないように）
   const leaveTimer = useRef<number | undefined>(undefined)
   useEffect(() => () => window.clearTimeout(leaveTimer.current), [])
   const { goCut } = idea
   const onCut = useCallback(() => {
     if (leaveTimer.current !== undefined) return
-    if (!lumenOn || reducedMotion()) {
+    if (reducedMotion()) {
       wipe(goCut)
       return
     }
@@ -204,7 +201,7 @@ function App() {
         setLeaving(false)
       })
     }, LEAVE_MS)
-  }, [lumenOn, wipe, goCut])
+  }, [wipe, goCut])
 
   // 掛け合わせ（019）の選ぶモード: 選んだ完成品の id（押した順）。選ぶモードでないときは null。完成品のページの「この瓶と掛け合わせる」が、棚に戻して始めるので、ここに持つ
   const [picking, setPicking] = useState<number[] | null>(null)
@@ -241,7 +238,7 @@ function App() {
   return (
     <LumenContext.Provider value={lumen}>
       <main className="app">
-        {lumen && <Backdrop stage={stage} size={size} ratio={keepRatio} area={cutArea} grid={lumen.grid} />}
+        <Backdrop stage={stage} size={size} ratio={keepRatio} area={cutArea} grid={lumen.grid} />
         {(idea.screen === 'net' || (idea.screen === 'result' && idea.resultMode === 'net')) && (
           <NetView idea={idea} size={size} colorsKey={colorsKey} hint={hint} onHint={setHint} leaving={leaving} />
         )}
@@ -297,7 +294,7 @@ function App() {
             </md-text-button>
           )}
           <Status health={idea.health} backendDown={idea.backendDown} />
-          {lumen && <StageRail stage={stage} loop={idea.screen === 'results' && picking !== null} />}
+          <StageRail stage={stage} loop={idea.screen === 'results' && picking !== null} />
         </header>
         {idea.screen === 'resume' && idea.draft && (
           <ResumeChoice
@@ -330,7 +327,7 @@ function App() {
             onFilter={idea.toggleFilter}
             onFilterClear={idea.clearFilter}
             onGenerate={() => {
-              setFlyFrom(lumen && lumen.fly > 0 ? readDialDots() : null)
+              setFlyFrom(lumen.fly > 0 ? readDialDots() : null)
               void idea.generate()
             }}
           />

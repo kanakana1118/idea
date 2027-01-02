@@ -58,8 +58,6 @@
     "sideW": 176
   },
   "look": {
-    "design": "lumen",
-    "style": "facet",
     "shade": 0.25,
     "tag": "symbol"
   },

@@ -1,6 +1,5 @@
 import { Fragment } from 'react'
 import { AddIcon, RemoveIcon, WalkIcon } from '../icons'
-import { useLumen } from '../lumen'
 
 type Props = {
   left?: boolean // 左下に置く（省くと右下）
@@ -14,9 +13,8 @@ type Props = {
   first?: boolean
 }
 
-/** 右下（探索の網は左下）: 一人称の切り替え（探索だけ）・拡大・縮小・全体・文字が全部見える所まで縮める。lumen では、1つのガラスの板に収め、あいだに細い区切りを入れる（E7） */
+/** 右下（探索の網は左下）: 一人称の切り替え（探索だけ）・拡大・縮小・全体・文字が全部見える所まで縮める。1つのガラスの板に収め、あいだに細い区切りを入れる（E7） */
 export function ZoomButtons({ left, onIn, onOut, onAll, onText, onToggleView, first }: Props) {
-  const lumen = useLumen()
   const items = [
     onToggleView && (
       <md-filled-tonal-icon-button
@@ -60,14 +58,12 @@ export function ZoomButtons({ left, onIn, onOut, onAll, onText, onToggleView, fi
   ].filter(Boolean)
   return (
     <div className={`zoom-buttons${left ? ' left' : ''}`}>
-      {lumen
-        ? items.map((item, i) => (
-            <Fragment key={i}>
-              {i > 0 && <span className="zoom-sep" aria-hidden="true" />}
-              {item}
-            </Fragment>
-          ))
-        : items}
+      {items.map((item, i) => (
+        <Fragment key={i}>
+          {i > 0 && <span className="zoom-sep" aria-hidden="true" />}
+          {item}
+        </Fragment>
+      ))}
     </div>
   )
 }

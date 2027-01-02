@@ -70,18 +70,18 @@ type Props = {
   colorsKey: string // 色を変えたら変わる値（変わったら描き直す）
   glows: ReadonlyMap<string, Rgb> // 言葉ごとの属性の色（残す語のまわりの光。無い語は光らない）
   attrTuning: Tuning['attr'] // 属性の色の数（光の広がり・濃さ）
-  look: Tuning['look'] // 見た目（2.5D か今の見た目か・お気に入りの印）
+  look: Tuning['look'] // 見た目（面の明暗の差・お気に入りの印）
   favorites: ReadonlySet<string> // お気に入りの言葉（荷札を付ける。外した語の点にも）
   onToggle?: (word: string) => void // 省くと、読むだけ（完成品のページ。押しても変わらず、残した語にカーソルの変化も無い）
-  hint?: string | null // いま手がかりを出している言葉（C7。lumen の削る画面で、その言葉のまわりに輪を出す）
-  onHint?: (word: string | null) => void // 絵の上の言葉に当てた・外したことを知らせる（C7。lumen の削る画面）
+  hint?: string | null // いま手がかりを出している言葉（C7。削る画面で、その言葉のまわりに輪を出す）
+  onHint?: (word: string | null) => void // 絵の上の言葉に当てた・外したことを知らせる（C7。削る画面）
 }
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
 const NO_LINES: LineBatch[] = []
 const HINT_PAD = 4 // 手がかりの輪を、文字の四角の外へ離す距離（px）
 const HINT_DOT = 7 // 外した語（輪）に手がかりを出すときの、四角の一辺（px）
-const SWAP_MS = 200 // 外す・戻すとき、その言葉の文字と輪が入れ替わる時間（ms。lumen の削る画面）
+const SWAP_MS = 200 // 外す・戻すとき、その言葉の文字と輪が入れ替わる時間（ms。削る画面）
 const SWAP_MIN = 0.01 // 入れ替わりの途中で、これ以下の濃さのものは描かない
 
 /** 1つの言葉の、文字と輪の濃さ（入れ替わりの前後を、この形で持つ）。glow は文字のにじみの強さ（0〜1） */
@@ -157,7 +157,7 @@ function goldEnd(lines: EtchLine[]): number {
  * 削る: 星座だけを Three.js で描く。星は、重ならないように押し広げて大きく置く（cutLayout）。
  * 残す語は文字、外した語は淡い点（カーソルを当てたときだけ薄い文字）。外した語につながる線は骨組みの線。
  * 言葉を押すと 外す ⇄ 戻す（onToggle があるとき）。星の位置は、外す・戻すでは動かさない。
- * lumen の削る画面（線刻。GlStyle の etch）は、線が言葉の手前で止まり、外した語は中抜きの輪・文字は明朝体。
+ * 削る画面（線刻。GlStyle の etch）は、線が言葉の手前で止まり、外した語は中抜きの輪・文字は明朝体。
  * 入るとき（R3）は押し広げる動きと線を引く動きを1回出し、残す語が 11 語以上から 10 語以下になったときは金が走る（R5）。手がかりの輪は C7
  */
 export function CutView({
@@ -187,7 +187,7 @@ export function CutView({
   const look = useMemo(() => glLook(lookTuning, lumen, onToggle ? 'refine' : 'done'), [lookTuning, lumen, onToggle])
   const etch = look.style === 'etch'
   const enterMs = look.lumen.enterMs
-  // 入るときの動きを出すか（この画面が現れたときの1回だけ。enterMs が 0・動きを減らす設定・classic では出さない）
+  // 入るときの動きを出すか（この画面が現れたときの1回だけ。enterMs が 0・動きを減らす設定では出さない）
   const [enterOn] = useState(() => etch && enterMs > 0 && !reducedMotion())
   const enter = useRef<{ start: number | null } | null>(null)
   const gold = useRef<number | null>(null) // 金が走り始めた時刻
@@ -327,7 +327,7 @@ export function CutView({
   )
   const words = useMemo(() => buildWords(finalPos, 1), [buildWords, finalPos])
 
-  // 手がかりの輪（C7。lumen の削る画面）: 手がかりの言葉の文字の四角の外 4px（外した語は、輪のまわり）
+  // 手がかりの輪（C7。削る画面）: 手がかりの言葉の文字の四角の外 4px（外した語は、輪のまわり）
   const ringAt = useCallback(
     (word: string, at: Point): CSSProperties => {
       const pl = places.get(word)
@@ -487,7 +487,7 @@ export function CutView({
     hitsRef.current = words.hits
   }, [words])
 
-  // 絵の上の言葉に当てたら、手がかりを知らせる（C7。lumen の削る画面）
+  // 絵の上の言葉に当てたら、手がかりを知らせる（C7。削る画面）
   const sentHint = useRef<string | null>(null)
   const sendHint = (word: string | null) => {
     if (!etch || !onToggle || !onHint || sentHint.current === word) return

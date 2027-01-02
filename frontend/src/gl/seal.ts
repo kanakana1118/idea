@@ -52,14 +52,14 @@ export function sealRing(t: number, sealMs: number, center: Pt, bottleW: number,
   return strokePolys(pts, 1.5, rgba(red, 0.9 * (1 - p)), true)
 }
 
-/** 時刻 t（0〜1）の絵。lumen が null（classic）のときは、照りも封の輪も無い（今までの絵） */
-export function sealView(plan: SealPlan, t: number, size: Size, tuning: Pick<Tuning, 'vial'>, colors: VialColors, lumen: Pick<LumenTuning, 'gloss'> | null = null): SealView {
+/** 時刻 t（0〜1）の絵 */
+export function sealView(plan: SealPlan, t: number, size: Size, tuning: Pick<Tuning, 'vial'>, colors: VialColors, lumen: Pick<LumenTuning, 'gloss'>): SealView {
   const f = sealFrame(t, plan.backs)
   const L = sealLayout(size, plan.bottle)
   const shape = bottleShape(plan.bottle)
   const pxB = L.bottle.w / 2
   const bottleList = placeDrawList(
-    composeVial(plan.scene, { fill: f.fillBottle, cork: f.cork, decoAlpha: f.decoAlpha, pieces: f.pieces, alpha: f.enter }, colors, tuning.vial, pxB, lumen?.gloss ?? 0),
+    composeVial(plan.scene, { fill: f.fillBottle, cork: f.cork, decoAlpha: f.decoAlpha, pieces: f.pieces, alpha: f.enter }, colors, tuning.vial, pxB, lumen.gloss),
     { ox: L.bottle.x, oy: L.bottle.y + (1 - f.enter) * size.h * 0.06, scale: pxB },
   )
   const fs = L.flask.scale
@@ -81,6 +81,6 @@ export function sealView(plan: SealPlan, t: number, size: Size, tuning: Pick<Tun
     const top = plan.scene.layers.length > 0 ? plan.scene.layers[plan.scene.layers.length - 1].rgb : { r: 0.5, g: 0.5, b: 0.5 }
     extra = streamPolys(mx, my, endY, pxB * 0.06, top, tuning.vial.facetShade, f.enter)
   }
-  if (lumen) extra = [...extra, ...sealRing(t, tuning.vial.sealMs, [L.bottle.x + pxB, L.bottle.y + L.bottle.w * 0.75], L.bottle.w, colors.red)]
+  extra = [...extra, ...sealRing(t, tuning.vial.sealMs, [L.bottle.x + pxB, L.bottle.y + L.bottle.w * 0.75], L.bottle.w, colors.red)]
   return { frame: f, vials: [{ list: bottleList }, { list: flaskList }], extra, opacity: Math.min(f.enter, 1 - f.leave) }
 }
