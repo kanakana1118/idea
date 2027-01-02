@@ -12,8 +12,8 @@
   },
   "text": {
     "labelMode": "all",
-    "startFont": 20,
-    "wordFont": 14
+    "startFont": 21,
+    "wordFont": 23
   },
   "camera": {
     "minScale": 0.05,
@@ -66,23 +66,23 @@
   "first": {
     "fade": 1400,
     "fov": 60,
-    "dist": 260,
+    "dist": 180,
     "pitch": 5,
     "lead": 120,
     "moveMs": 900,
     "switchMs": 800,
-    "roadWidth": 1.5,
+    "roadWidth": 4,
     "roadTint": 0.8,
     "fxSize": 36,
     "fxSpeed": 1,
-    "fxAlpha": 0.9,
+    "fxAlpha": 0.7,
     "fxGap": 1.5,
-    "entryMs": 2400,
+    "entryMs": 4100,
     "fanPerChild": 12,
     "fanHalf": 60
   },
   "lumen": {
-    "glow": 1,
+    "glow": 1.65,
     "falloff": 0.5,
     "lantern": 0.5,
     "horizon": 0.5,
