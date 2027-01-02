@@ -1,5 +1,5 @@
 // 023 金属のワイヤーと輪の計算。純粋な関数だけ（状態も DOM も three も触らない。入力が同じなら、いつも同じ答え）。
-// 前半は立体の部品（管・帯・板・箱・粒）、後半は場面の組み立て（辿った道・輪・候補の道）。描くのは gl/metal.ts。
+// 前半は立体の部品（管・帯・板・箱・粒・回転体）、後半は場面の組み立て（辿った道・輪・候補の道）。描くのは gl/metal.ts。
 //
 // 座標は世界の座標（x, y。y は下向き）と高さ z（上向き。床は z＝0）。色は sRGB の 0〜1、a は濃さ。
 import type { Rgb } from './attrColor'
@@ -252,6 +252,19 @@ export function crystal(center: Vec3, along: number, across: number, half: numbe
     const j = (i + 1) % 4
     tri(out, top, around[i], around[j], color, color, color)
     tri(out, bottom, around[j], around[i], color, color, color)
+  }
+  return out
+}
+
+/** 回転体: 縦の軸（center の真上）のまわりに、高さ z と半径 r の並び（上から下へ）を sides 角形でつないだもの。r が 0 の端は閉じる */
+export function lathe(center: Point2, profile: { z: number; r: number }[], sides: number, color: Rgba): Solid {
+  const out = emptySolid()
+  const at = (p: { z: number; r: number }, i: number): Vec3 => {
+    const a = (i / sides) * Math.PI * 2
+    return { x: center.x + Math.cos(a) * p.r, y: center.y + Math.sin(a) * p.r, z: p.z }
+  }
+  for (let k = 0; k + 1 < profile.length; k++) {
+    for (let i = 0; i < sides; i++) quad(out, at(profile[k], i), at(profile[k], i + 1), at(profile[k + 1], i + 1), at(profile[k + 1], i), color)
   }
   return out
 }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } 
 import type { PickItem } from '../api'
 import { attrRgb } from '../attrColor'
 import { firstView, project3 } from '../first'
-import { fxSchedule, fxShapes } from '../firstFx'
+import { drawsRing, fxRunning, fxSchedule, fxShapes } from '../firstFx'
 import { orientRoad, senseRoad, senseShow, type SenseShow } from '../senseFx'
 import { mix, WHITE } from '../facets'
 import { effectCrystals, effectFills, effectSegments, elementOf, particleColor, particleDraws, tintedFills, unit, type Crystal, type Fill, type ParticleCenter } from '../effects'
@@ -201,6 +201,10 @@ export function NetView({ idea, size, colorsKey, hint, onHint, leaving = false }
   // 流れの中身（止める時刻など）が変わっただけでは分け直さないように、語の並びを文字列にして見る
   const liveKey = JSON.stringify(explore ? [...new Set([current, ...fxRuns.map((r) => r.word)].filter((w) => w !== null))].sort() : [])
   const candidates = useMemo(() => splitRoads(roads, trailLines, new Set<string>(JSON.parse(liveKey))), [roads, trailLines, liveKey])
+  // 性質の演出は、語の平らな輪そのものを描き直す。その流れがある語の平らな輪は、止めた立体から外して、毎コマ描く（演出が出ている間は描かない）
+  const meltKey = JSON.stringify([...new Set(fxRuns.flatMap((r) => r.targets.filter((tg) => drawsRing(tg.category)).map((tg) => tg.word)))].sort())
+  const melting = useMemo(() => new Set<string>(JSON.parse(meltKey)), [meltKey])
+  const muted = useRef(new Set<string>()) // 同じ語の性質の演出と重なったので、出さない回（seed）
   /** ワイヤーの語の色（小瓶の粒と同じ決め方。属性の色が無い語は null＝--accent） */
   const wireColorOf = useCallback(
     (word: string) => {
@@ -225,10 +229,13 @@ export function NetView({ idea, size, colorsKey, hint, onHint, leaving = false }
     (accent: Rgba, line: Rgba) => {
       const wl = lookOf(accent, line)
       const path = shape(staticTrail, FROZEN_T)
-      const rings = ringSolids(growTo === undefined ? ringItems : ringItems.filter((r) => r.word !== growTo), wl)
+      const rings = ringSolids(
+        ringItems.filter((r) => r.word !== growTo && (r.metal || !melting.has(r.word))),
+        wl,
+      )
       return { solid: joinSolids(trailSolid(path.lines, path.crystals, wl), rings.metal), flat: joinSolids(rings.flat, roadSolid(candidates.still, wl)) }
     },
-    [lookOf, shape, staticTrail, ringItems, growTo, candidates],
+    [lookOf, shape, staticTrail, ringItems, growTo, candidates, melting],
   )
   const still = useRef<{ build: typeof buildStill; key: string; wire: { solid: Solid; flat: Solid } } | null>(null)
 
@@ -326,6 +333,10 @@ export function NetView({ idea, size, colorsKey, hint, onHint, leaving = false }
     const fxGlows: FxGlowItem[] = []
     // 五感の動き（一人称だけ）: 流れごとの今出ている動きを、道（2語の組）ごとに持つ。同じ道なら、先の流れ（進む前に始まった回）を最後まで出す
     const moves = new Map<string, { from: string; show: SenseShow }>()
+    const wl = lookOf(accent, line, vanish)
+    const flatRings = new Map(ringItems.filter((r) => !r.metal && melting.has(r.word)).map((r) => [r.word, r])) // 毎コマ描く平らな輪
+    const melted = new Set<string>() // このコマで、性質の演出が輪を描いている語
+    if (fxRuns.length === 0) muted.current.clear()
     if (view3 && fxRuns.length > 0) {
       for (const run of fxRuns) {
         const sec = (now - run.start) / 1000
@@ -336,11 +347,18 @@ export function NetView({ idea, size, colorsKey, hint, onHint, leaving = false }
           const tg = at.get(show.word)
           if (!tg) continue
           active++
+          const flat = flatRings.get(show.word)
+          if (drawsRing(show.category)) {
+            // 同じ語の性質の演出は重ねない（先の流れの回を最後まで出し、重なった回は出さない）
+            if (melted.has(show.word)) muted.current.add(show.seed)
+            if (muted.current.has(show.seed)) continue
+            if (fxRunning(show.category, sec - show.start, ft.fxSpeed)) melted.add(show.word)
+          }
           const shapes = fxShapes({
             category: show.category,
             seed: show.seed,
             t: sec - show.start,
-            at: tg,
+            at: flat ?? tg,
             yaw: run.yaw,
             size: ft.fxSize,
             speed: ft.fxSpeed,
@@ -350,6 +368,7 @@ export function NetView({ idea, size, colorsKey, hint, onHint, leaving = false }
             lift: wire.lift,
             color: wireColorOf(show.word) ?? accent,
             view: view3,
+            flat: flat ? { color: wl.line, alpha: wl.flatAlpha, width: wl.bandWidth } : null,
           })
           fxSolids.push(shapes.solid)
           for (const g of shapes.glows) {
@@ -372,7 +391,11 @@ export function NetView({ idea, size, colorsKey, hint, onHint, leaving = false }
       }
       more = true
     }
-    const wl = lookOf(accent, line, vanish)
+    // 性質の演出の対象で、今は演出が出ていない語の平らな輪
+    const idleRings = ringSolids(
+      [...flatRings.values()].filter((r) => !melted.has(r.word)),
+      wl,
+    ).flat
     // 五感の動きが出ている道は、その形に（現在地の側を始点にそろえる）。ほかは、平らな帯のまま
     const nearRoads = candidates.near.map((road) => {
       const move = moves.get(pairKey(road.from, road.to))
@@ -382,8 +405,8 @@ export function NetView({ idea, size, colorsKey, hint, onHint, leaving = false }
       const style = { width: wl.roadWidth(seg.width), color: { ...wl.line, a: wl.flatAlpha }, size: ft.fxSize, amount: wire.senseAmount, yaw: firstCam.yaw }
       return senseRoad(seg, style, move.show)
     })
-    // 道はいちばん後ろに置く（薄い帯が奥行きを書いて、後ろに足した立体を隠さないように）
-    view.setLiveWire(joinSolids(trailSolid(moving.lines, moving.crystals, wl), ringSolids(rising, wl).metal, ...fxSolids, ...nearRoads))
+    // 平らな輪と道はいちばん後ろに置く（薄い帯が奥行きを書いて、後ろに足した立体を隠さないように）
+    view.setLiveWire(joinSolids(trailSolid(moving.lines, moving.crystals, wl), ringSolids(rising, wl).metal, ...fxSolids, idleRings, ...nearRoads))
     view.setLiveLines(lantern?.batches ?? [])
     view.setLiveFills(toFillBatches(liveFills))
     const particles = particleDraws(particleCenters(t), t, fx)

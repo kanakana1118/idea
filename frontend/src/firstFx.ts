@@ -6,12 +6,12 @@
 // 座標: 世界は (x, y)（y は下向き）と高さ z（上向き。床は z＝0）。「前」は到着したときのカメラの向き、「右」はその右。
 // 長さと大きさの S は first.fxSize、R は wire.ring、w は wire.width。形と数は仮（docs/specs/023-wire-effects.md の「4.」）
 import { unit } from './effects'
-import { figureShape, FIGURE_OF } from './figures'
+import { FIGURE_OF } from './figures'
 import type { FirstView } from './first'
 import type { Rgb } from './attrColor'
 import type { Rgba } from './gl/color'
 import type { FirstTuning } from './tuning'
-import { addSolid, box, emptySolid, plate, ribbon, ringPoints, tube, type RibbonPoint, type Solid, type Vec3 } from './wire'
+import { addSolid, box, emptySolid, floorRibbon, lathe, plate, ribbon, RING_SEGMENTS, ringPoints, tube, type PathPoint, type RibbonPoint, type Solid, type Vec3 } from './wire'
 
 /** 出す演出の1つ。start は、現在地に着いてからの秒 */
 export type FxShow = { word: string; category: string; seed: string; start: number }
@@ -29,9 +29,13 @@ export type FxInput = {
   ring: number // R（wire.ring）
   width: number // w（wire.width）
   lift: number // 文字が浮く高さ（wire.lift）
-  color: Rgb // 金属の色（語の属性の色。性質は使わず、白と虹）
-  view: Pick<FirstView, 'r' | 'u'> // 今のカメラの右と上（概念の板と魚が、カメラを向くため）
+  color: Rgb // 金属の色（語の属性の色）
+  view: Pick<FirstView, 'f' | 'r' | 'u'> // 今のカメラの前・右・上（魚がカメラを向くため。幕を奥から並べるため）
+  flat: FlatRing | null // その語の元の平らな輪の見た目（性質の演出が、輪の代わりに描く。輪が平らでない語は null）
 }
+
+/** 平らな輪の見た目（wire.ts の ringSolids が描くのと同じ色・濃さ・帯の幅） */
+export type FlatRing = { color: Rgb; alpha: number; width: number }
 
 /** 光の1つ（世界の点）。size は直径（世界の座標）、power は強さ（呼ぶ側が lumen.glow を掛ける） */
 export type FxGlow = { x: number; y: number; z: number; size: number; color: Rgb; power: number }
@@ -48,12 +52,18 @@ const DURATION: Record<string, number> = {
   場所: 3.6,
   行動: 2.2,
   もの: 2,
-  性質: 1.8,
-  概念: 1.2,
+  性質: 2.6,
+  概念: 1.6,
 }
 
 /** 演出があるカテゴリか */
 export const hasFx = (category: string | null | undefined): category is string => !!category && category in DURATION && category in FIGURE_OF
+
+/** 語の平らな輪そのものを描き直す演出か（出ている間は、元の平らな輪を描かない） */
+export const drawsRing = (category: string): boolean => category === '性質'
+
+/** 出し始めてから t 秒の演出が、まだ出ているか（fxShapes が形を返す間） */
+export const fxRunning = (category: string, t: number, speed: number): boolean => t >= 0 && t * speed < (DURATION[category] ?? 0)
 
 /** 演出の長さ（ms）。fxSpeed が大きいほど短い */
 export const fxDurationMs = (category: string, tuning: Pick<FirstTuning, 'fxSpeed'>): number => ((DURATION[category] ?? 0) / tuning.fxSpeed) * 1000
@@ -81,15 +91,6 @@ export function fxTargets<P extends { x: number; y: number }>(
 const TAU = Math.PI * 2
 const MIN_ALPHA = 0.004 // これより薄い形は作らない
 const WHITE_METAL: Rgb = { r: 1, g: 1, b: 1 }
-/** プリズムの分かれる色（赤・黄・緑・青・紫の虹。語の色ではない） */
-const RAINBOW: Rgb[] = [
-  { r: 1, g: 0.25, b: 0.25 },
-  { r: 1, g: 0.85, b: 0.25 },
-  { r: 0.3, g: 1, b: 0.4 },
-  { r: 0.3, g: 0.55, b: 1 },
-  { r: 0.7, g: 0.4, b: 1 },
-]
-
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x))
 const smooth = (x: number) => {
   const t = clamp01(x)
@@ -113,6 +114,8 @@ const norm = (a: Vec3, fallback: Vec3): Vec3 => {
   return len < 1e-6 ? fallback : mul(a, 1 / len)
 }
 const UP: Vec3 = { x: 0, y: 0, z: 1 }
+/** three の座標の向きを、世界の向きに */
+const toWorld = (v: readonly [number, number, number]): Vec3 => ({ x: v[0], y: -v[1], z: v[2] })
 
 type Rnd = (i: number, j?: number) => number
 
@@ -211,7 +214,7 @@ function leaves(c: Ctx) {
     const v = clamp01((c.u - delay) / (1 - delay))
     const a = smooth(v / 0.12) * (1 - smooth((v - 0.65) / 0.35))
     if (v <= 0 || !seen(c, a)) continue
-    const len = 0.5 * S * (0.6 + c.rnd(2, i) * 0.8)
+    const len = 0.3 * S * (0.6 + c.rnd(2, i) * 0.8)
     const ph = c.rnd(3, i) * TAU
     const r = (c.rnd(4, i) - 0.5) * 2 * S + Math.sin(v * Math.PI * 3 + ph) * 0.25 * S
     const f = (c.rnd(5, i) - 0.5) * 1.6 * S
@@ -252,36 +255,49 @@ function rings(c: Ctx) {
   }
 }
 
-// ---- 時間: 時計の針 ----
+// ---- 時間: 時計の針と目盛 ----
 
 const HAND_OUT = 0.3 // 伸びる時間
 const TICK_AT = 0.9 // 短い針が進み始める時刻
 const HAND_BACK = 0.4 // 引っ込む時間
+const MARK_GROW = 0.08 // 目盛1つが出る時間
+const MARK_FROM = 1.15 // 目盛の内側の端（輪の縁から S の何倍か）。長い針が行き過ぎて伸びた先（約 1.1S）より外
 // 針の面の起こし角（左右の向きを軸に、12 時の側が上がる）。床に寝かせる（0）と、低い視点では 12 時の長い針が点にしか見えない
 const HAND_TILT = rad(45)
 
 /**
  * 時間: 輪の中心から R より外へ、長い針（12時＝前）と短い針（ランダムな時）が伸びる。面は床から HAND_TILT だけ起こす。短い針が 30° を 0.12 秒で
- * 進み（33° まで行き過ぎて戻る）、その瞬間に針の先が光る。最後に輪へ引っ込む。時計回りは、上（表）から見て時計回り。文字盤・外枠は無い
+ * 進み（33° まで行き過ぎて戻る）、その瞬間に針の先が光る。最後に輪へ引っ込む。長い針の先の少し外に、目盛の短い棒が 12 個（12・3・6・9 時は長め）、
+ * 針が伸びるのに合わせて 12 時から時計回りに出て、針と一緒に引っ込む。時計回りは、上（表）から見て時計回り。文字盤の板・外枠は無い
  */
 function clock(c: Ctx) {
   const S = c.size
   const hour = 1 + Math.floor(c.rnd(0) * 10) // 1〜10 時（進んだ先の 2〜11 時も、長い針と重ならない）
-  const len = overshoot(c.s / HAND_OUT) * (1 - smooth((c.s - (c.D - HAND_BACK)) / HAND_BACK))
+  const back = 1 - smooth((c.s - (c.D - HAND_BACK)) / HAND_BACK)
+  const len = overshoot(c.s / HAND_OUT) * back
   const a = smooth(c.s / 0.08) * (1 - smooth((c.u - 0.93) / 0.07))
   if (len < 0.02 || !seen(c, a)) return
   const dt = c.s - TICK_AT
   const move = dt < 0 ? 0 : dt < 0.12 ? rad(33) * (dt / 0.12) : rad(30) + rad(3) * (1 - smooth((dt - 0.12) / 0.15))
   const color = paint(c, c.color, a)
-  /** 針1本。turn は 12 時（前）から時計回りの角度。返すのは先の点（光を置く所） */
+  /** 針の面の点。turn は 12 時（前）から時計回りの角度・d は中心からの距離 */
+  const at = (turn: number, d: number) => ({ ...ground(c, Math.sin(turn) * d, Math.cos(turn) * d * Math.cos(HAND_TILT), Math.cos(turn) * d * Math.sin(HAND_TILT)), color })
+  /** 針1本。返すのは先の点（光を置く所） */
   const hand = (turn: number, length: number, section: number): Vec3 => {
-    const at = (d: number) => ({ ...ground(c, Math.sin(turn) * d, Math.cos(turn) * d * Math.cos(HAND_TILT), Math.cos(turn) * d * Math.sin(HAND_TILT)), color })
-    const tip = at(c.ring + length * len)
-    addSolid(c.solid, tube([at(c.ring), tip], section, section))
+    const tip = at(turn, c.ring + length * len)
+    addSolid(c.solid, tube([at(turn, c.ring), tip], section, section))
     return { x: tip.x, y: tip.y, z: tip.z + section / 2 }
   }
   hand(0, S, 0.6 * c.width)
   const tip = hand(rad(hour * 30) + move, 0.6 * S, 0.9 * c.width)
+  for (let i = 0; i < 12; i++) {
+    const grow = smooth((c.s - (i * HAND_OUT) / 12) / MARK_GROW) * back
+    if (grow < 0.02) continue
+    const from = c.ring + MARK_FROM * S
+    const length = (i % 3 === 0 ? 0.3 : 0.18) * S * grow
+    const section = 0.55 * c.width // 針（長い針 0.6w・短い針 0.9w）より細い
+    addSolid(c.solid, tube([at(rad(i * 30), from), at(rad(i * 30), from + length)], section, section))
+  }
   if (dt >= 0 && dt < 0.2) c.glows.push({ ...tip, size: 0.4 * S, color: mixRgb(c.color, WHITE_METAL, 0.4), power: 0.8 * (1 - smooth(dt / 0.2)) })
 }
 
@@ -412,7 +428,6 @@ function fishes(c: Ctx) {
   const gap = (c.D - FISH_LIFE) / (n - 1)
   const arc = rad(50)
   const high = 0.45 * S
-  const toWorld = (v: readonly [number, number, number]): Vec3 => ({ x: v[0], y: -v[1], z: v[2] }) // three の座標から
   const look = norm(cross(toWorld(c.view.u), toWorld(c.view.r)), c.fwd) // カメラの前（向きの正負は、板には関係しない）
   const length = 0.35 * S
   for (let i = 0; i < n; i++) {
@@ -457,105 +472,148 @@ function ripples(c: Ctx) {
   }
 }
 
-// ---- 性質: 白いリボンと虹 ----
+// ---- 性質: 輪が溶けて戻る ----
 
-const HIT_AT = 0.5 // リボンが言葉に当たる時刻
-const RIBBON_STEPS = 24
+const MELT_IN = 0.3 // 平らな輪が金属の輪になる時間
+const MELT_END = 1.5 // ここから、全体が落ちながら薄れる
+const GONE_AT = 1.9 // 消え切る。ここから、平らな輪を描き直す
+const REDRAW = 0.6 // 描き直す時間（残りは、描き終わった輪のまま）
+const DRIP_SIDES = 8 // しずくの断面の角の数
+const SAG_WIDTH = 0.32 // しずくに引かれて、輪がたわむ幅（ラジアン）
+
+/** 平らな輪を、輪の上の点 from から p（0〜1）周ぶんだけ描く。p が 1 なら、wire.ts の ringSolids の平らな輪と同じ形 */
+function flatArc(c: Ctx, flat: FlatRing, from: number, p: number, alpha: number) {
+  if (p <= 0 || alpha <= 0) return
+  const color: Rgba = { r: flat.color.r, g: flat.color.g, b: flat.color.b, a: flat.alpha * alpha } // 元の輪の濃さのまま（fxAlpha は掛けない）
+  const all = ringPoints(c.at, c.ring, color)
+  if (p >= 1) {
+    addSolid(c.solid, floorRibbon(all, flat.width, true))
+    return
+  }
+  const end = p * RING_SEGMENTS
+  const path: PathPoint[] = Array.from({ length: Math.floor(end) + 1 }, (_, i) => all[(from + i) % RING_SEGMENTS])
+  const a = all[(from + Math.floor(end)) % RING_SEGMENTS]
+  const b = all[(from + Math.floor(end) + 1) % RING_SEGMENTS]
+  const k = end - Math.floor(end)
+  path.push({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: 0, color })
+  addSolid(c.solid, floorRibbon(path, flat.width))
+}
 
 /**
- * 性質: 斜め上（仰ぎ 25〜45°・向きは乱数）から、白いねじれた帯が言葉へ伸びる。当たると小さな光が出て、反対側へ
- * 5 色（赤・黄・緑・青・紫）の帯が扇（開き 28°・少し上向き）に伸びて薄れる
+ * 性質: 語の平らな輪が、厚みの付いた金属の輪になり、4〜7 か所からしずくが床の下へどろっと伸びる（輪は引かれてたわみ、細くなる）。
+ * 全体が落ちながら薄れて消え、元の平らな輪が1か所から一周して描き直される
  */
-function prism(c: Ctx) {
+function melt(c: Ctx) {
   const S = c.size
-  const word: Vec3 = { x: c.at.x, y: c.at.y, z: c.lift }
-  const side = c.rnd(0) < 0.5 ? 1 : -1
-  // 来る向き: 右か左の横から ±50° の中（前後から来ると、帯が奥行きに縮んで見えないため）
-  const heading = Math.atan2(c.right.y * side, c.right.x * side) + (c.rnd(1) - 0.5) * rad(100)
-  const elev = rad(25 + c.rnd(2) * 20)
-  const flat: Vec3 = { x: Math.cos(heading), y: Math.sin(heading), z: 0 }
-  /** 帯: 言葉から dir の向きへ、距離 from〜to。half は半分の幅、twist はねじれの角度（距離ごと） */
-  const band = (dir: Vec3, from: number, to: number, color: (k: number) => Rgba, half: (k: number) => number, twist: (d: number) => number) => {
-    // 幅の向き: 進む向きと直角の、縦の面の中の向き（ねじると、横の向きへ回る）
-    const across = norm(cross(dir, UP), c.fwd)
-    const over = norm(cross(across, dir), UP)
-    const points: RibbonPoint[] = Array.from({ length: RIBBON_STEPS + 1 }, (_, m) => {
-      const k = m / RIBBON_STEPS
-      const d = from + (to - from) * k
-      const tau = twist(d)
-      return { ...add(word, mul(dir, d)), color: color(k), h: mul(add(mul(over, Math.cos(tau)), mul(across, Math.sin(tau))), half(k)) }
-    })
-    addSolid(c.solid, ribbon(points))
+  const grow = smooth(c.s / MELT_IN)
+  const from = Math.floor(c.rnd(0) * RING_SEGMENTS)
+  if (c.flat) {
+    flatArc(c, c.flat, from, 1, 1 - grow) // 始めは、元の平らな輪と入れ替わる
+    if (c.s >= GONE_AT) flatArc(c, c.flat, from, smooth((c.s - GONE_AT) / REDRAW), 1)
   }
-
-  const inDir: Vec3 = add(mul(flat, Math.cos(elev)), mul(UP, Math.sin(elev))) // 言葉から、光の来る方
-  const long = 2.2 * S
-  const reach = smooth((c.s - 0.05) / (HIT_AT - 0.05))
-  const white = smooth(c.s / 0.1) * (1 - smooth((c.s - 1.1) / 0.5))
-  if (reach > 0.01 && seen(c, white)) {
-    const color = paint(c, WHITE_METAL, white)
-    band(inDir, long, long * (1 - reach), () => color, () => 0.035 * S, (d) => (d / long) * Math.PI * 3 + c.s * 3)
-  }
-
-  const since = c.s - HIT_AT
-  if (since >= 0 && since < 0.35) c.glows.push({ ...word, size: 0.7 * S, color: WHITE_METAL, power: 0.75 * (1 - smooth(since / 0.35)) })
-
-  const open = smooth((since - 0.02) / 0.35)
-  const colors = smooth(since / 0.08) * (1 - smooth((c.s - 1.15) / 0.6))
-  if (open <= 0.01 || !seen(c, colors)) return
-  RAINBOW.forEach((rgb, j) => {
-    const slope = rad(7 * j) // 仰ぎ 0〜28°（真ん中の帯が、少し上向きの 14°）
-    const dir: Vec3 = add(mul(flat, -Math.cos(slope)), mul(UP, Math.sin(slope)))
-    band(
-      dir,
-      0,
-      1.1 * S * open,
-      (k) => paint(c, rgb, colors * (1 - 0.35 * k)),
-      (k) => (0.008 + 0.027 * k * open) * S,
-      (d) => (d / (1.1 * S)) * 0.7,
+  const drop = clamp01((c.s - MELT_END) / (GONE_AT - MELT_END))
+  const a = grow * (1 - smooth(drop))
+  if (c.s >= GONE_AT || !seen(c, a)) return
+  const color = paint(c, c.color, a)
+  const soft = smooth((c.s - MELT_IN) / (MELT_END - MELT_IN)) // 溶けた進み
+  const fall = 0.6 * S * drop * drop
+  const thick = c.width * (1.6 - 0.85 * soft) * grow // 輪の太さ（だんだん細くなる）
+  const n = 4 + Math.floor(c.rnd(1) * 4)
+  const drips = Array.from({ length: n }, (_, j) => {
+    const start = MELT_IN + c.rnd(2, j) * 0.4
+    const q = clamp01((c.s - start) / (GONE_AT - 0.15 - start))
+    return { angle: ((j + (c.rnd(3, j) - 0.5) * 0.7) / n + c.rnd(4)) * TAU, q, length: (0.12 + c.rnd(5, j) * 0.83) * S * q ** 2 }
+  })
+  /** 輪の、その角度の所の下がり（全体が少しと、しずくのある所） */
+  const sag = (angle: number) =>
+    drips.reduce((sum, d) => {
+      const diff = Math.atan2(Math.sin(angle - d.angle), Math.cos(angle - d.angle))
+      return sum + 0.12 * S * smooth(d.q * 1.4) * Math.exp(-((diff / SAG_WIDTH) ** 2))
+    }, 0.04 * S * soft)
+  const ring = ringPoints(c.at, c.ring, color).map((p, i) => ({ ...p, z: -sag((i / RING_SEGMENTS) * TAU) - fall }))
+  addSolid(c.solid, tube(ring, thick, thick, true))
+  const body = c.width * 1.6 // しずくの太さの元
+  for (const d of drips) {
+    const swell = smooth(d.q / 0.35)
+    if (swell <= 0) continue
+    const top = -sag(d.angle) - fall + thick * 0.5 // 輪の中から垂れる
+    const len = d.length + body * swell
+    const bulb = body * (0.55 + 0.4 * d.q) * swell // 先のふくらみの半径
+    const head = Math.min(len * 0.6, bulb * 2.6) // ふくらみの高さ
+    const stem = len - head
+    const neck = body * (0.5 - 0.2 * d.q) * swell
+    const p = { x: c.at.x + Math.cos(d.angle) * c.ring, y: c.at.y + Math.sin(d.angle) * c.ring }
+    addSolid(
+      c.solid,
+      lathe(
+        p,
+        [
+          { z: top, r: neck },
+          { z: top - stem * 0.3, r: neck * 0.9 },
+          { z: top - stem * 0.65, r: neck * 0.8 },
+          { z: top - stem, r: neck },
+          { z: top - stem - head * 0.34, r: bulb * 0.72 },
+          { z: top - stem - head * 0.65, r: bulb },
+          { z: top - stem - head * 0.88, r: bulb * 0.72 },
+          { z: top - len, r: 0 },
+        ],
+        DRIP_SIDES,
+        color,
+      ),
     )
-  })
+  }
 }
 
-// ---- 概念: 金属の光のマーク ----
+// ---- 概念: 金属の幕 ----
 
-/** 外形と、手前へ持ち上げた頂点（apex）を結ぶ面。面ごとに映り込みが変わり、金属の角ばった形に見える（017 の光のマークの3段の塗り分けの代わり） */
-function emblem(solid: Solid, apex: Vec3, outline: Vec3[], color: Rgba) {
-  outline.forEach((a, i) => {
-    for (const v of [apex, a, outline[(i + 1) % outline.length]]) {
-      solid.pos.push(v.x, v.y, v.z)
-      solid.col.push(color.r, color.g, color.b, color.a)
-    }
-  })
-}
+const CURTAIN_IN = 0.6 // 一周して出る時間
+const CURTAIN_HOLD = 0.4 // 止まる時間（残りが、消える時間）
+const FOLDS = 11 // ひだの数
+const FOLD_STEPS = 6 // ひだ1つの分け方
+const CURL = rad(75) // 端がすぼまる長さ（角度）
 
-/** 概念: 1〜5 個の金属の ✦ の板（カメラを向く）が、語のまわりに少しずつずれて現れ、大きくなり、頂点で後ろの光が強くなってから消える */
-function marks(c: Ctx) {
+/**
+ * 概念: 輪の真上に、ひだのある薄い金属の幕。輪の上の1か所から一周して出て、少し止まり、同じ向きにもう一回りしながら、
+ * 出始めた所から順に消える。動いている端は、低くすぼまって内へ巻く
+ */
+function curtain(c: Ctx) {
   const S = c.size
-  const n = 1 + Math.floor(c.rnd(0) * 5)
-  const toWorld = (v: readonly [number, number, number]): Vec3 => ({ x: v[0], y: -v[1], z: v[2] }) // three の座標から
-  const camR = toWorld(c.view.r)
-  const camDown = mul(toWorld(c.view.u), -1) // 形の y は下向き
-  const toCamera = norm(cross(toWorld(c.view.u), camR), mul(c.fwd, -1))
-  for (let i = 0; i < n; i++) {
-    const v = (c.s - i * 0.12) / 0.7
-    if (v <= 0 || v >= 1) continue
-    const peak = 0.35
-    const grow = smooth(v / peak) // 0.6 → 1.4 倍に大きくなる
-    const fall = 1 - smooth((v - peak) / 0.3) // 山のあと、すぐ縮んで消える
-    const size = S * 0.5 * (0.6 + 0.8 * grow) * (0.4 + 0.6 * fall)
-    const p = ground(c, (c.rnd(1, i) - 0.5) * 2.4 * S, (c.rnd(2, i) - 0.5) * 1.6 * S, S * (0.6 + c.rnd(3, i) * 0.8))
-    const a = Math.min(1, v / 0.15) * fall
-    const shine = Math.sin(Math.PI * clamp01((v - 0.05) / 0.5)) ** 2 // 頂点で強くなる後ろの光
-    const power = (0.15 + 0.3 * shine) * Math.min(1, v / 0.15) * (1 - smooth((v - peak) / 0.5))
-    if (power > 0) c.glows.push({ ...p, size: size * (2.4 + 1.6 * shine), color: c.color, power })
-    if (fall < 0.02 || !seen(c, a)) continue
-    const rot = v * 1.2
-    const ax = add(mul(camR, Math.cos(rot)), mul(camDown, Math.sin(rot)))
-    const ay = add(mul(camR, -Math.sin(rot)), mul(camDown, Math.cos(rot)))
-    const outline = figureShape('light', (k) => unit(`${c.seed}|l${i}`, k)).parts[0].pts
-    const apex = add(p, mul(toCamera, 0.25 * size))
-    emblem(c.solid, apex, outline.map(([x, y]) => add(p, add(mul(ax, x * size), mul(ay, y * size)))), paint(c, c.color, a))
+  const leave = CURTAIN_IN + CURTAIN_HOLD
+  const head = TAU * smooth(c.s / CURTAIN_IN) // 出ている所の前の端（出始めからの角度）
+  const tail = TAU * smooth((c.s - leave) / (c.D - leave)) // 後ろの端
+  if (head - tail < 0.02 || !seen(c, 1)) return
+  const end = Math.min(CURL, TAU - (head - tail)) // 端のすぼまる長さ。輪が閉じるにつれて 0（つなぎ目が出ない）
+  const high = Math.max(0.45 * S, c.lift + 0.3 * S) // 浮いている言葉が隠れる高さ
+  const way = c.rnd(0) < 0.5 ? 1 : -1
+  const from = c.rnd(1) * TAU
+  const step = TAU / (FOLDS * FOLD_STEPS)
+  const between = Array.from({ length: FOLDS * FOLD_STEPS + 1 }, (_, i) => i * step).filter((phi) => phi > tail + 1e-3 && phi < head - 1e-3)
+  /** 出始めから phi の所の、幕の縦の1列（裾・真ん中・上） */
+  const column = (phi: number) => {
+    const angle = from + way * phi
+    const rise = end < 1e-3 ? 1 : smooth((head - phi) / end) * smooth((phi - tail) / end)
+    const wave = Math.sin(angle * FOLDS)
+    const color = paint(c, mixRgb({ r: 0, g: 0, b: 0 }, c.color, 0.82 + 0.18 * wave), 1) // 奥へ入るひだは、少し暗く
+    const points = [0.16, 0.13, 0.09].map((swing, row) => {
+      const r = c.ring * (1 + swing * wave - 0.28 * (1 - rise))
+      return { x: c.at.x + Math.cos(angle) * r, y: c.at.y + Math.sin(angle) * r, z: high * rise * (row / 2) }
+    })
+    return { points, color }
+  }
+  const columns = [tail, ...between, head].map(column)
+  const forward = toWorld(c.view.f)
+  // 手前の面から順に並べる（描くと奥行きが書かれ、奥の幕は手前の幕に隠れる。透けて重なると、ひだが読めなくなるため）
+  const depth = (i: number) => (columns[i].points[1].x + columns[i + 1].points[1].x) * forward.x + (columns[i].points[1].y + columns[i + 1].points[1].y) * forward.y
+  const order = Array.from({ length: columns.length - 1 }, (_, i) => i).sort((a, b) => depth(a) - depth(b))
+  for (const i of order) {
+    for (let row = 0; row < 2; row++) {
+      const band = [columns[i], columns[i + 1]].map(({ points, color }): RibbonPoint => {
+        const low = points[row]
+        const up = points[row + 1]
+        return { ...mul(add(low, up), 0.5), h: mul(add(up, mul(low, -1)), 0.5), color }
+      })
+      addSolid(c.solid, ribbon(band))
+    }
   }
 }
 
@@ -567,8 +625,8 @@ const SHAPES: Record<string, (c: Ctx) => void> = {
   場所: town,
   行動: fishes,
   もの: ripples,
-  性質: prism,
-  概念: marks,
+  性質: melt,
+  概念: curtain,
 }
 
 /** 時刻 t（秒。出し始めから）の、カテゴリの演出の立体と光。始まる前・終わったあと・無いカテゴリは空 */
