@@ -262,7 +262,7 @@ function App() {
 
   return (
     <LumenContext.Provider value={lumen}>
-      <main className="app" style={nextVars}>
+      <main className={debugOpen ? 'app debug-open' : 'app'} style={nextVars}>
         <Backdrop stage={stage} size={size} ratio={keepRatio} area={cutArea} grid={lumen.grid} />
         {(idea.screen === 'net' || (idea.screen === 'result' && idea.resultMode === 'net')) && (
           <NetView idea={idea} size={size} colorsKey={colorsKey} hint={hint} onHint={setHint} leaving={leaving} />

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Stage } from '../stage'
 
 type Props = {
@@ -14,6 +14,9 @@ type Props = {
 // 「>」の2本の線。高さ 1・幅 0.5 で、中心が原点（大きさは CSS の scale で付ける。線の太さは画面の px のまま）
 const CHEVRON = '-0.25,-0.5 0.25,0 -0.25,0.5'
 
+// 着いてからこの時間（ms）は押せない。画面がすぐ切り替わるとき（動きを減らす設定）、2回押しの2回目が次の画面の「>」に当たるのを防ぐ
+const GUARD_MS = 400
+
 /**
  * 次の段階へ進む矢印「>」（022）。画面の右端・上下のまん中に置く。見た目と数は design/base.css と tuning.json の next。
  * 進めないときも押せるままにして（aria-disabled）、押したときだけ理由を下に出す。進めるようになったら、理由は消える
@@ -22,11 +25,21 @@ export function StageNext({ to, label, blocked = false, busy = false, reason = n
   const [asked, setAsked] = useState(false) // 「理由を出す」の印（進めないのに押した）
   if (asked && !blocked) setAsked(false) // また進めなくなっても、押すまで出さない
 
+  // 押せるようになる時刻。行き先が決まる（変わる）たびに数え直す。数え始める前は押せない
+  const readyAt = useRef(Number.POSITIVE_INFINITY)
+  useEffect(() => {
+    readyAt.current = performance.now() + GUARD_MS
+  }, [to])
+
   const onClick = () => {
-    if (busy) return
+    if (busy || performance.now() < readyAt.current) return
     if (!blocked) onGo()
     else if (reason) setAsked(true)
   }
+
+  // 下の文は、「、」「。」の後ろでだけ折れるように、区切りごとに分ける（base.css で inline-block）
+  const text = note ?? (asked && blocked ? reason : null)
+  const phrases = text ? (text.match(/[^、。]+[、。]?/g) ?? [text]) : []
 
   return (
     <>
@@ -40,7 +53,9 @@ export function StageNext({ to, label, blocked = false, busy = false, reason = n
       </button>
       {/* 読み上げられるように、文が無いときも置いておく */}
       <p className={note ? 'stage-next-text' : 'stage-next-text bad'} role="status">
-        {note ?? (asked && blocked ? reason : null)}
+        {phrases.map((phrase, i) => (
+          <span key={i}>{phrase}</span>
+        ))}
       </p>
     </>
   )

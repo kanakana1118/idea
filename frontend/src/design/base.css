@@ -252,7 +252,7 @@
 :root .stage-next {
   position: fixed;
   top: calc(50% - var(--next-hit-h) / 2);
-  right: var(--next-edge);
+  right: calc(var(--next-edge) + var(--next-shift, 0px));
   z-index: 20;
   width: var(--next-hit-w);
   height: var(--next-hit-h);
@@ -337,7 +337,7 @@
 :root .stage-next-text {
   position: fixed;
   top: calc(50% + var(--next-hit-h) / 2 + 4px);
-  right: calc(var(--next-edge) + 4px);
+  right: calc(var(--next-edge) + 4px + var(--next-shift, 0px));
   z-index: 20;
   max-width: 180px;
   margin: 0;
@@ -350,6 +350,17 @@
 
 :root .stage-next-text.bad {
   color: var(--bad);
+}
+
+/* 折るのは「、」「。」の後ろだけ（StageNext.tsx が区切りごとに span にする） */
+:root .stage-next-text span {
+  display: inline-block;
+}
+
+/* デバッグ画面を開いている間は、矢印と下の文を、その左へずらす（つまみを回しながら見るため）。
+   352px ＝ デバッグ画面の幅 340px ＋ 右の余白 12px（index.css の .debug-panel） */
+:root .app.debug-open {
+  --next-shift: 352px;
 }
 
 @media (prefers-reduced-motion: reduce) {
