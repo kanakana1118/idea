@@ -6,6 +6,7 @@
 :root {
   /* 全部の段階で同じ値 */
   --font-body: 'Hiragino Mincho ProN', 'Yu Mincho', 'YuMincho', 'Noto Serif JP', serif; /* 書体（全部の文字。OS の明朝体）。gl/text.ts の FONT_FAMILY と同じ並びにする */
+  --weight-strong: 400; /* 強調していた文字（見出し・現在地など）の太さ。今は太字を使わない。gl/text.ts の STRONG_WEIGHT と同じ値にする */
   --dur-stage: 600ms; /* 画面モードが変わるときの色と丸みの移り変わり。motion.ts の STAGE_MS と同じ値にする */
   --dur-ripple: 600ms; /* 言葉を押したときの波紋。motion.ts の RIPPLE_MS と同じ値にする */
   color-scheme: dark;
@@ -29,6 +30,8 @@
   --md-sys-color-scrim: #000;
   --md-ref-typeface-brand: var(--font-body);
   --md-ref-typeface-plain: var(--font-body);
+  --md-ref-typeface-weight-medium: var(--weight-strong); /* 部品の文字も太くしない */
+  --md-ref-typeface-weight-bold: var(--weight-strong);
   /* 角の丸み（Material Web の部品の中。完成は角を切れないので 0。段階は M3 に合わせる） */
   --md-sys-shape-corner-full: var(--radius-md);
   --md-sys-shape-corner-extra-small: min(var(--radius-panel-md), 4px);
@@ -145,12 +148,19 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-body);
+  letter-spacing: var(--tracking, 0%); /* 字間。App.tsx が <html> に入れる（デバッグ画面で変えられる） */
 }
 
 button,
 input {
   font: inherit;
   color: inherit;
+  letter-spacing: inherit; /* ブラウザが既定で normal に切るため */
+}
+
+/* 見出しなどの、ブラウザの既定の太字を消す */
+:is(h1, h2, h3, h4, strong, b, th) {
+  font-weight: var(--weight-strong);
 }
 
 button {
@@ -197,7 +207,7 @@ input:focus-visible {
 .title {
   margin: 0;
   font-size: 18px;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .status {
@@ -656,7 +666,7 @@ md-assist-chip {
 
 .pick-list li.now .pick-word {
   color: var(--current);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .pick-remove {
@@ -777,7 +787,7 @@ md-assist-chip {
 .side-panel h2 {
   margin: 0;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   color: var(--accent-text);
 }
 
@@ -1045,7 +1055,7 @@ button.shelf-bottle md-focus-ring {
 .shelf-tooltip .tip-title {
   margin: 0 0 8px;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .shelf-tooltip .tip-date {
@@ -1188,6 +1198,7 @@ md-dialog.bottle-dialog {
   flex-direction: column;
   font-size: 12px;
   border: 1px solid var(--line-faint);
+  letter-spacing: normal; /* 字間を効かせない（つまみを動かしている間に、つまみの場所がずれないように） */
 }
 
 .debug-panel header,

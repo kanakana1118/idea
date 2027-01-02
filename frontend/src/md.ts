@@ -19,3 +19,21 @@ import '@material/web/slider/slider.js'
 import '@material/web/tabs/secondary-tab.js'
 import '@material/web/tabs/tabs.js'
 import '@material/web/textfield/outlined-text-field.js'
+
+// 部品の中の button は、ブラウザの既定で字間が normal に切られる（影の DOM の中には index.css が届かない）。
+// 文字の出る部品の見た目の定義に1行足して、外の字間（--tracking）を引き継がせる。部品が画面に出る前（読み込んだ直後）に足す
+const inheritSpacing = new CSSStyleSheet()
+inheritSpacing.replaceSync('button { letter-spacing: inherit; }')
+for (const tag of [
+  'md-filled-button',
+  'md-filled-tonal-button',
+  'md-outlined-button',
+  'md-text-button',
+  'md-assist-chip',
+  'md-filter-chip',
+  'md-suggestion-chip',
+  'md-secondary-tab',
+]) {
+  const part = customElements.get(tag) as unknown as { elementStyles: unknown[] }
+  part.elementStyles = [...part.elementStyles, inheritSpacing]
+}

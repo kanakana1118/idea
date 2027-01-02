@@ -122,7 +122,7 @@
   margin-right: 24px; /* 右上の赤いひし形をよける */
   font-family: var(--font-display);
   font-size: 15px;
-  letter-spacing: 0.04em;
+  letter-spacing: calc(0.04em + var(--tracking, 0%));
 }
 
 /* 言葉の途中では折り返さない（「・」の次で折る） */
@@ -138,7 +138,7 @@
 }
 
 :root .specimen-date {
-  letter-spacing: 0.1em;
+  letter-spacing: calc(0.1em + var(--tracking, 0%));
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -47,7 +47,7 @@
 
 ### 色（`index.css` の `:root`。画面モードの変数から引く）
 
-`--md-sys-color-primary` ← `--accent-text`、`on-primary` ← `--bg`、`surface`・`surface-container`・`surface-container-high` ← `--panel`、`on-surface` ← `--text`、`on-surface-variant` ← `--trail`、`outline`・`outline-variant` ← `--line-faint`、`secondary-container` ← `--accent` を `--panel` に 18% 混ぜた色（`surface-container-highest` は対応づけない。`md-slider` の溝の色なので、`--panel` にすると溝が見えなくなる。017 の一人称の切り替えボタン（filled tonal の toggle）の、選んでいないときの地だけ、`--md-filled-tonal-icon-button-unselected-container-color` に `--panel` を当てる）、`on-secondary-container` ← `--text`、`scrim` ← 黒。フォントは `--md-ref-typeface-brand`・`plain` ← `--font-body`（OS の明朝体）
+`--md-sys-color-primary` ← `--accent-text`、`on-primary` ← `--bg`、`surface`・`surface-container`・`surface-container-high` ← `--panel`、`on-surface` ← `--text`、`on-surface-variant` ← `--trail`、`outline`・`outline-variant` ← `--line-faint`、`secondary-container` ← `--accent` を `--panel` に 18% 混ぜた色（`surface-container-highest` は対応づけない。`md-slider` の溝の色なので、`--panel` にすると溝が見えなくなる。017 の一人称の切り替えボタン（filled tonal の toggle）の、選んでいないときの地だけ、`--md-filled-tonal-icon-button-unselected-container-color` に `--panel` を当てる）、`on-secondary-container` ← `--text`、`scrim` ← 黒。フォントは `--md-ref-typeface-brand`・`plain` ← `--font-body`（OS の明朝体）。太さは `--md-ref-typeface-weight-medium`・`bold` ← `--weight-strong`（400。太字は使わない）。字間は、ボタン・チップ・タブが中の `button` で切ってしまうので、`md.ts` で親から引き継がせる（この種類の部品を増やしたら、`md.ts` の並びに足す）
 
 ### 角の丸み（4つの画面モードの「丸 → 角」を、M3 の段階に合わせる）
 

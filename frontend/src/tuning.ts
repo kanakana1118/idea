@@ -72,7 +72,7 @@ export type FirstTuning = {
 export type Tuning = {
   net: { branches: number; randomRates: number[]; nearScore: number }
   line: { length: number; widthMethod: WidthMethod; widthMin: number; widthMax: number }
-  text: { labelMode: LabelMode; startFont: number; wordFont: number }
+  text: { labelMode: LabelMode; startFont: number; wordFont: number; uiSpacing: number; wordSpacing: number } // uiSpacing・wordSpacing は字間（em）
   camera: { minScale: number; maxScale: number }
   cut: { gap: number; maxScale: number; dotAlpha: number; hoverAlpha: number; boneAlpha: number }
   attr: AttrTuning
@@ -148,6 +148,8 @@ export const TUNING_FIELDS: Field[] = [
   { kind: 'choice', group: '文字とカメラ', path: ['text', 'labelMode'], label: '文字の間引き方式', options: [['step', 'N個に1個'], ['free', '重ならないものだけ'], ['all', '全部表示']], now: true },
   num('文字とカメラ', ['text', 'startFont'], '始まりの言葉のフォント（px）', 8, 48, 1),
   num('文字とカメラ', ['text', 'wordFont'], '言葉のフォント（px）', 8, 40, 1),
+  num('文字とカメラ', ['text', 'uiSpacing'], '字間（画面の文字。em）', 0, 0.3, 0.01),
+  num('文字とカメラ', ['text', 'wordSpacing'], '字間（網・星座の言葉。em）', 0, 0.3, 0.01),
   num('文字とカメラ', ['camera', 'minScale'], 'ズームの最小', 0.01, 0.9, 0.01),
   num('文字とカメラ', ['camera', 'maxScale'], 'ズームの最大', 1, 8, 0.1),
   num('削る', ['cut', 'gap'], '文字どうしの隙間（px）', 0, 30, 1),
@@ -277,6 +279,14 @@ export function cleanTuning(raw: unknown, fallback: Tuning = FILE): Tuning {
 
 /** ファイル（tuning.json）の値。ブラウザで読み直すと、いつもここから始まる */
 export const FILE_TUNING: Tuning = cleanTuning(tuningJson)
+
+// ---- 字間 → CSS ----
+
+/**
+ * 画面の文字の字間（em）を、CSS の変数 --tracking の値にする。% にするのは、em だと、指定した所（body）で px に直ってから子に引き継がれ、
+ * 大きい字にも小さい字にも同じ px が付くため。% は、それぞれの字の大きさに対する割合のまま引き継がれる
+ */
+export const trackingCss = (uiSpacing: number): string => `${Math.round(uiSpacing * 1000) / 10}%`
 
 // ---- 色 → CSS ----
 

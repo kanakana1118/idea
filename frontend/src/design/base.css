@@ -108,7 +108,7 @@
 :root .stage-rail-name {
   margin: 0 8px;
   font-size: 12px;
-  letter-spacing: 0.14em;
+  letter-spacing: calc(0.14em + var(--tracking, 0%));
   white-space: nowrap;
 }
 
@@ -182,18 +182,18 @@
 /* ---- C3 書体（全部の文字が明朝体。18px 以上の見出し・題は --font-display と字間 0.04em） ---- */
 :root :is(.start h1, .top .title, .results-head h1) {
   font-family: var(--font-display);
-  letter-spacing: 0.04em;
+  letter-spacing: calc(0.04em + var(--tracking, 0%));
 }
 
 :root md-dialog [slot='headline'] {
   font-family: var(--font-display);
-  letter-spacing: 0.04em;
+  letter-spacing: calc(0.04em + var(--tracking, 0%));
 }
 
 :root :is(.side-panel h2, .candidates-label, .filter-label) {
   font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
+  font-weight: var(--weight-strong);
+  letter-spacing: calc(0.14em + var(--tracking, 0%));
   color: color-mix(in srgb, var(--text) 70%, transparent);
 }
 

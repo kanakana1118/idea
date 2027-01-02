@@ -13,6 +13,7 @@ type Props = {
   level: number
   levels: number
   busy: boolean
+  spacing: number // 画面の文字の字間（em。調合の円の名前の置き場所に使う）
   onChange: (index: number, value: string) => void
   onAdd: () => void
   onRemove: (index: number) => void
@@ -193,7 +194,7 @@ export function Prep(p: Props) {
 
   return (
     <section className="start start-lumen">
-      <PrepDial inputs={p.inputs} homeIndex={p.homeIndex} level={p.level} ratio={ratioOf(p.filterCount)} busy={p.busy} onHome={p.onHome} />
+      <PrepDial inputs={p.inputs} homeIndex={p.homeIndex} level={p.level} ratio={ratioOf(p.filterCount)} busy={p.busy} spacing={p.spacing} onHome={p.onHome} />
       <div className="prep-form">{body}</div>
     </section>
   )

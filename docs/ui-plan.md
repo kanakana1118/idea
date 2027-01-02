@@ -31,7 +31,7 @@
 ## 2. 共通の決まり（全部の段で守る）
 
 - **描画は Three.js**（WebGL＝ブラウザで GPU を使って描く仕組み、の上で 3D を描くライブラリ）。網・星座・小瓶・一人称視点を、全部その上で描く（2026-11-23 に決めた）。三人称は真上から見るカメラ、一人称は奥行きのあるカメラにして、同じ場面を見る向きを変える案
-  - 決めた（2026-11-23。007）: React との組み方は**素の three**（@react-three/fiber は使わない）。日本語の文字は**言葉ごとに Canvas で作った文字の絵を板に貼る**（フォントは、2027-01-02 に、一旦、全部の文字を OS の明朝体にそろえた。並びを書くのは `index.css` の `--font-body` と `gl/text.ts` の `FONT_FAMILY` の2か所で、同じにする。替えるときは2人で決める）。入れたのは `three@0.187.0`・`@types/three@0.187.0` だけ（太い線は three 同梱の `three/addons/lines/`）。[specs/007-threejs.md](specs/007-threejs.md)
+  - 決めた（2026-11-23。007）: React との組み方は**素の three**（@react-three/fiber は使わない）。日本語の文字は**言葉ごとに Canvas で作った文字の絵を板に貼る**（フォントは、2027-01-02 に、一旦、全部の文字を OS の明朝体にそろえた。並びを書くのは `index.css` の `--font-body` と `gl/text.ts` の `FONT_FAMILY` の2か所で、同じにする。替えるときは2人で決める。字間は `tuning.json` の `text.uiSpacing`（画面の文字）・`wordSpacing`（網・星座の言葉）で、デバッグ画面で変えられる。太字は使わない。強調していた文字の太さは `index.css` の `--weight-strong` と `gl/text.ts` の `STRONG_WEIGHT`（どちらも 400。同じにする））。入れたのは `three@0.187.0`・`@types/three@0.187.0` だけ（太い線は three 同梱の `three/addons/lines/`）。[specs/007-threejs.md](specs/007-threejs.md)
   - 016 から、画面部品（ボタン・窓・タブなど）に Material Web（`@material/web`）を使う（016 は、016 で作る・触る所だけ。**021 で全画面に広げた**。2026-11-29）。見た目と操作の決まりは Material Design 3 のガイドライン（要点は [material-design.md](material-design.md)）。角の丸みは M3 の段階に合わせ、完成は角を切る。形・色の描き方は、2.5D（光は左上・明るい／中／暗いの3段の塗り分け）にそろえる
   - 入れるライブラリと版は、それを入れる段の仕様書に一覧で書く。それ以外のライブラリは、今までどおり指示なしに入れない
 - **計算と描画を分ける**: 配置・線の太さ・カメラ・色の変換・間引きの計算は `layout.ts` などの純粋な関数（入力が同じなら、いつも同じ答えを返す関数）に置く。Three.js の部品は描くだけにする（今の `components/` の分け方を守る）

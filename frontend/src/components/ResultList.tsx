@@ -118,6 +118,7 @@ export function ResultList({ results, tuning, size, colorsKey, onOpen, onBack, m
   const look = useMemo(() => glLook(tuning.look, lumen, 'done'), [tuning.look, lumen])
   const gloss = lumen.gloss // 瓶の照り
   const settle = lumen.settle > 0 // 粒を積む置き方
+  const { wordSpacing } = tuning.text // 星座の言葉の字間
   useEffect(() => {
     if (!results || results.length === 0) return
     let cancelled = false
@@ -132,14 +133,14 @@ export function ResultList({ results, tuning, size, colorsKey, onOpen, onBack, m
         gloss,
       )
       if (v) setBottles(new Map(results.map((r, i) => [r.id, v[i]])))
-      const urls = renderThumbs(results.map((r) => thumbScene({ picks: r.picks, startWords: r.start_words, words: r.words, dotAlpha: cut.dotAlpha })), look)
+      const urls = renderThumbs(results.map((r) => thumbScene({ picks: r.picks, startWords: r.start_words, words: r.words, dotAlpha: cut.dotAlpha, spacing: wordSpacing })), look)
       if (urls) setStars(new Map(results.map((r, i) => [r.id, urls[i]])))
     })
     return () => {
       cancelled = true
       stop()
     }
-  }, [results, attr, effect, vial, cut.dotAlpha, look, colorsKey, gloss, settle])
+  }, [results, attr, effect, vial, cut.dotAlpha, wordSpacing, look, colorsKey, gloss, settle])
 
   useEffect(() => {
     if (!hover) return

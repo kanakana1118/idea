@@ -107,11 +107,11 @@ export function shortName(word: string): string {
   return chars.length > NAME_MAX ? chars.slice(0, NAME_MAX).join('') + '…' : word
 }
 
-/** 名前の幅の見積もり（全角は 1em、半角は 0.6em。太字は 5% 増し） */
-function textWidth(s: string, size: number, bold: boolean): number {
+/** 名前の幅の見積もり（全角は 1em、半角は 0.6em。1字ごとに字間 spacing（em）を足す） */
+function textWidth(s: string, size: number, spacing: number): number {
   let w = 0
-  for (const ch of s) w += (ch.codePointAt(0) ?? 0) > 0x2e7f ? size : size * 0.6
-  return w * (bold ? 1.05 : 1)
+  for (const ch of s) w += ((ch.codePointAt(0) ?? 0) > 0x2e7f ? size : size * 0.6) + size * spacing
+  return w
 }
 
 export type Anchor = 'start' | 'middle' | 'end'
@@ -139,14 +139,14 @@ export type DialShape = {
 }
 
 /** 名前の置き場所: 上半分は点の上・下半分は点の下。左右は外向きを先に、輪（目盛り）にかかるなら、まん中・内向きの順 */
-function placeName(pt: Pt, name: string, size: number, bold: boolean): { x: number; y: number; anchor: Anchor } {
+function placeName(pt: Pt, name: string, size: number, spacing: number): { x: number; y: number; anchor: Anchor } {
   const above = pt.y < CENTER - 1 // 真上の点も、上半分
   const ascent = size * 0.85
   const y = above ? pt.y - NAME_GAP - size * 0.2 : pt.y + NAME_GAP + ascent
   const outerY = above ? y - ascent : y + size * 0.2 // 文字の、中心からいちばん遠い端
   const dy = outerY - CENTER
   const chord = Math.sqrt(Math.max(0, TICK_RADIUS * TICK_RADIUS - dy * dy)) - NAME_PAD // この高さで、輪の中に収まる半幅
-  const w = textWidth(name, size, bold)
+  const w = textWidth(name, size, spacing)
   const right = pt.x > CENTER + 1
   const left = pt.x < CENTER - 1
   const outward: Anchor = right ? 'start' : left ? 'end' : 'middle'
@@ -161,9 +161,9 @@ function placeName(pt: Pt, name: string, size: number, bold: boolean): { x: numb
 
 /**
  * 円の中身: 言葉の入っている欄は点（歩き始める言葉は大きい点）・名前・線・小枝、空の欄は小さな輪。
- * 欄 i の場所は、半径 150 の、真上から時計回りに 72° おき。欄の数が 5 未満なら、ある欄のぶんだけ
+ * 欄 i の場所は、半径 150 の、真上から時計回りに 72° おき。欄の数が 5 未満なら、ある欄のぶんだけ。spacing は画面の文字の字間（em。名前の幅の見積もりに使う）
  */
-export function dialShape(inputs: string[], homeIndex: number, level: number): DialShape {
+export function dialShape(inputs: string[], homeIndex: number, level: number, spacing: number): DialShape {
   const words: DialWord[] = []
   const empties: DialEmpty[] = []
   const count = Math.min(inputs.length, 5)
@@ -178,7 +178,7 @@ export function dialShape(inputs: string[], homeIndex: number, level: number): D
     const home = i === homeIndex
     const size = home ? HOME_NAME_SIZE : NAME_SIZE
     const name = shortName(word)
-    const at = placeName(pt, name, size, home)
+    const at = placeName(pt, name, size, spacing)
     words.push({
       index: i,
       deg,

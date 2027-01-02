@@ -30,7 +30,7 @@ import { LumenContext } from './lumen'
 import { LEAVE_MS, reducedMotion, STAGE_MS } from './motion'
 import { runWipe, trackWipeOrigin } from './wipe'
 import { refineMix, stageOf } from './stage'
-import { COLOR_STYLE_ID, FILE_TUNING, stageCss, type Tuning } from './tuning'
+import { COLOR_STYLE_ID, FILE_TUNING, stageCss, trackingCss, type Tuning } from './tuning'
 import {
   LEVEL_COUNT,
   MAX_MEMO,
@@ -139,6 +139,11 @@ function App() {
   useEffect(() => {
     document.documentElement.dataset.tag = tuning.look.tag
   }, [tuning.look.tag])
+
+  // 画面の文字の字間（デバッグ画面の「文字とカメラ」）: <html> の --tracking。CSS が letter-spacing に使う
+  useLayoutEffect(() => {
+    document.documentElement.style.setProperty('--tracking', trackingCss(tuning.text.uiSpacing))
+  }, [tuning.text.uiSpacing])
 
   // lumen の数。部品は useLumen() で受け取る
   const lumen = tuning.lumen
@@ -338,6 +343,7 @@ function App() {
             level={idea.level}
             levels={LEVEL_COUNT}
             busy={idea.busy}
+            spacing={tuning.text.uiSpacing}
             onChange={idea.setInput}
             onAdd={idea.addInput}
             onRemove={idea.removeInput}
@@ -427,6 +433,7 @@ function App() {
                   right={PANEL_W}
                   startFont={tuning.text.startFont}
                   wordFont={tuning.text.wordFont}
+                  wordSpacing={tuning.text.wordSpacing}
                   cutTuning={tuning.cut}
                   minScale={tuning.camera.minScale}
                   colorsKey={colorsKey}
@@ -482,6 +489,7 @@ function App() {
             right={nextW}
             startFont={tuning.text.startFont}
             wordFont={tuning.text.wordFont}
+            wordSpacing={tuning.text.wordSpacing}
             cutTuning={tuning.cut}
             minScale={tuning.camera.minScale}
             colorsKey={colorsKey}

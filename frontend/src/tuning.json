@@ -13,7 +13,9 @@
   "text": {
     "labelMode": "all",
     "startFont": 21,
-    "wordFont": 23
+    "wordFont": 23,
+    "uiSpacing": 0.05,
+    "wordSpacing": 0.05
   },
   "camera": {
     "minScale": 0.05,

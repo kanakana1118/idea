@@ -65,6 +65,7 @@ type Props = {
   right: number // 右に空ける幅（px。右の欄か、進む矢印）。星座は、その左に収める
   startFont: number // 文字の大きさ（px）
   wordFont: number
+  wordSpacing: number // 言葉の字間（em）
   cutTuning: Tuning['cut']
   minScale: number // 星座を縮められる下限（camera.minScale）
   colorsKey: string // 色を変えたら変わる値（変わったら描き直す）
@@ -170,6 +171,7 @@ export function CutView({
   right,
   startFont,
   wordFont,
+  wordSpacing,
   cutTuning,
   minScale,
   colorsKey,
@@ -200,7 +202,7 @@ export function CutView({
   const places = useMemo(() => {
     const startSet = new Set(starts)
     const area = { w: Math.max(1, size.w - left - right), h: Math.max(1, size.h - CUT_TOP - CUT_BOTTOM) }
-    const items = targets.map((p) => ({ word: p.word, x: p.x, y: p.y, font: startSet.has(p.word) ? startFont : wordFont }))
+    const items = targets.map((p) => ({ word: p.word, x: p.x, y: p.y, font: startSet.has(p.word) ? startFont : wordFont, spacing: wordSpacing }))
     const { to, from } = cutLayoutFrom(items, area, { gap, maxScale, minScale })
     // x, y は押し広げたあとの位置。fx, fy は押し広げる前（入るときの動きの始まり）
     const map = new Map<string, Point & { fx: number; fy: number; font: number; start: boolean }>()
@@ -215,7 +217,7 @@ export function CutView({
       })
     })
     return map
-  }, [targets, starts, size, left, right, startFont, wordFont, gap, maxScale, minScale])
+  }, [targets, starts, size, left, right, startFont, wordFont, wordSpacing, gap, maxScale, minScale])
 
   // 押し広げたあとの位置
   const finalPos = useCallback<Pos>((word) => places.get(word), [places])
@@ -225,10 +227,10 @@ export function CutView({
       const pl = places.get(word)
       const q = pos(word)
       if (!pl || !q) return undefined
-      const end: EtchEnd = cutSet.has(word) ? ETCH_RING_END : etchTextEnd(word, pl.font)
+      const end: EtchEnd = cutSet.has(word) ? ETCH_RING_END : etchTextEnd(word, pl.font, wordSpacing)
       return { x: q.x, y: q.y, end }
     },
-    [places, cutSet],
+    [places, cutSet, wordSpacing],
   )
   const etchStatic = useMemo(() => (etch ? etchLines(picks, etchAt(finalPos), cutSet) : null), [etch, picks, etchAt, finalPos, cutSet])
 
@@ -284,13 +286,14 @@ export function CutView({
         const pl = places.get(p.word)
         const at = pos(p.word)
         if (!pl || !at) continue
-        const box = wordSize(p.word, pl.font)
+        const box = wordSize(p.word, pl.font, wordSpacing)
         // glowK は、にじみの強さ。1 未満は、地の色へ寄せて薄くする（にじみは、濃さを持たず普通に重ねる層なので、色で薄くする）
         const label = (alpha: number, glowK: number): LabelDraw => {
           const g = glowK > SWAP_MIN ? (glows.get(p.word) ?? null) : null
           return {
             text: p.word,
             font: pl.font,
+            spacing: wordSpacing,
             bold: pl.start,
             color: 'text',
             alpha: alpha * fade,
@@ -304,7 +307,7 @@ export function CutView({
         if (!cutSet.has(p.word)) {
           if (!sw) labels.push(label(1, 1))
           hits.push({ text: p.word, x: at.x, y: at.y, w: box.w, h: box.h })
-          if (favorites.has(p.word)) tags.push(labelTag({ text: p.word, font: pl.font, sx: at.x, sy: at.y, alpha: fade }))
+          if (favorites.has(p.word)) tags.push(labelTag({ text: p.word, font: pl.font, spacing: wordSpacing, sx: at.x, sy: at.y, alpha: fade }))
         } else {
           if (!sw && !(etch && hoverWord === p.word)) dots.push(dot) // 線刻は、文字を出すとき、輪を重ねない
           if (favorites.has(p.word)) tags.push(dotTag(dot))
@@ -323,7 +326,7 @@ export function CutView({
       }
       return { labels, dots, hits, tags }
     },
-    [targets, places, cutSet, hoverWord, dotAlpha, hoverAlpha, favorites, glows, etch],
+    [targets, places, cutSet, hoverWord, dotAlpha, hoverAlpha, favorites, glows, etch, wordSpacing],
   )
   const words = useMemo(() => buildWords(finalPos, 1), [buildWords, finalPos])
 
@@ -331,12 +334,12 @@ export function CutView({
   const ringAt = useCallback(
     (word: string, at: Point): CSSProperties => {
       const pl = places.get(word)
-      const box = !pl ? { w: 0, h: 0 } : cutSet.has(word) ? { w: HINT_DOT, h: HINT_DOT } : wordSize(word, pl.font)
+      const box = !pl ? { w: 0, h: 0 } : cutSet.has(word) ? { w: HINT_DOT, h: HINT_DOT } : wordSize(word, pl.font, wordSpacing)
       const w = box.w + HINT_PAD * 2
       const h = box.h + HINT_PAD * 2
       return { left: at.x - w / 2, top: at.y - h / 2, width: w, height: h }
     },
-    [places, cutSet],
+    [places, cutSet, wordSpacing],
   )
   const hintWord = etch && onToggle && hint && places.has(hint) ? hint : null
   const hintAt = hintWord !== null ? places.get(hintWord) : undefined

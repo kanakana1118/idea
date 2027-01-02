@@ -13,7 +13,7 @@
   font-size: 40px;
   font-weight: 400;
   line-height: 1.1;
-  letter-spacing: 0.04em;
+  letter-spacing: calc(0.04em + var(--tracking, 0%));
 }
 
 :root .cut-list .cut-max {
@@ -54,7 +54,7 @@
 :root .count-over {
   margin-left: 2px;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--weight-strong);
   color: var(--bad);
 }
 
