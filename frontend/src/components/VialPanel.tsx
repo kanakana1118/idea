@@ -10,7 +10,7 @@ import { BOTTLE_LABEL, vialScene, type VialItem } from '../vial'
 type Props = {
   result: WorkResult
   items: VialItem[] // 残した語（選んだ順）と属性
-  startWords?: string[] // 始まりの言葉（lumen の標本の札に出す。classic は使わない）
+  startWords?: string[] // 始まりの言葉（標本の札に出す）
   tuning: Tuning
   colorsKey: string // 色を変えたら変わる値（変わったら絵を描き直す）
   busy: boolean // PNG を作っている間
@@ -27,8 +27,8 @@ export function VialPanel({ result, items, startWords = [], tuning, colorsKey, b
   const { attr, effect, vial } = tuning
   const label = BOTTLE_LABEL[result.bottle]
   const lumen = useLumen()
-  const gloss = lumen?.gloss ?? 0 // lumen の瓶の照り（classic は 0＝今の絵）
-  const settle = (lumen?.settle ?? 0) > 0 // lumen の粒を積む置き方（classic は false＝今の絵）
+  const gloss = lumen.gloss // 瓶の照り
+  const settle = lumen.settle > 0 // 粒を積む置き方
 
   useEffect(() => {
     let cancelled = false
@@ -47,24 +47,20 @@ export function VialPanel({ result, items, startWords = [], tuning, colorsKey, b
   return (
     <aside className="side-panel right panel vial-panel" aria-label="小瓶と書き出し">
       {src ? <img src={src} width={W} height={W * 1.5} alt={`${result.words.join('・')}の小瓶（${label}）`} /> : <span className="vial-blank" style={{ width: W, height: W * 1.5 }} />}
-      {lumen ? (
-        // 標本の札（D4）: 始まりの言葉・日付・瓶の名前（瓶の名前はここだけに出す）。右上に赤いひし形
-        <div className="specimen" aria-label="標本の札">
-          <span className="specimen-mark" aria-hidden="true" />
-          <p className="specimen-title">
-            {startWords.map((w, i) => (
-              <span key={i} className="specimen-word">
-                {w}
-                {i < startWords.length - 1 ? '・' : ''}
-              </span>
-            ))}
-          </p>
-          <p className="specimen-date">{formatDate(result.created_at)}</p>
-          <p className="specimen-bottle">{label}</p>
-        </div>
-      ) : (
-        <p className="vial-name">{label}</p>
-      )}
+      {/* 標本の札（D4）: 始まりの言葉・日付・瓶の名前（瓶の名前はここだけに出す）。右上に赤いひし形 */}
+      <div className="specimen" aria-label="標本の札">
+        <span className="specimen-mark" aria-hidden="true" />
+        <p className="specimen-title">
+          {startWords.map((w, i) => (
+            <span key={i} className="specimen-word">
+              {w}
+              {i < startWords.length - 1 ? '・' : ''}
+            </span>
+          ))}
+        </p>
+        <p className="specimen-date">{formatDate(result.created_at)}</p>
+        <p className="specimen-bottle">{label}</p>
+      </div>
       <md-filled-tonal-button disabled={busy} onClick={onSave}>
         <md-icon slot="icon">
           <DownloadIcon />

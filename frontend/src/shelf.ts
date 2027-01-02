@@ -1,5 +1,6 @@
 // 棚の計算（016）。純粋な関数だけ（状態も DOM も触らない。入力が同じなら、いつも同じ答え）。
 // 棚は、穴（一点透視で奥行きを描いた、瓶が立つ窪み）を段ごとに並べ、穴の下の板に始まりの言葉を書く。段の左右の端に飾りを置く。
+import { bottleBounds, bottleShape, type Bottle } from './bottles'
 import { DECOR_CATEGORIES, type DecorCategory } from './decor'
 import type { Pt } from './facets'
 
@@ -7,6 +8,8 @@ import type { Pt } from './facets'
 export type ShelfTuning = {
   depth: number // 穴の奥行き（口に対する、奥の壁の縮み）
   sideW: number // 左右の飾りの場所の幅（px）
+  placeDeg: number // 作った瓶を置くときの傾き（度。0＝揺れない。022）
+  placeMs: number // 置くときの揺れの長さ（ms。022）
 }
 
 export const HOLE_W = 152 // 穴1つの大きさ（px）
@@ -81,6 +84,29 @@ export function pickDecor(row: number, rand: () => number): DecorPick {
   }
   const left = take()
   return { category: cat.id, left, right: take() }
+}
+
+const FOOT_BAND = 0.04 // 足とみなす高さ（いちばん下の点から、瓶の高さの何割以内か）
+const FOOT_MIN = 0.2 // 足の幅の下限（絵の幅に対する割合）。底の丸い瓶は、ここまで広げる
+
+/**
+ * 瓶の足（022 の置くときの揺れの軸）。left・right は底の左端・右端の x（絵の幅に対する割合 0〜1）、
+ * bottom は床の高さ＝瓶のいちばん下の y（絵の高さに対する割合）。瓶の絵は、単位の座標の 幅 2・高さ 3 がそのまま絵の全体（gl/vial.ts の vialDrawList）
+ */
+export function bottleFeet(bottle: Bottle): { left: number; right: number; bottom: number } {
+  const [, y0, , y1] = bottleBounds(bottle)
+  const xs = bottleShape(bottle)
+    .outer.flat()
+    .filter(([, y]) => y >= y1 - (y1 - y0) * FOOT_BAND)
+    .map(([x]) => x / 2)
+  let left = Math.min(...xs)
+  let right = Math.max(...xs)
+  if (right - left < FOOT_MIN) {
+    const center = (left + right) / 2
+    left = center - FOOT_MIN / 2
+    right = center + FOOT_MIN / 2
+  }
+  return { left, right, bottom: y1 / 3 }
 }
 
 export type Rect = { x: number; y: number; w: number; h: number }

@@ -55,11 +55,11 @@
   },
   "shelf": {
     "depth": 0.18,
-    "sideW": 176
+    "sideW": 176,
+    "placeDeg": 8,
+    "placeMs": 520
   },
   "look": {
-    "design": "lumen",
-    "style": "facet",
     "shade": 0.25,
     "tag": "symbol"
   },
@@ -95,9 +95,21 @@
     "fly": 1,
     "grid": 0.5
   },
+  "next": {
+    "alpha": 1,
+    "blockedAlpha": 0.38,
+    "size": 28,
+    "stroke": 2,
+    "hoverScale": 2.4,
+    "hoverStroke": 7,
+    "hitW": 72,
+    "hitH": 112,
+    "edge": 8
+  },
   "colors": {
     "yellow": "#d9a400",
     "red": "#d8443a",
+    "white": "#fefefe",
     "stages": {
       "prep": {
         "bg": "#07070a",

@@ -32,8 +32,8 @@ export function BottleDialog({ choice, tuning, colorsKey, onAnswer }: Props) {
   const images = made && made.choice === shown ? made.urls : null
   const { attr, effect, vial } = tuning
   const lumen = useLumen()
-  const gloss = lumen?.gloss ?? 0 // lumen の瓶の照り（classic は 0＝今の絵）
-  const settle = (lumen?.settle ?? 0) > 0 // lumen の粒を積む置き方（classic は false＝今の絵）
+  const gloss = lumen.gloss // 瓶の照り
+  const settle = lumen.settle > 0 // 粒を積む置き方
 
   useEffect(() => {
     if (!choice) return

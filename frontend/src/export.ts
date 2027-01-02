@@ -6,7 +6,7 @@ import { renderVials } from './gl/vial'
 import { FONT_FAMILY } from './gl/text'
 import { thumbScene, type Size } from './layout'
 import { glLook } from './stage'
-import { lumenOf, type Tuning } from './tuning'
+import type { Tuning } from './tuning'
 import { glowRgb, vialScene, type VialItem } from './vial'
 import type { Bottle } from './bottles'
 import { BOTTLE_LABEL } from './bottles'
@@ -172,9 +172,9 @@ export async function renderExport(input: ExportInput, tuning: Tuning): Promise<
   ctx.fillRect(0, 0, L.size, L.size)
 
   const t = { attr: tuning.attr, effect: tuning.effect, vial: tuning.vial }
-  const lumen = lumenOf(tuning) // lumen のときだけ、瓶の照り・後ろの光・枠・明朝体（D1・D5）
-  if (lumen) paintGlow(ctx, L.bottle, input, tuning, lumen.bottleGlow)
-  const bottle = renderVials([{ scene: vialScene(input.items, input.bottle, t, (lumen?.settle ?? 0) > 0), w: L.bottle.w }], tuning.vial, 1, lumen?.gloss ?? 0)
+  const { lumen } = tuning // 瓶の照り・後ろの光（D1・D5）
+  paintGlow(ctx, L.bottle, input, tuning, lumen.bottleGlow)
+  const bottle = renderVials([{ scene: vialScene(input.items, input.bottle, t, lumen.settle > 0), w: L.bottle.w }], tuning.vial, 1, lumen.gloss)
   if (bottle) ctx.drawImage(await load(bottle[0]), L.bottle.x, L.bottle.y, L.bottle.w, L.bottle.h)
 
   const size: Size = { w: L.star.w, h: L.star.h }
@@ -186,20 +186,20 @@ export async function renderExport(input: ExportInput, tuning: Tuning): Promise<
       dotAlpha: tuning.cut.dotAlpha,
       look: { size, pad: 24, font: 18, lineScale: 2 },
     }),
-  ], glLook(tuning.look, lumenOf(tuning), 'done'))
+  ], glLook(tuning.look, lumen, 'done'))
   if (star) ctx.drawImage(await load(star[0]), L.star.x, L.star.y, L.star.w, L.star.h)
 
   const T = L.text
   ctx.textBaseline = 'alphabetic'
   ctx.fillStyle = css('--text', '#ece6e6')
-  ctx.font = `700 ${T.startFont}px ${lumen ? displayFont() : FONT_FAMILY}`
+  ctx.font = `700 ${T.startFont}px ${displayFont()}`
   ctx.fillText(wrapLines(input.startWords.join('・'), T.maxW, 1, (s) => ctx.measureText(s).width)[0] ?? '', T.x, T.startY)
   ctx.font = `400 ${T.wordsFont}px ${FONT_FAMILY}`
   wrapLines(input.words.join('・'), T.maxW, T.wordsMaxLines, (s) => ctx.measureText(s).width).forEach((line, i) => ctx.fillText(line, T.x, T.wordsY + i * T.wordsLine))
   ctx.fillStyle = css('--trail', '#8a8284')
   ctx.font = `400 ${T.dateFont}px ${FONT_FAMILY}`
   ctx.fillText(formatDate(input.createdAt), T.x, T.dateY)
-  if (lumen) paintFrame(ctx, L.size)
+  paintFrame(ctx, L.size)
   return canvas
 }
 

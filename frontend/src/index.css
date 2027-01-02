@@ -169,11 +169,6 @@ button:disabled {
   cursor: default;
 }
 
-button.primary {
-  border-color: var(--accent);
-  color: var(--accent-text);
-}
-
 button:focus-visible,
 input:focus-visible {
   outline: 2px solid var(--accent);
@@ -322,15 +317,10 @@ input:focus-visible {
   text-align: center;
 }
 
-.hint,
-.ask {
+.hint {
   margin: 0;
   color: var(--trail);
   text-align: center;
-}
-
-.ask {
-  color: var(--text);
 }
 
 .inputs {
@@ -602,32 +592,6 @@ md-assist-chip {
   animation: ripple var(--dur-ripple) var(--ease-decelerate) forwards;
 }
 
-/* 2.5D（デバッグ画面の「網と星座の見た目」）のときは、波紋を八角形の輪にする */
-:root[data-look='facet'] .ripple {
-  border: none;
-  border-radius: 0;
-  background: var(--current);
-  clip-path: polygon(
-    evenodd,
-    29.29% 0,
-    70.71% 0,
-    100% 29.29%,
-    100% 70.71%,
-    70.71% 100%,
-    29.29% 100%,
-    0 70.71%,
-    0 29.29%,
-    30.53% 3%,
-    69.47% 3%,
-    97% 30.53%,
-    97% 69.47%,
-    69.47% 97%,
-    30.53% 97%,
-    3% 69.47%,
-    3% 30.53%
-  );
-}
-
 @keyframes ripple {
   from {
     opacity: 0.9;
@@ -643,11 +607,6 @@ md-assist-chip {
   .ripple {
     display: none;
   }
-}
-
-button.on {
-  border-color: var(--accent);
-  color: var(--accent);
 }
 
 /* ---- ピックの一覧（左） ---- */
@@ -706,23 +665,8 @@ button.on {
   --md-icon-button-icon-size: 16px;
 }
 
-.pick-empty {
-  margin: 0;
-  padding: 6px 8px;
-  font-size: 13px;
-  color: var(--trail);
-}
-
 .pick-list > md-text-button {
   align-self: flex-start;
-}
-
-/* 削るへ進む: 右下 */
-.go-cut {
-  position: fixed;
-  right: 16px;
-  bottom: 16px;
-  z-index: 20;
 }
 
 /* ---- 削る ---- */
@@ -730,12 +674,6 @@ button.on {
   position: fixed;
   inset: 0;
   display: block;
-}
-
-.warn {
-  margin: 0;
-  font-size: 13px;
-  color: var(--bad);
 }
 
 /* ---- 左の欄（メモ・完成品） ---- */
@@ -754,13 +692,41 @@ button.on {
   font-size: 13px;
 }
 
-/* 右の欄（削る画面のメモ・完成） */
+/* 右の欄（完成品のページの小瓶） */
 .side-panel.right {
   left: auto;
   right: 16px;
 }
 
-/* 削る画面の左: 語数と言葉の一覧 */
+/* 削る画面の左の欄: 上＝語数と言葉の一覧（一覧は中でスクロール）・細い線・下＝メモ */
+.cut-list,
+.memo-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cut-list {
+  flex: 1 1 0;
+  min-height: 152px; /* 一覧が1行分は残る高さ。画面がもっと低いときは、欄ごとスクロール */
+}
+
+/* 余白を足して同じだけ外へ出し、焦点の枠が切れないようにする */
+.cut-side .cut-list ol {
+  flex: 1 1 0;
+  min-height: 0;
+  margin: -5px;
+  padding: 5px;
+  overflow: hidden auto;
+}
+
+.memo-panel {
+  flex: 0 0 40%;
+  min-height: 168px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hair);
+}
+
 .cut-count {
   margin: 0;
   font-size: 13px;
@@ -829,16 +795,12 @@ button.on {
 }
 
 .memo-field {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-height: 120px;
   --md-outlined-text-field-outline-color: var(--trail);
   --md-outlined-text-field-hover-outline-color: var(--accent);
   --md-outlined-text-field-input-text-size: 13px;
   resize: none;
-}
-
-.side-panel > md-filled-button {
-  align-self: flex-start;
 }
 
 .result-memo-text {
@@ -866,6 +828,7 @@ button.on {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-height: 40px; /* ボタンが1つも無いとき（作った直後の棚の選ぶモード。022）も、棚の位置を変えない */
   width: min(960px, calc(100% - 32px));
   margin: 0 auto 16px;
 }
@@ -947,6 +910,76 @@ button.shelf-bottle img {
 button.shelf-bottle md-ripple,
 button.shelf-bottle md-focus-ring {
   border-radius: inherit;
+}
+
+/* 作った瓶を置くときの揺れ（022。ResultList の Placing）。傾いて待ち、コトン（右端を軸に、底の左が着く）、トン（左端を軸に、少し返して着く）。
+   軸（--foot-l・--foot-r・--foot-y）・傾き・長さは、ResultList が渡す。回るのは瓶の絵だけ */
+.shelf-place,
+.shelf-place > span {
+  display: block;
+}
+
+.shelf-place {
+  transform-origin: var(--foot-r) var(--foot-y);
+}
+
+.shelf-place > span {
+  transform-origin: var(--foot-l) var(--foot-y);
+}
+
+.shelf-place.tilted {
+  transform: rotate(var(--place-deg));
+}
+
+.shelf-place.run {
+  animation: shelf-place-right var(--place-ms) both;
+}
+
+.shelf-place.run > span {
+  animation: shelf-place-left var(--place-ms) both;
+}
+
+@keyframes shelf-place-right {
+  0% {
+    transform: rotate(var(--place-deg));
+    animation-timing-function: cubic-bezier(0.3, 0, 0.8, 0.15);
+  }
+
+  50%,
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes shelf-place-left {
+  0% {
+    transform: rotate(0deg);
+  }
+
+  50% {
+    transform: rotate(0deg);
+    animation-timing-function: cubic-bezier(0.05, 0.7, 0.1, 1);
+  }
+
+  75% {
+    transform: rotate(calc(var(--place-deg) * -0.38));
+    animation-timing-function: cubic-bezier(0.3, 0, 0.8, 0.15);
+  }
+
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shelf-place.tilted {
+    transform: none;
+  }
+
+  .shelf-place.run,
+  .shelf-place.run > span {
+    animation: none;
+  }
 }
 
 /* 穴の下の板: 上下に明るい線。始まりの言葉は穴の真下 */
@@ -1039,7 +1072,7 @@ md-tabs.mode-tabs {
   --md-divider-color: var(--line-faint);
 }
 
-/* 完成品のページの右の欄: 小瓶・瓶の名前・書き出しのボタン */
+/* 完成品のページの右の欄: 小瓶・標本の札・書き出しのボタン */
 .vial-panel {
   bottom: auto;
   align-items: center;
@@ -1049,12 +1082,6 @@ md-tabs.mode-tabs {
 .vial-panel img,
 .vial-blank {
   display: block;
-}
-
-.vial-name {
-  margin: 0;
-  font-size: 12px;
-  color: var(--trail);
 }
 
 .vial-panel md-filled-tonal-button,

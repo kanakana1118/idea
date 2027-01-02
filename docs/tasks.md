@@ -100,6 +100,7 @@
 ### フロントエンド
 
 - [ ] 画面のテストを足すか決める（今は画面の自動テストが無い）
+- [ ] README の画面の絵（`docs/images/`）を撮り直す（022 で、ボタンが右端の「>」に替わり、純化のメモが左へ移った。撮り直したら、README の「使う流れ」の最初の「下の画面の絵の一部は…」の一文を消す）
 - [ ] 最終調整済みの UI/UX デザインの実装（[docs/ui-plan.md](ui-plan.md) の 006〜021 の順。段ごとに仕様書を書いて進める。担当は段ごとに2人で決める）。006 見た目の土台（[docs/specs/006-look-base.md](specs/006-look-base.md)）・007 Three.js への描き替え（[docs/specs/007-threejs.md](specs/007-threejs.md)）・008 準備「黒」（[docs/specs/008-prep.md](specs/008-prep.md)）・009 探索「白」（[docs/specs/009-explore.md](specs/009-explore.md)）・010 デバッグ画面（[docs/specs/010-debug.md](specs/010-debug.md)）・011 削る「黄」（[docs/specs/011-cut.md](specs/011-cut.md)）・012 完成「赤」の棚と詳細（[docs/specs/012-shelf.md](specs/012-shelf.md)）・013 お気に入り（[docs/specs/013-favorites.md](specs/013-favorites.md)）・014 属性の色（[docs/specs/014-attr-color.md](specs/014-attr-color.md)）・015 成長する線と粒子（[docs/specs/015-grow-effects.md](specs/015-grow-effects.md)）・016 小瓶と書き出し（[docs/specs/016-vial-export.md](specs/016-vial-export.md)）・017 一人称視点（[docs/specs/017-first-person.md](specs/017-first-person.md)）・018 準備画面の絞り込み（[docs/specs/018-prep-filter.md](specs/018-prep-filter.md)）は済み。次は 019 掛け合わせ
 
 ### モデル（ファインチューニング）
@@ -138,4 +139,10 @@
 見つけたら1行ずつ書く。直したらチェックを付け、直した PR の番号を書く。
 
 - 書き方: `- [ ] 内容（見つけた日・見つけた人・どの画面／どの操作で）`
-- [ ] 準備の画面で絞り込みを開いて縦がはみ出すと、上が切れて、スクロールで戻れない（2026-12-10・kanakana1118 の AI・準備の画面／絞り込みを開く。`index.css` の `.start` の `justify-content: center` と `overflow-y: auto` の組み合わせ。デザイン案 lumen の側では直してある）
+- [x] 準備の画面で絞り込みを開いて縦がはみ出すと、上が切れて、スクロールで戻れない（2026-12-10・kanakana1118 の AI・準備の画面／絞り込みを開く。`index.css` の `.start` の `justify-content: center` と `overflow-y: auto` の組み合わせ。デザイン案 lumen の側では直してある）→ 022 で classic を消して解消（#44）
+- [ ] 矢印「>」の上にカーソルがあると、ホイールで棚・準備がスクロールしない（2027-01-02・kanakana1118 の AI・棚と準備／矢印の上でホイールを回す。022 で入った。矢印は fixed で、スクロールする箱の外にある）
+- [ ] スクロールバーがいつも出る環境で、矢印の押せる場所がスクロールバーに 7px 重なり、そこを押すと進んでしまう（2027-01-02・kanakana1118 の AI・矢印の出る画面／スクロールバーの左寄りを押す。022 で入った。Windows では未確認。`next.edge` を広げると避けられる）
+- [ ] 密閉を飛ばしても、棚が出るまで 0.8 秒ほど、止まった絵が残る（2027-01-02・kanakana1118 の AI・密閉の演出／押す・Esc・Enter。022 で入った。棚が、色の移り変わりを待ってから瓶を描くため）
+- [ ] 一人称で「全部外す」を押すと、画面に言葉が1つも無くなる（2027-01-02・kanakana1118 の AI・探索（一人称）／「全部外す」。元からある。022 の確かめ中に見えた）
+- [ ] 幅 1280×高さ 800・三人称・ピック 14 個のとき、左下のズームのボタンが「全部外す」に重なる（2027-01-02・kanakana1118 の AI・探索（三人称）／ピック 14 個。元からあるかもしれない。022 の確かめ中に道具が気づいた。**未確認**）
+- [ ] 「初めから」の確認の窓が透けて、後ろの「続きから」のカードが読める（2027-01-02・kanakana1118 の AI・「続きから」の画面／「初めから」。元からあるかもしれない。022 の確かめ中に道具が気づいた。**未確認**）

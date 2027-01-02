@@ -1,5 +1,4 @@
 import type { PickItem } from '../api'
-import { useLumen } from '../lumen'
 import { CountPips, Hex } from './CountPips'
 import { FavoriteButton } from './TagIcon'
 
@@ -16,33 +15,18 @@ type Props = {
 }
 
 /**
- * 削る画面の左: 残っている語数「N / 10語」と、言葉の一覧（押すと外す ⇄ 戻す。星座の言葉を押すのと同じ）。
- * lumen では、語数を大きい数字と六角形の粒 10個で（R4）、行の頭に小さな六角形（残す＝塗り・外した＝輪郭だけ）を付け、行に当てると星座のその言葉に手がかりを出す（C7）
+ * 削る画面の左の欄の上: 残っている語数「N / 10語」と、言葉の一覧（押すと外す ⇄ 戻す。星座の言葉を押すのと同じ）。
+ * 語数は大きい数字と六角形の粒 10個で（R4）、行の頭に小さな六角形（残す＝塗り・外した＝輪郭だけ）を付け、行に当てると星座のその言葉に手がかりを出す（C7）
  */
 export function CutList({ targets, cut, remaining, maxWords, onToggle, favorites, onFavorite, hint, onHint }: Props) {
-  const lumen = useLumen()
   const cutSet = new Set(cut)
   return (
-    <aside className="side-panel panel cut-list" aria-label="削る言葉の一覧">
-      {lumen ? (
-        <>
-          <p className="cut-count" role="status">
-            <strong>{remaining}</strong>
-            <span className="cut-max"> / {maxWords}語</span>
-          </p>
-          <CountPips remaining={remaining} max={maxWords} />
-        </>
-      ) : (
-        <>
-          <p className="cut-count" role="status">
-            <strong>
-              {remaining} / {maxWords}
-            </strong>
-            語
-          </p>
-          {remaining > maxWords && <p className="warn">{maxWords}語までにしてください</p>}
-        </>
-      )}
+    <aside className="cut-list" aria-label="削る言葉の一覧">
+      <p className="cut-count" role="status">
+        <strong>{remaining}</strong>
+        <span className="cut-max"> / {maxWords}語</span>
+      </p>
+      <CountPips remaining={remaining} max={maxWords} />
       <h2>言葉</h2>
       <ol>
         {targets.map((p) => {
@@ -50,14 +34,14 @@ export function CutList({ targets, cut, remaining, maxWords, onToggle, favorites
           return (
             <li
               key={p.word}
-              className={[off ? 'off' : '', lumen && hint === p.word ? 'hinted' : ''].filter(Boolean).join(' ') || undefined}
-              onPointerEnter={lumen ? () => onHint?.(p.word) : undefined}
-              onPointerLeave={lumen ? () => onHint?.(null) : undefined}
-              onFocus={lumen ? () => onHint?.(p.word) : undefined}
-              onBlur={lumen ? () => onHint?.(null) : undefined}
+              className={[off ? 'off' : '', hint === p.word ? 'hinted' : ''].filter(Boolean).join(' ') || undefined}
+              onPointerEnter={() => onHint?.(p.word)}
+              onPointerLeave={() => onHint?.(null)}
+              onFocus={() => onHint?.(p.word)}
+              onBlur={() => onHint?.(null)}
             >
               <button type="button" aria-label={`「${p.word}」を${off ? '戻す' : '外す'}`} onClick={() => onToggle(p.word)}>
-                {lumen && <Hex filled={!off} size={9} />}
+                <Hex filled={!off} size={9} />
                 {p.word}
                 <md-ripple />
                 <md-focus-ring />

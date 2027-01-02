@@ -30,6 +30,7 @@
 | 削る・右のメモ | `md-outlined-text-field type="textarea"` |
 | デバッグ画面 | ×は `md-icon-button`、選ぶは `md-filter-chip`（1つだけ選ぶ）、画面モードは `md-tabs`、数のつまみは `md-slider`（動かすとすぐ効く）、ボタンは `md-outlined-button`・`md-filled-button` |
 
+- 022 で変えた: 表の中の「生成する」「削るへ進む」は右端の「>」にし、削るのメモは左の欄の下へ移した（[022-stage-next.md](022-stage-next.md)）
 - 置き換えたら、使わなくなった CSS は消す。残る素の button（削るの一覧の行・棚の瓶・瓶を選ぶ窓）のために、素の button の土台は残す
 - 完成「赤」で角を切る対象に、snackbar を足す。Material Web の部品の中は、016 と同じで完成は 0
 - 動きを減らす設定: 足した部品の押したときの波紋の層を 0 に。snackbar は動かさずに出す・消す
@@ -60,7 +61,7 @@
 
 | 名前 | 初期値 | 範囲 | 意味 |
 |---|---|---|---|
-| `look.style` | `facet` | `facet`（2.5D）／`flat`（今の見た目） | 網・星座の描き方 |
+| `look.style` | `facet` | `facet`（2.5D）／`flat`（今の見た目） | 網・星座の描き方（022 で消した。[022-stage-next.md](022-stage-next.md)） |
 | `look.shade` | 0.25 | 0〜0.6 | 2.5D の明るい面・暗い面の差 |
 | `look.tag` | `tag` | `tag`／`symbol` | お気に入りの印の形 |
 
@@ -71,7 +72,7 @@
 
 ## 実装で決めたこと（計画からの細かい変更）
 
-- お気に入りの印と波紋の切り替えは、`App.tsx` が `<html>` に付ける `data-tag`・`data-look` で、CSS が見せ分ける（`TagIcon.tsx` は荷札と sell の両方を描き、片方を隠す）。網・星座の描き方（`look.style`）は、`GlView.setLook` で渡す
+- お気に入りの印と波紋の切り替えは、`App.tsx` が `<html>` に付ける `data-tag`・`data-look` で、CSS が見せ分ける（`TagIcon.tsx` は荷札と sell の両方を描き、片方を隠す）。網・星座の描き方（`look.style`）は、`GlView.setLook` で渡す（022 で `data-look` と `look.style` は消した。[022-stage-next.md](022-stage-next.md)）
 - Material Web の部品は、`aria-label` を部品の中へ移す（host の属性は消える）。切り替えボタンの `aria-label-selected` は、React が警告するので、部品の property（`ariaLabelSelected`）に ref で渡した
 - 準備の入力欄は、Material Web の部品が、つながった直後は中の入力が無いので、`updateComplete` を待ってから焦点を移す
 - スナックバーの「操作したボタンの近くにも同じ内容を出す」（M3 の Web の決まり）は、まだ。知らせは `role="status"` で読み上げさせている。これからの課題

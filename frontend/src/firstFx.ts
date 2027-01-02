@@ -2,7 +2,8 @@
 // 一人称で、現在地とつながっている語に、その語のカテゴリ（9種）の演出を、決まった順番で出し続ける（fxSchedule）。形は 016 の figures.ts（小瓶の粒と同じ）、
 // 色は小瓶の粒と同じ決め方（呼ぶ側が base を渡す）、2.5D（明るい・中・暗い）の塗り分けは facets.ts。
 //
-// 流れ: fxElements（世界の空間に立つ板。位置 x, y, z・大きさ・画面の回転・面ごとの濃さ）→ fxPolys（画面の多角形にする）。
+// 流れ: fxLightElements（世界の空間に立つ板。位置 x, y, z・大きさ・画面の回転・面ごとの濃さ）→ fxLightPolys（画面の多角形と光にする）。
+// 形は足し合わせで描き、後ろにその語の色のやわらかい光を置く（lumen の light）。
 // 形は、いつもカメラを向く板（画面の回転だけ持つ）。大きさは世界の座標で決め、写すときに本当の遠近（focal / depth）で px にする。
 // 座標: 世界は (x, y)（y は下向き）と高さ z（上向き）。形の中は、単位の大きさ（半径およそ 1。y は下向き）
 import { unit } from './effects'
@@ -33,7 +34,7 @@ export type FxElement = {
   color?: Rgb
   parts: FxPart[]
   lines: FxLine[]
-  // ---- 光（lumen の light）のときだけ付く。fxLightElements の戻り値にだけあり、fxElements の戻り値には無い ----
+  // ---- 光 ----
   glows?: FxGlow[] // 形の後ろ・まわりのやわらかい光（板の座標）
   back?: number // 後ろの光の大きさの倍率（省くと 1）
   boxFrom?: number // 後ろの光の大きさを決める形は、parts のこの番号から（省くと 0。さす光の筋を除くため）
@@ -119,59 +120,6 @@ const RAINBOW: Rgb[] = [
   { r: 0.7, g: 0.4, b: 1 },
 ]
 
-/**
- * 時刻 t（秒。出し始めから）の、カテゴリの演出を作る世界の板の並び（描く順。終わったあとは空）。
- * seed は出し始めに決めた文字（同じ seed なら同じ演出）。形は、語の文字の少し上（BASE_LIFT）に立つ
- */
-export function fxElements(category: string, seed: string, t: number, anchor: FxAnchor, tuning: Pick<FirstTuning, 'fxSize' | 'fxSpeed'>): FxElement[] {
-  return make(category, seed, t, anchor, tuning, null)
-}
-
-/** 光（lumen の light）のときの強さ。呼ぶ側が掛ける数 */
-type Lit = { glow: number }
-
-function make(category: string, seed: string, t: number, anchor: FxAnchor, tuning: Pick<FirstTuning, 'fxSize' | 'fxSpeed'>, lit: Lit | null): FxElement[] {
-  const D = DURATION[category]
-  if (D === undefined || t < 0) return []
-  const s = t * tuning.fxSpeed // 演出の中の秒（fxSpeed を掛けた）
-  const u = s / D
-  if (u >= 1) return []
-  const S = tuning.fxSize
-  const rnd = (i: number, j = 0) => unit(seed, i, j)
-  let out: FxElement[] = []
-  switch (category) {
-    case '人':
-      out = doll(s, u, anchor, S, rnd)
-      break
-    case '生物':
-      out = leaves(u, anchor, S, rnd)
-      break
-    case '現象':
-      out = fishes(s, u, anchor, S, rnd)
-      break
-    case '時間':
-      out = clock(s, u, anchor, S, rnd, lit)
-      break
-    case '場所':
-      out = house(u, anchor, S, rnd, lit)
-      break
-    case '行動':
-      out = arrow(u, anchor, S, rnd)
-      break
-    case 'もの':
-      out = apple(u, anchor, S, rnd, lit)
-      break
-    case '性質':
-      out = prism(s, u, anchor, S, rnd, lit)
-      break
-    case '概念':
-      out = lights(s, anchor, S, rnd, seed, lit)
-      break
-  }
-  const lifted = out.map((e) => ({ ...e, z: e.z + BASE_LIFT * S }))
-  return lit ? lightFinish(lifted, u, LIGHT_GAIN[category] ?? 1) : lifted
-}
-
 // ---- 光（lumen の light）: 形は足し合わせで描き、後ろにその語の色のやわらかい光を置く ----
 
 /** 後ろの光の強さ（呼ぶ側が lumen.glow を掛ける）と、大きさ（形の大きさの倍率） */
@@ -229,12 +177,51 @@ function lightFinish(els: FxElement[], u: number, gain: number): FxElement[] {
 }
 
 /**
- * 光（lumen の light）の演出の板。fxElements と同じ時刻・同じ乱数で、形は同じ。足したもの: 後ろの光・形の濃さの前後 15%・個別の光
- * （場所の煙・時間の針の光・ものの輪・概念の光の大きさ・性質の虹の扇）。glow は lumen.glow（0 なら、光の扇は出さない）。
- * 残像は、呼ぶ側が前の時刻（t − FX_TRAIL_STEP × k）で呼ぶ
+ * 時刻 t（秒。出し始めから）の、カテゴリの演出を作る世界の板の並び（描く順。終わったあとは空）。
+ * seed は出し始めに決めた文字（同じ seed なら同じ演出）。形は、語の文字の少し上（BASE_LIFT）に立つ。
+ * 板には、後ろの光・形の濃さの前後 15% の決まり・個別の光（場所の煙・時間の針の光・ものの輪・概念の光の大きさ・性質の虹の扇）が付く。
+ * glow は lumen.glow（0 なら、光の扇は出さない）。残像は、呼ぶ側が前の時刻（t − FX_TRAIL_STEP × k）で呼ぶ
  */
 export function fxLightElements(category: string, seed: string, t: number, anchor: FxAnchor, tuning: Pick<FirstTuning, 'fxSize' | 'fxSpeed'>, glow: number): FxElement[] {
-  return make(category, seed, t, anchor, tuning, { glow })
+  const D = DURATION[category]
+  if (D === undefined || t < 0) return []
+  const s = t * tuning.fxSpeed // 演出の中の秒（fxSpeed を掛けた）
+  const u = s / D
+  if (u >= 1) return []
+  const S = tuning.fxSize
+  const rnd = (i: number, j = 0) => unit(seed, i, j)
+  let out: FxElement[] = []
+  switch (category) {
+    case '人':
+      out = doll(s, u, anchor, S, rnd)
+      break
+    case '生物':
+      out = leaves(u, anchor, S, rnd)
+      break
+    case '現象':
+      out = fishes(s, u, anchor, S, rnd)
+      break
+    case '時間':
+      out = clock(s, u, anchor, S, rnd)
+      break
+    case '場所':
+      out = house(u, anchor, S, rnd)
+      break
+    case '行動':
+      out = arrow(u, anchor, S, rnd)
+      break
+    case 'もの':
+      out = apple(u, anchor, S, rnd)
+      break
+    case '性質':
+      out = prism(s, u, anchor, S, rnd, glow)
+      break
+    case '概念':
+      out = lights(s, anchor, S, rnd, seed)
+      break
+  }
+  const lifted = out.map((e) => ({ ...e, z: e.z + BASE_LIFT * S }))
+  return lightFinish(lifted, u, LIGHT_GAIN[category] ?? 1)
 }
 
 type Rnd = (i: number, j?: number) => number
@@ -309,7 +296,7 @@ function fishes(s: number, u: number, a: FxAnchor, S: number, rnd: Rnd): FxEleme
 }
 
 /** 時間: 時計の針が1時間分ガコンと動く。短い針は、ランダムな数字から 30° を 0.12 秒で進み、少し行き過ぎて戻る。長い針は 12 */
-function clock(s: number, u: number, a: FxAnchor, S: number, rnd: Rnd, lit: Lit | null): FxElement[] {
+function clock(s: number, u: number, a: FxAnchor, S: number, rnd: Rnd): FxElement[] {
   const fig = figureShape('clock', () => 0)
   const hour = Math.floor(rnd(0) * 12)
   const dt = s - 0.45 * DURATION['時間'] // 動き出してからの秒
@@ -328,7 +315,7 @@ function clock(s: number, u: number, a: FxAnchor, S: number, rnd: Rnd, lit: Lit 
   const size = S * 0.8
   const p = around(a, 0, 0)
   const extra: Partial<FxElement> = { rot: jolt }
-  if (lit && dt >= 0 && dt < 0.2) {
+  if (dt >= 0 && dt < 0.2) {
     // 光: 動いた瞬間、短い針の先に小さな光（0.2 秒）
     const ang = rad(hour * 30) + move
     extra.glows = [{ x: Math.sin(ang) * 0.4, y: -Math.cos(ang) * 0.4, r: 0.17, a: 0.55 * (1 - smooth(dt / 0.2)), lift: 0.4, front: true }]
@@ -338,9 +325,9 @@ function clock(s: number, u: number, a: FxAnchor, S: number, rnd: Rnd, lit: Lit 
 
 /**
  * 場所: 積み木の家（1〜3段）が現れ、煙が立ち上ってから、家が消える。段ごとの四角を、乱数で少しずつ左右にずらして積む（窓と戸は無し）。
- * いちばん上の段に三角の屋根と煙突を載せ、煙突から八角形の煙が3〜4つ昇って広がり薄れる
+ * いちばん上の段に三角の屋根と煙突を載せ、煙突から煙（やわらかい光のかたまり）が3〜4つ昇って広がり薄れる
  */
-function house(u: number, a: FxAnchor, S: number, rnd: Rnd, lit: Lit | null): FxElement[] {
+function house(u: number, a: FxAnchor, S: number, rnd: Rnd): FxElement[] {
   const n = 1 + Math.floor(rnd(0) * 3)
   const floorH = 0.6
   const bottom = 0.8
@@ -364,9 +351,8 @@ function house(u: number, a: FxAnchor, S: number, rnd: Rnd, lit: Lit | null): Fx
   const p = around(a, 0, 0)
   const houseAlpha = fade(u, 0.15, 0.85)
   const out: FxElement[] = [el(p.x, p.y, bottom * size, size, houseAlpha, parts)]
-  // 煙: 八角形（2.5D）が3〜4つ、煙突の上から昇って、広がりながら薄れる（家と同じ板の座標）
+  // 煙: やわらかい光のかたまりが3〜4つ、煙突の上から昇って、広がりながら薄れる（家と同じ板の座標）
   const puffs = 3 + Math.floor(rnd(3) * 2)
-  const smoke: FxPart[] = []
   const puffGlows: FxGlow[] = []
   for (let k = 0; k < puffs; k++) {
     const v = clamp01((u - 0.2 - k * 0.1) / 0.32)
@@ -374,14 +360,8 @@ function house(u: number, a: FxAnchor, S: number, rnd: Rnd, lit: Lit | null): Fx
     const r = 0.12 + 0.24 * v
     const cx = chimneyX + 0.1 + 0.22 * v + (rnd(4, k) - 0.5) * 0.1
     const cy = chimneyTop - 0.1 - 1.5 * v
-    if (lit) {
-      // 光: 煙は、八角形の面をやめ、やわらかい光のかたまりで昇る（数・昇り方・広がって薄れるのは同じ）
-      puffGlows.push({ x: cx, y: cy, r: r * 1.8, a: Math.sin(Math.PI * v) * 0.55, lift: 0.55 })
-      continue
-    }
-    smoke.push({ pts: regularPolygon(8, r, Math.PI / 8, cx, cy), tone: 0, shaded: true, lift: 0.55, a: Math.sin(Math.PI * v) * 0.9, stroke: false })
+    puffGlows.push({ x: cx, y: cy, r: r * 1.8, a: Math.sin(Math.PI * v) * 0.55, lift: 0.55 })
   }
-  if (smoke.length > 0) out[0] = { ...out[0], parts: [...parts, ...smoke] }
   if (puffGlows.length > 0) out[0] = { ...out[0], glows: puffGlows }
   return out
 }
@@ -398,7 +378,7 @@ function arrow(u: number, a: FxAnchor, S: number, rnd: Rnd): FxElement[] {
 }
 
 /** もの: りんごが、その語のまわりのランダムな点へ落ち、小さく跳ねて薄れる */
-function apple(u: number, a: FxAnchor, S: number, rnd: Rnd, lit: Lit | null): FxElement[] {
+function apple(u: number, a: FxAnchor, S: number, rnd: Rnd): FxElement[] {
   const p = around(a, (rnd(0) - 0.5) * 2.4 * S, (rnd(1) - 0.5) * 2.4 * S)
   const size = S * 0.45
   const fall = 0.55
@@ -411,7 +391,7 @@ function apple(u: number, a: FxAnchor, S: number, rnd: Rnd, lit: Lit | null): Fx
   }
   const extra: Partial<FxElement> = {}
   const ring = clamp01(((u - fall) * DURATION['もの']) / 0.4)
-  if (lit && ring > 0 && ring < 1) {
+  if (ring > 0 && ring < 1) {
     // 光: 落ちた所に、床に沿った（横長につぶれた）小さな光の輪が広がって消える（0.4 秒）。床は、板の中心から z / size だけ下
     extra.glows = [{ x: 0, y: z / size, r: 0.6 + 2 * ring, a: (1 - ring) * smooth(ring / 0.1), flat: 0.3, ring: true }]
   }
@@ -419,7 +399,7 @@ function apple(u: number, a: FxAnchor, S: number, rnd: Rnd, lit: Lit | null): Fx
 }
 
 /** 性質: プリズムに、ランダムな向きから細い光の筋が伸びて当たり、当たった面が明るくなる */
-function prism(s: number, u: number, a: FxAnchor, S: number, rnd: Rnd, lit: Lit | null): FxElement[] {
+function prism(s: number, u: number, a: FxAnchor, S: number, rnd: Rnd, glow: number): FxElement[] {
   const psi = rnd(0) * TAU // 光が来る向き（上から時計回り）
   const out3: Pt = [Math.sin(psi), -Math.cos(psi)]
   const fig = figureShape('prism', () => 0)
@@ -438,8 +418,8 @@ function prism(s: number, u: number, a: FxAnchor, S: number, rnd: Rnd, lit: Lit 
   const size = S * 0.7
   const p = around(a, 0, 0)
   // 筋の部品は、自分の lift（白に近い）。プリズムの面は、要素の lift（当たると明るい）
-  const main = el(p.x, p.y, size * 0.75, size, fade(u, 0.1, 0.8), parts, [], { lift: 0.6 * hit, ...(lit ? { boxFrom: grow > 0 ? 1 : 0 } : {}) })
-  if (!lit || lit.glow <= 0) return [main]
+  const main = el(p.x, p.y, size * 0.75, size, fade(u, 0.1, 0.8), parts, [], { lift: 0.6 * hit, boxFrom: grow > 0 ? 1 : 0 })
+  if (glow <= 0) return [main]
   // 光: さした光がプリズムに当たったあと、反対側へ、5本の細い光の扇（赤・黄・緑・青・紫の虹。開き 28°・長さは fxSize の 0.5 倍）が短く伸びて、薄れる
   const open = smooth((s - 0.58) / 0.35)
   const fanAlpha = smooth((s - 0.58) / 0.12) * (1 - smooth((s - 0.95) / 0.5))
@@ -475,7 +455,7 @@ function prism(s: number, u: number, a: FxAnchor, S: number, rnd: Rnd, lit: Lit 
 }
 
 /** 概念: 1〜5個の光のマークが、道の先のまわりに、少しずつずれて現れ、大きく明るくなってから消える */
-function lights(s: number, a: FxAnchor, S: number, rnd: Rnd, seed: string, lit: Lit | null): FxElement[] {
+function lights(s: number, a: FxAnchor, S: number, rnd: Rnd, seed: string): FxElement[] {
   const n = 1 + Math.floor(rnd(0) * 5)
   const out: FxElement[] = []
   for (let i = 0; i < n; i++) {
@@ -489,7 +469,7 @@ function lights(s: number, a: FxAnchor, S: number, rnd: Rnd, seed: string, lit: 
     const size = S * 0.5 * (0.6 + 0.8 * grow) * (0.4 + 0.6 * fall)
     const extra: Partial<FxElement> = { lift: 0.8 * grow, rot: v * 1.2 }
     // 光: 灯る瞬間に、マークの後ろの光が 2.2 倍まで大きくなってから戻る
-    if (lit) extra.back = 1 + 1.2 * Math.sin(Math.PI * clamp01((v - 0.05) / 0.5)) ** 2
+    extra.back = 1 + 1.2 * Math.sin(Math.PI * clamp01((v - 0.05) / 0.5)) ** 2
     out.push(el(p.x, p.y, S * (0.4 + rnd(3, i) * 0.8), size, Math.min(1, v / 0.15) * fall, partsOf(fig), [], extra))
   }
   return out
@@ -557,45 +537,6 @@ export function fxSchedule(
 
 const centroid = (pts: Pt[]): Pt => [pts.reduce((sum, p) => sum + p[0], 0) / pts.length, pts.reduce((sum, p) => sum + p[1], 0) / pts.length]
 
-/**
- * 世界の板を、画面の多角形（Poly。画面の px・y は下向き）にする。遠い板から先（近い板が上）。
- * 大きさは、本当の遠近（世界の長さ × focal / depth。label の倍率の範囲には収めない）。
- * 濃さは、板の濃さ × 地平線のフェード × alpha（first.fxAlpha）。base は演出の色（板に color があればそちら）、shade は面の明暗の差（vial.facetShade）。カメラの後ろの板は出さない
- */
-export function fxPolys(elements: FxElement[], view: FirstView, base: Rgb, shade: number, alpha: number): Poly[] {
-  const items = elements.flatMap((e) => {
-    const p = project3(view, { x: e.x, y: e.y, z: e.z })
-    return p ? [{ e, p }] : []
-  })
-  items.sort((a, b) => b.p.depth - a.p.depth)
-  const out: Poly[] = []
-  for (const { e, p } of items) {
-    const k = (e.size * view.focal) / p.depth // 単位 1 が何 px か
-    const a = e.alpha * p.alpha * alpha
-    if (a < 0.004) continue
-    const c = Math.cos(e.rot)
-    const s = Math.sin(e.rot)
-    const place = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [p.x + (x * c - y * s) * k, p.y + (x * s + y * c) * k] as const)
-    const lw = Math.min(2.2, Math.max(1, k * 0.03)) // 輪郭の太さ（px）
-    const own = e.color ?? base
-    for (const part of e.parts) {
-      const lift = part.lift ?? e.lift ?? 0
-      const col = lift > 0 ? mix(own, WHITE, lift) : own
-      const pa = a * (part.a ?? 1)
-      const outline = place(part.pts)
-      if (part.shaded) {
-        for (const f of fanFaces(outline, centroid(outline))) out.push({ pts: f.pts.slice(), color: rgba(toneColor(col, f.tone, shade * 1.5), pa), convex: true })
-      } else {
-        out.push({ pts: outline, color: rgba(toneColor(col, part.tone, shade * 1.5), pa) })
-      }
-      if (part.stroke !== false) out.push(...strokePolys(outline, lw, rgba(toneColor(col, -1, shade * 2), pa * 0.8), true))
-    }
-    const lineBase = e.lift ? mix(own, WHITE, e.lift) : own
-    for (const l of e.lines) out.push(...strokePolys(place(l.pts), Math.max(1, l.w * k), rgba(toneColor(lineBase, l.tone ?? -1, shade * 2), a)))
-  }
-  return out
-}
-
 /** 光では、暗い面を黒へ寄せすぎない（足し合わせでは、暗い面は暗い光になるだけ。形が読めなくなるのを防ぐ） */
 const toneShade = (tone: Tone, shade: number): number => (tone < 0 ? shade * 0.9 : shade * 1.5)
 
@@ -606,8 +547,10 @@ const EDGE_PX = 1
 export type FxGlowDraw = { sx: number; sy: number; w: number; h: number; color: Rgb }
 
 /**
- * 光（lumen の light）の板を、画面の多角形（足し合わせで描く）と、画面の光（やわらかい光・輪）にする。輪郭の線は引かない。針・葉脈などの線は、白へ寄せた明るい線。
- * alpha は多角形の濃さ（fxAlpha × FX_LIGHT_ALPHA × 蒸発）、glowK は光の強さの倍率（lumen.glow × 蒸発）。光は、形の濃さとは別に、板ごとの強さで出す
+ * 世界の板を、画面の多角形（Poly。画面の px・y は下向き。足し合わせで描く）と、画面の光（やわらかい光・輪）にする。
+ * 大きさは、本当の遠近（世界の長さ × focal / depth。label の倍率の範囲には収めない）。形には明るい細い輪郭を付け、針・葉脈などの線は、白へ寄せた明るい線。
+ * base は演出の色（板に color があればそちら）、shade は面の明暗の差（vial.facetShade）。alpha は多角形の濃さ（fxAlpha × FX_LIGHT_ALPHA × 蒸発）、
+ * glowK は光の強さの倍率（lumen.glow × 蒸発）。光は、形の濃さとは別に、板ごとの強さで出す。カメラの後ろの板は出さない
  */
 export function fxLightPolys(elements: FxElement[], view: FirstView, base: Rgb, shade: number, alpha: number, glowK: number): { polys: Poly[]; glows: FxGlowDraw[]; rings: FxGlowDraw[]; fronts: FxGlowDraw[] } {
   const polys: Poly[] = []
@@ -635,7 +578,7 @@ export function fxLightPolys(elements: FxElement[], view: FirstView, base: Rgb, 
         } else {
           polys.push({ pts: outline, color: rgba(toneColor(col, part.tone, toneShade(part.tone, shade)), pa) })
         }
-        // 明るい細い輪郭（重なった形を見分ける。classic の暗い縁取りと同じ形。残像には付けない）
+        // 明るい細い輪郭（重なった形を見分ける。残像には付けない）
         if (part.stroke !== false && !e.noEdge) polys.push(...strokePolys(outline, EDGE_PX, rgba(mix(col, WHITE, 0.7), pa * 0.7), true))
       }
       const lineBase = mix(e.lift ? mix(own, WHITE, e.lift) : own, WHITE, 0.85) // 「明るい方を残す」では、面より明るい線だけが見える

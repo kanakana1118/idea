@@ -33,7 +33,7 @@ type Props = {
 }
 
 const GROUPS: { name: Group; note: string }[] = [
-  { name: '提案', note: '0 にすると、その項目が消える' },
+  { name: '進む矢印', note: 'その場で効く' },
   { name: '網', note: '次の生成・作り直しで効く' },
   { name: '線', note: 'その場で効く' },
   { name: '文字とカメラ', note: 'その場で効く' },
@@ -151,6 +151,7 @@ export function DebugPanel({ tuning, stage, dirty, canRebuild, busy, onChange, o
           )}
           {swatch('黄', tuning.colors.yellow, (hex) => onChange(setPath(tuning, ['colors', 'yellow'], hex)), false, 'debug-color-yellow')}
           {swatch('赤', tuning.colors.red, (hex) => onChange(setPath(tuning, ['colors', 'red'], hex)), false, 'debug-color-red')}
+          {swatch('白', tuning.colors.white, (hex) => onChange(setPath(tuning, ['colors', 'white'], hex)), false, 'debug-color-white')}
         </section>
       </div>
       <footer>

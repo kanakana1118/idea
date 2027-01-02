@@ -3,10 +3,10 @@ import type { ResultSummary } from '../api'
 type Props = {
   slots: (ResultSummary | null)[] // 選んだ瓶（押した順。2つ。まだなら null）
   images: Map<number, string> // 棚の瓶の絵（ResultList が作ったものを使い回す）
-  glow: (string | null)[] // 2つの瓶の灯りの色（'r g b'。混ざる演出の光に使う。classic は null）
+  glow: (string | null)[] // 2つの瓶の灯りの色（'r g b'。混ざる演出の光に使う。まだ選んでいなければ null）
   level: number
   levels: number
-  fusing: boolean // 混ざる演出の間（lumen。2つの絵が寄って、光が灯る）
+  fusing: boolean // 混ざる演出の間（2つの絵が寄って、光が灯る）
   busy: boolean // 取ってくる間
   onLevel: (level: number) => void
   onCancel: () => void

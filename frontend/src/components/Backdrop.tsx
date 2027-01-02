@@ -17,14 +17,14 @@ type Props = {
   size: Size
   /** 準備: 絞り込みの残る語数の割合（0〜1。数えている途中は null で、前の値のまま） */
   ratio: number | null
-  /** 純化: 星座を置く四角（CutView が星座を置く場所。上の欄と左右の欄を除く） */
+  /** 純化: 星座を置く四角（CutView が星座を置く場所。上の欄・左の欄・右の進む矢印の幅を除く） */
   area: Area
   /** 経緯線の濃さ（lumen.grid。0 なら経緯線を出さない） */
   grid: number
 }
 
 /**
- * 背景（C1。lumen のときだけ。main.app の最初の子）。キャンバスは透明なので、その後ろに見える。
+ * 背景（C1。main.app の最初の子）。キャンバスは透明なので、その後ろに見える。
  * 準備＝わずかな明るさと動かない星（残る語数の割合だけ）・探索＝四隅が沈む・純化＝経緯線と目盛りつきの枠・完成＝下がわずかに暖かい
  */
 export function Backdrop({ stage, size, ratio, area, grid }: Props) {

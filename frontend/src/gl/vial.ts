@@ -171,7 +171,7 @@ export type VialImageSpec = { scene: VialScene; w: number; pose?: VialPose }
 /**
  * 瓶を、1枚ずつの画像（PNG の data URL）にする。画面に出さない canvas を1つだけ作って、順に描く
  * （1つずつ作ると、ブラウザの WebGL の上限（16個ほど）にかかるため。gl/thumbs.ts と同じ）。WebGL が使えないときは null。
- * gloss は lumen の照りの濃さ（省く・0 のときは、今までの絵）
+ * gloss は lumen の照りの濃さ（省く・0 のときは、照りを出さない）
  */
 export function renderVials(specs: VialImageSpec[], tuning: Pick<VialTuning, 'blendSteps' | 'facetShade' | 'pieceScale'>, pixelRatio: number, gloss = 0): string[] | null {
   if (specs.length === 0) return []

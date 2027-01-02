@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { attrRgb } from '../attrColor'
 import { firstView, project3, roadGroups } from '../first'
-import { FX_LIGHT_ALPHA, FX_TRAIL, FX_TRAIL_ALPHA, FX_TRAIL_STEP, fxElements, fxLightElements, fxLightPolys, fxPolys, fxSchedule, type FxElement } from '../firstFx'
+import { FX_LIGHT_ALPHA, FX_TRAIL, FX_TRAIL_ALPHA, FX_TRAIL_STEP, fxLightElements, fxLightPolys, fxSchedule, type FxElement } from '../firstFx'
 import { mix, WHITE, type Poly } from '../facets'
 import { effectFills, effectSegments, elementOf, particleColor, particleDraws, tintedFills, tintedGroups, type Fill, type ParticleCenter } from '../effects'
 import {
@@ -52,8 +52,8 @@ type Props = {
   size: Size
   colorsKey: string
   hint?: string | null // いま手がかりを出している言葉（C7）。光のとき、マウスを乗せた言葉と同じランタンを当てる
-  onHint?: (word: string | null) => void // ピック済みの言葉に当てた・外したことを知らせる（C7。lumen の探索の網。軌跡のその行の地が変わる）
-  leaving?: boolean // 削るへ進む前の「蒸発」の間（R0。ピックしていない言葉・点・網の線が、LEAVE_MS で消える。lumen）
+  onHint?: (word: string | null) => void // ピック済みの言葉に当てた・外したことを知らせる（C7。探索の網。軌跡のその行の地が変わる）
+  leaving?: boolean // 削るへ進む前の「蒸発」の間（R0。ピックしていない言葉・点・網の線が、LEAVE_MS で消える）
 }
 
 /**
@@ -71,7 +71,7 @@ export function NetView({ idea, size, colorsKey, hint, onHint, leaving = false }
   // 描き方: 探索は explore、完成品のページの「当時の網」は done
   const lumen = useLumen()
   const look = useMemo(() => glLook(lookTuning, lumen, explore ? 'explore' : 'done'), [lookTuning, lumen, explore])
-  const lightOn = look.style === 'light' // 光の描き方（lumen の探索の網）
+  const lightOn = look.style === 'light' // 光の描き方（探索の網。一人称は、いつもこれ）
   const pointers = useRef(new Map<number, Point>())
   const travel = useRef(new Map<number, number>()) // ポインターごとの動いた距離（押したのか、動かしたのかを分ける）
   const [hover, setHover] = useState<string | null>(null) // マウスを乗せている言葉
@@ -119,10 +119,10 @@ export function NetView({ idea, size, colorsKey, hint, onHint, leaving = false }
     const batches: LineBatch[] = coords.length > 0 ? [{ width: LANTERN_WIDTH, alpha: LANTERN_ALPHA, coords: Float32Array.from(coords), color: 'current' }] : []
     return { lit: new Set([word, ...words]), batches }
   }, [lightOn, explore, look.lumen.lantern, hoverShown, hover, hint, idea.work, markers, first, current])
-  // 探索の網のピック済みの言葉に当てたら、軌跡のその行に手がかりを出す（C7。lumen。自分が出した手がかりだけ、外れたときに消す）
+  // 探索の網のピック済みの言葉に当てたら、軌跡のその行に手がかりを出す（C7。自分が出した手がかりだけ、外れたときに消す）
   const sentHint = useRef<string | null>(null)
   useEffect(() => {
-    if (!lumen || !explore || !onHint) return
+    if (!explore || !onHint) return
     const next = hoverShown && hover !== null && keepWords.has(hover) ? hover : null
     if (next !== null) {
       sentHint.current = next
@@ -131,7 +131,7 @@ export function NetView({ idea, size, colorsKey, hint, onHint, leaving = false }
       sentHint.current = null
       onHint(null)
     }
-  }, [lumen, explore, onHint, hoverShown, hover, keepWords])
+  }, [explore, onHint, hoverShown, hover, keepWords])
   /** 現在地の世界の座標（光の源・遠くの暗さの中心） */
   const currentAt = useMemo(() => {
     const m = markers.find((x) => x.current)
@@ -277,7 +277,7 @@ export function NetView({ idea, size, colorsKey, hint, onHint, leaving = false }
     const particles = particleDraws(particleCenters(), t, fx)
     if (particles.length > 0 && fx.particleSpeed > 0) more = true
     // カテゴリの演出（一人称だけ）: 現在地ごとの流れ（fxSchedule）の、今出ている演出。色はその語の属性の色（小瓶の粒と同じ決め方。無ければ --accent）。
-    // 全部を1回の fxPolys にまとめる（奥行きの順に重ねるため）
+    // 全部を1回の fxLightPolys にまとめる
     let fxDraw: Poly[] | undefined
     let fxGlows: FxGlowItem[] | undefined
     let fxRings: FxGlowItem[] | undefined
@@ -297,10 +297,6 @@ export function NetView({ idea, size, colorsKey, hint, onHint, leaving = false }
           const rgb = attrRgb(attrsByWord.get(show.word), attrTuning.chroma)
           const color = rgb ? mix(rgb, WHITE, vialTuning.pieceLighten) : { r: accent.r, g: accent.g, b: accent.b }
           const anchor = { x: tg.x, y: tg.y, yaw: run.yaw }
-          if (!lightOn) {
-            for (const e of fxElements(show.category, show.seed, sec - show.start, anchor, ft)) elements.push({ ...e, color })
-            continue
-          }
           // 光: 足し合わせ・後ろの光・個別の光。動くカテゴリは、40ms おきの前の時刻の形を、lumen.trail 個、だんだん薄く重ねる（光は本体だけ）
           const own = sec - show.start
           for (const e of fxLightElements(show.category, show.seed, own, anchor, ft, look.lumen.glow)) elements.push({ ...e, color })
@@ -314,15 +310,11 @@ export function NetView({ idea, size, colorsKey, hint, onHint, leaving = false }
         if (run.stopAt !== undefined && active === 0) dropFxRun(run.id) // 進んだあとの流れは、出ている演出が全部終わったら外す
       }
       if (elements.length > 0) {
-        if (lightOn) {
-          const lit = fxLightPolys(elements, view3, { r: 1, g: 1, b: 1 }, vialTuning.facetShade, ft.fxAlpha * FX_LIGHT_ALPHA * vanish, look.lumen.glow * vanish)
-          fxDraw = lit.polys
-          fxGlows = lit.glows
-          fxRings = lit.rings
-          fxFronts = lit.fronts
-        } else {
-          fxDraw = fxPolys(elements, view3, { r: 1, g: 1, b: 1 }, vialTuning.facetShade, ft.fxAlpha * vanish)
-        }
+        const lit = fxLightPolys(elements, view3, { r: 1, g: 1, b: 1 }, vialTuning.facetShade, ft.fxAlpha * FX_LIGHT_ALPHA * vanish, look.lumen.glow * vanish)
+        fxDraw = lit.polys
+        fxGlows = lit.glows
+        fxRings = lit.rings
+        fxFronts = lit.fronts
       }
       more = true
     }

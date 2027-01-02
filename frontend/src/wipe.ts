@@ -90,7 +90,7 @@ const EDGE_COLOR: Record<Stage, string> = { prep: 'var(--text)', explore: '#ffff
 /** 最後に押した所（画面の座標）。窓は、ここから開く */
 let lastOrigin: { x: number; y: number; at: number } | null = null
 
-/** 押した所を覚える。キーボードの操作（座標が無い）は、押した部品のまん中。App が lumen のあいだだけ呼ぶ。戻り値は後片付け */
+/** 押した所を覚える。キーボードの操作（座標が無い）は、押した部品のまん中。App が呼ぶ。戻り値は後片付け */
 export function trackWipeOrigin(): () => void {
   const onClick = (e: MouseEvent) => {
     if (e.detail === 0 || (e.clientX === 0 && e.clientY === 0)) {

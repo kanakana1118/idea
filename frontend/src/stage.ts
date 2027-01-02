@@ -1,4 +1,4 @@
-import { FILE_TUNING, type LookTuning, type LumenTuning } from './tuning'
+import type { LookTuning, LumenTuning } from './tuning'
 import { MAX_RESULT_WORDS, type Screen } from './useIdea'
 
 /** 画面モード（4段階）。準備＝黒・探索＝白・純化（削る）＝黄・完成＝赤。色と角の丸みは index.css の data-stage で切り替える */
@@ -31,24 +31,19 @@ export function refineMix(total: number, remaining: number, max = MAX_RESULT_WOR
   return Math.min(1, Math.max(0, (total - remaining) / (total - max)))
 }
 
-/** 描き方。facet＝2.5D・flat＝今の平らな見た目・light＝光（探索。lumen）・etch＝線刻（純化。lumen） */
-export type GlStyle = 'facet' | 'flat' | 'light' | 'etch'
+/** 描き方。facet＝2.5D・light＝光（探索）・etch＝線刻（純化） */
+export type GlStyle = 'facet' | 'light' | 'etch'
 
-/**
- * 描き方の選び方。classic は、デバッグ画面の style のまま。
- * lumen は、探索＝light・純化＝etch・準備と完成＝facet
- */
-export function glStyle(design: LookTuning['design'], stage: Stage, style: LookTuning['style']): GlStyle {
-  if (design === 'classic') return style
+/** 描き方の選び方。探索＝light・純化＝etch・準備と完成＝facet */
+export function glStyle(stage: Stage): GlStyle {
   if (stage === 'explore') return 'light'
   if (stage === 'refine') return 'etch'
   return 'facet'
 }
 
-/** gl/ に渡す見た目。LookTuning の style を GlStyle に替え、lumen の数も持つ */
+/** gl/ に渡す見た目。LookTuning に、描き方と lumen の数を足したもの */
 export type GlLook = { style: GlStyle; shade: number; tag: LookTuning['tag']; lumen: LumenTuning }
 
-/** lumen が null（classic）のときは、tuning.json の値を入れておく（classic では使わない） */
-export function glLook(look: LookTuning, lumen: LumenTuning | null, stage: Stage): GlLook {
-  return { style: glStyle(look.design, stage, look.style), shade: look.shade, tag: look.tag, lumen: lumen ?? FILE_TUNING.lumen }
+export function glLook(look: LookTuning, lumen: LumenTuning, stage: Stage): GlLook {
+  return { style: glStyle(stage), shade: look.shade, tag: look.tag, lumen }
 }

@@ -49,6 +49,8 @@ export const SHOW_ALL_SCALE = 1 // この拡大率以上なら、「N個に1個�
 export const CUT_TOP = 70 // 削る画面・完成品の星座の、上の欄の高さ（px）。星座は、その下に収める（背景の枠もここに合わせる）
 export const CUT_BOTTOM = 16 // 星座の下の余白（px）
 export const PANEL_W = 236 // 左の欄（メモ・完成品の欄）の幅と余白（px）。星座は、これだけ右にずらして収める
+/** 次へ進む矢印（022）が右端に使う幅（px）。準備の左右の余白と、削る画面の星座の右の余白 */
+export const nextWidth = (next: { hitW: number; edge: number }): number => next.hitW + next.edge * 2
 export const LEVELS = 10 // 線の太さの段の数
 export const WIDTH_MIN = tuning.line.widthMin // 段 0 の太さ（px）
 export const WIDTH_MAX = tuning.line.widthMax // 段 9 の太さ（px）
