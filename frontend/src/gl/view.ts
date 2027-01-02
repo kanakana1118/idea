@@ -1,5 +1,5 @@
 // Three.js の描画の入れ物。React は知らない（描くだけ）。
-// 2つの層を重ねて描く: 世界の層（線。カメラの拡大縮小・移動に従う）と、画面の層（文字と点。拡大率によらず同じ大きさ）。
+// 2つの層を重ねて描く: 世界の層（線と金属の立体。カメラの拡大縮小・移動に従う）と、画面の層（文字と点。拡大率によらず同じ大きさ）。
 // 画面の層は、いつも OrthographicCamera。世界の層は、三人称では真上から見る OrthographicCamera、一人称（Frame の view3）では
 // PerspectiveCamera と霧（Fog）。座標は、世界も画面も y が下向き。three の y は上向きなので、符号を逆にして置く。
 import {
@@ -25,12 +25,13 @@ import {
   Scene,
   Shape,
   ShapeGeometry,
+  WebGLRenderTarget,
   WebGLRenderer,
 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { needsHalo, type AttrTuning, type Rgb } from '../attrColor'
 import type { ParticleDraw } from '../effects'
-import { fanFaces, mix, regularPolygon, splitFlames, toneColor, WHITE, type Poly, type Pt, type Tone } from '../facets'
+import { fanFaces, mix, regularPolygon, splitFlames, toneColor, WHITE, type Pt, type Tone } from '../facets'
 import { pixelsPerUnit, type FirstView } from '../first'
 import { SELL_FILL_PATH } from '../icons'
 import { FILE_TUNING } from '../tuning'
@@ -40,8 +41,9 @@ import { readColor, type Rgba } from './color'
 import { disposeFillObject, makeFillObject, styleFillObject, type FillBatch, type FillObject } from './fills'
 import { brightness, eraseBlend, horizonY, lightBlend } from './light'
 import { disposeLineObject, makeLineObject, makeShadow, styleLineObject, type LightLine, type LineBatch, type LineColor, type LineObject } from './lines'
-import { PolyLayer } from './polys'
+import { MetalLayer, makeEnvironment, metalMaterial } from './metal'
 import { TextImages } from './text'
+import type { Solid } from '../wire'
 
 /** 言葉の色の名前（CSS の変数に対応する） */
 export type WordColor = LabelDraw['color']
@@ -63,15 +65,18 @@ const TAG_VAR: [string, string] = ['--fav', '#d9b97a']
 
 // 描く順（大きいほど上）
 const ORDER_LINES = 1
+const ORDER_FLAT = 20000 // 平らな輪と道は、網の線・補助線の上
+const ORDER_METAL = 21000 // 金属の立体
+const ORDER_LIVE_METAL = 22000 // 毎コマ作る立体。ここまでが、炎より下
 const ORDER_FILLS = 40000 // 辿った線の炎（塗りつぶし）は、止めた線の上
-const ORDER_GROW = 50000 // 動いている線（伸びている線・動いている辿った線）は、ほかの線より上
+const ORDER_GROW = 50000 // 動いている線（ランタンで灯る線）は、立体・炎より上
 const ORDER_AURA = 80000 // 光（light）の、現在地の光・地平線の光は、いちばん下
 const ORDER_GLOW = 90000 // ピックした語のまわりの光は、点の下
 const ORDER_EDGE = 95000 // 光（light）の文字の縁は、線・にじみ・まわりの光の上、点・文字の下
 const ORDER_DOT_HALO = 99999 // 背景に沈む点の淡い輪
 const ORDER_DOTS = 100000
 const ORDER_PARTICLES = 120000 // 粒子は、点の上・荷札の下
-const ORDER_FX = 130000 // 一人称のカテゴリの演出は、粒子の上・荷札の下
+const ORDER_FX_GLOW = 130000 // 一人称のカテゴリの演出の光は、粒子の上・荷札の下
 const ORDER_TAGS = 150000 // お気に入りの荷札は、点の上・文字の下（2.5D の明るい面・暗い面は、その上に重ねる）
 const ORDER_TEXT = 200000
 
@@ -84,12 +89,10 @@ export type Frame = {
   tags?: TagDraw[] // お気に入りの荷札（省くと無し）
   attr?: AttrTuning // 属性の色の数（省くと、輪郭光もまわりの光も無し）
   particles?: ParticleDraw[] // 粒子（省くと無し）
-  fx?: Poly[] // 一人称のカテゴリの演出の多角形（画面の px。y は下向き。省くと無し。粒子の上・文字の下に描く。光のときは足し合わせ）
-  fxGlows?: FxGlowItem[] // 光のときの、演出の後ろ・まわりのやわらかい光（多角形の下。足し合わせ。色に強さを掛けてある）
-  fxRings?: FxGlowItem[] // 光のときの、演出の光の輪（もののりんごが落ちたところ。足し合わせ）
-  fxFronts?: FxGlowItem[] // 光のときの、形の手前の光（時計の針の先の火花。多角形の上。足し合わせ）
+  fxGlows?: FxGlowItem[] // 光のときの、一人称のカテゴリの演出のやわらかい光（粒子の上・文字の下。足し合わせ。色に強さを掛けてある。省くと無し）
   light?: LightFrame // 光（look.style が light）のときだけ使う（省くと、現在地の光も遠くの暗さもランタンも無し）
-  lineFade?: number // 網の線（--line の線。辿った線は含まない）の濃さの倍率 0〜1（省くと 1。削るへ進む前の「蒸発」）
+  lineFade?: number // 網の線（--line の線と、止めた平らな輪と道。辿った道は含まない）の濃さの倍率 0〜1（省くと 1。削るへ進む前の「蒸発」）
+  metal?: { rough: number; shine: number } // 金属のざらつきと、映り込みの強さ（立体を置くときに渡す）
 }
 
 /** 演出の光の1つ。中心（画面の px）・大きさ・色（強さを掛けてある） */
@@ -296,7 +299,7 @@ class InstanceLayer {
   }
 }
 
-type GlowVariant = 'soft' | 'steps' | 'diamond' | 'aura' | 'ring'
+type GlowVariant = 'soft' | 'steps' | 'diamond' | 'aura'
 /** 重ね方。normal＝普通に重ねる・add＝足し合わせ（粒子。色に濃さを掛けておく）・light＝光の足し合わせ（キャンバスの透明度を変えない。gl/light.ts） */
 type GlowBlend = 'normal' | 'add' | 'light'
 
@@ -367,17 +370,6 @@ class GlowLayer {
         g.addColorStop(0.4, 'rgba(255, 255, 255, 0.3)')
         g.addColorStop(0.6, 'rgba(255, 255, 255, 0.12)')
         g.addColorStop(0.8, 'rgba(255, 255, 255, 0.03)')
-        g.addColorStop(1, 'rgba(255, 255, 255, 0)')
-        ctx.fillStyle = g
-        ctx.fillRect(0, 0, 64, 64)
-      } else if (this.variant === 'ring') {
-        // 輪: 外の縁（半径の 0.78 あたり）がいちばん明るく、内へも外へも薄れる
-        const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
-        g.addColorStop(0, 'rgba(255, 255, 255, 0)')
-        g.addColorStop(0.5, 'rgba(255, 255, 255, 0.06)')
-        g.addColorStop(0.7, 'rgba(255, 255, 255, 0.6)')
-        g.addColorStop(0.8, 'rgba(255, 255, 255, 0.9)')
-        g.addColorStop(0.9, 'rgba(255, 255, 255, 0.3)')
         g.addColorStop(1, 'rgba(255, 255, 255, 0)')
         ctx.fillStyle = g
         ctx.fillRect(0, 0, 64, 64)
@@ -507,7 +499,16 @@ export class GlView {
   private fillSource: FillBatch[] | null = null // 置かれた炎（2.5D に分ける前）
   private look: GlLook = FIRST_LOOK // 見た目（描き方・明暗の差・お気に入りの印・lumen の数）。setLook で替える
   private liveFills: FillObject[] = [] // 動いている炎。毎回作り直す
-  private live: LineObject[] = [] // 動いている線（伸びている途中の線・動いている辿った線）。毎回作り直す
+  private live: LineObject[] = [] // 動いている線（ランタンで灯る線）。毎回作り直す
+  // 金属の立体（023）: 平らな分（止めた）・金属（止めた）・毎コマの分。映り込みの絵は、立体が初めて渡されたときに作る
+  private flatMaterial = metalMaterial(false)
+  private solidMaterial = metalMaterial(true)
+  private liveMaterial = metalMaterial(true)
+  private flatLayer = new MetalLayer(this.world, this.flatMaterial, ORDER_FLAT)
+  private solidLayer = new MetalLayer(this.world, this.solidMaterial, ORDER_METAL)
+  private liveLayer = new MetalLayer(this.world, this.liveMaterial, ORDER_LIVE_METAL)
+  private wireSource: { solid: Solid; flat: Solid } | null = null // 置かれた止めた立体
+  private environment: WebGLRenderTarget | null = null
   private texts = new TextImages()
   private textMeshes = new Map<string, TextMesh>()
   private plane = new PlaneGeometry(1, 1)
@@ -515,10 +516,7 @@ export class GlView {
   private glowLayer = new GlowLayer(this.screen) // 光のときは、足し合わせ（にじみも、ここ）
   private particleLayer = new GlowLayer(this.screen, ORDER_PARTICLES, 'add')
   private auraLayer = new GlowLayer(this.screen, ORDER_AURA, 'light') // 光: 現在地の光・地平線の光
-  private fxLayer = new PolyLayer(this.screen, ORDER_FX)
-  private fxGlowLayer = new GlowLayer(this.screen, ORDER_FX - 2, 'light') // 光: 演出の後ろ・まわりのやわらかい光
-  private fxRingLayer = new GlowLayer(this.screen, ORDER_FX - 1, 'light') // 光: 演出の光の輪
-  private fxFrontLayer = new GlowLayer(this.screen, ORDER_FX + 1, 'light') // 光: 形の手前の光（針の先の火花）
+  private fxGlowLayer = new GlowLayer(this.screen, ORDER_FX_GLOW, 'light') // 光: 演出のやわらかい光
   private lightDotGeometry = new CircleGeometry(DOT_RADIUS * LIGHT_DOT_SCALE, 16) // 光の粒の芯
   private lightDotLayer = new InstanceLayer(this.screen, this.lightDotGeometry, ORDER_DOTS)
   private etchRingGeometry = new RingGeometry(ETCH_RING - ETCH_RING_WIDTH / 2, ETCH_RING + ETCH_RING_WIDTH / 2, 24) // 線刻: 外した語の中抜きの輪
@@ -545,10 +543,13 @@ export class GlView {
   /** WebGL が使えないときは、例外を投げる。preserveDrawingBuffer は、描いた絵を toDataURL で読むとき（gl/thumbs.ts）に true */
   constructor(canvas: HTMLCanvasElement, preserveDrawingBuffer = false) {
     this.canvas = canvas
-    this.renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, stencil: true, preserveDrawingBuffer }) // stencil は、光の折れ線のつなぎ目を1回だけ描くため（gl/lines.ts）
+    this.renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer })
     this.renderer.setClearColor(0x000000, 0)
     this.renderer.autoClear = false
-    this.worldCam.position.z = 10
+    // 世界の層は、立体が手前・奥で切れないよう、z の見える範囲を広く取る（真上からなので、絵は変わらない）
+    this.worldCam.position.z = 1000
+    this.worldCam.near = 1
+    this.worldCam.far = 2000
     this.screenCam.position.z = 10
   }
 
@@ -633,6 +634,31 @@ export class GlView {
         this.world.add(o.mesh)
         return o
       })
+  }
+
+  /** 止めた立体を置き換える（null は無し）。同じ入れ物なら、何もしない。solid は金属・flat は平らな輪と道（濃さは lineFade が掛かる） */
+  setWire(wire: { solid: Solid; flat: Solid } | null) {
+    if (wire === this.wireSource) return
+    this.wireSource = wire
+    if (wire && (wire.solid.pos.length > 0 || wire.flat.pos.length > 0)) this.ensureEnvironment()
+    this.solidLayer.set(wire?.solid ?? null)
+    this.flatLayer.set(wire?.flat ?? null)
+  }
+
+  /** 毎コマ作る立体を置き換える（null は無し） */
+  setLiveWire(solid: Solid | null) {
+    if (solid && solid.pos.length > 0) this.ensureEnvironment()
+    this.liveLayer.set(solid)
+  }
+
+  /** 金属の映り込みの絵を、まだ無ければ作る（立体を描かない棚・小瓶の絵では作らない） */
+  private ensureEnvironment() {
+    if (this.environment) return
+    this.environment = makeEnvironment(this.renderer)
+    for (const m of [this.flatMaterial, this.solidMaterial, this.liveMaterial]) {
+      m.envMap = this.environment.texture
+      m.needsUpdate = true
+    }
   }
 
   private fit(size: Size) {
@@ -733,6 +759,13 @@ export class GlView {
         if (o.halo) o.halo.material.opacity *= fade
       }
     }
+    if (frame.metal) {
+      for (const m of [this.flatMaterial, this.solidMaterial, this.liveMaterial]) {
+        m.roughness = frame.metal.rough
+        m.envMapIntensity = frame.metal.shine
+      }
+    }
+    this.flatMaterial.opacity = fade // 蒸発は、平らな輪と道だけ薄くする
     const fillColor = readColor(...LINE_VARS.accent)
     for (const o of [...this.fills, ...this.liveFills]) styleFillObject(o, fillColor, shade)
     const attr = frame.attr
@@ -855,13 +888,8 @@ export class GlView {
       })),
       1,
     )
-    // 光: 演出は足し合わせで描き、後ろにやわらかい光・輪を置く（光でないときは、これまでどおり普通に重ね、光の層は空）
-    this.fxLayer.setLight(light)
+    // 光: 演出のやわらかい光（光でないときは出さない。立体は、世界の層の毎コマの立体）
     this.fxGlowLayer.draw(light ? (frame.fxGlows ?? []) : [], 1)
-    this.fxRingLayer.setVariant('ring')
-    this.fxRingLayer.draw(light ? (frame.fxRings ?? []) : [], 1)
-    this.fxFrontLayer.draw(light ? (frame.fxFronts ?? []) : [], 1)
-    this.fxLayer.set(frame.fx ?? [])
 
     this.renderer.clear()
     this.renderer.render(this.world, view3 ? this.perspCam : this.worldCam)
@@ -936,6 +964,10 @@ export class GlView {
     this.setLiveLines([])
     this.setFills([])
     this.setLiveFills([])
+    for (const layer of [this.flatLayer, this.solidLayer, this.liveLayer]) layer.dispose()
+    for (const m of [this.flatMaterial, this.solidMaterial, this.liveMaterial]) m.dispose()
+    this.environment?.dispose()
+    this.environment = null
     this.clearTexts()
     this.glowLayer.dispose()
     this.auraLayer.dispose()
@@ -944,10 +976,7 @@ export class GlView {
     this.etchRingLayer.dispose()
     this.etchRingGeometry.dispose()
     this.particleLayer.dispose()
-    this.fxLayer.dispose()
     this.fxGlowLayer.dispose()
-    this.fxRingLayer.dispose()
-    this.fxFrontLayer.dispose()
     this.tagLayer.dispose()
     this.tagBrightLayer.dispose()
     this.tagDarkLayer.dispose()

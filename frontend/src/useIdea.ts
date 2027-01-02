@@ -14,7 +14,8 @@ import {
   type FirstCamera,
   type FirstLook,
 } from './first'
-import { hasFx } from './firstFx'
+import { fxTargets } from './firstFx'
+import { senseTargets, type SenseTarget } from './senseFx'
 import { drawBottles, keptItems, type Bottle, type VialItem } from './vial'
 import type { Tuning } from './tuning'
 import {
@@ -74,15 +75,16 @@ export type Entry = { words: string[]; work: api.Work | null; mode: 'generate' |
 /** 演出を出す語（現在地とつながっている語）。x, y はその語の位置（世界の座標。次の語へ進んだあとも、出ている演出が置き場所を忘れないように持つ） */
 export type FxTarget = { word: string; category: string; x: number; y: number }
 /**
- * 現在地ごとの、カテゴリの演出の流れ。start は到着した時刻（performance.now）、yaw は到着したときのカメラの向き、seed は並びの乱数の種。
+ * 現在地ごとの、カテゴリの演出と五感の動きの流れ。word はその現在地、targets はカテゴリの演出を出す語、senses は五感の動きを出す語。
+ * start は到着した時刻（performance.now）、yaw は到着したときのカメラの向き、seed は並びの乱数の種。
  * stopAt は、次の語へ進み始めた時刻（あとは新しく出さず、出ているものだけ最後まで出す）。前の流れが1つだけ、新しい流れと一緒に残る
  */
-export type FxRun = { id: number; word: string; targets: FxTarget[]; seed: string; start: number; yaw: number; stopAt?: number }
+export type FxRun = { id: number; word: string; targets: FxTarget[]; senses: SenseTarget[]; seed: string; start: number; yaw: number; stopAt?: number }
 /** ピックで伸びている途中の線（辿った線の最後の1本）と、伸び始めた時刻（performance.now） */
 export type Grow = { seg: Segment; start: number }
 
 const NO_RUNS: FxRun[] = []
-const NO_SCENE: NetScene = { markers: [], lines: [], trailLines: [], nearLines: [] }
+const NO_SCENE: NetScene = { markers: [], lines: [], roads: [], trailLines: [], nearLines: [] }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -122,7 +124,7 @@ export function useIdea(size: Size, tuning: Tuning) {
   const [draft, setDraft] = useState<api.Work | null>(null) // 続きから: 一時ストック（作りかけの作業）
   const [undo, setUndo] = useState<Undo | null>(null) // 「全部外す」の「元に戻す」
   const [grow, setGrow] = useState<Grow | null>(null) // ピックで伸びている途中の線
-  const [fxRuns, setFxRuns] = useState<FxRun[]>([]) // 一人称のカテゴリの演出の流れ（新しいものが後ろ）
+  const [fxRuns, setFxRuns] = useState<FxRun[]>([]) // 一人称のカテゴリの演出と五感の動きの流れ（新しいものが後ろ）
   const [entry, setEntry] = useState<Entry | null>(null) // フラスコに入る演出
   const [net, setNet] = useState<Net | null>(null)
   const netRef = useRef<Net | null>(null) // 最新の網（描き直しを待たずに読みたい、到着の演出の処理が使う）
@@ -463,7 +465,7 @@ export function useIdea(size: Size, tuning: Tuning) {
   /** 今の行き先（動かしている途中ならその行き先、止まっていれば今のカメラ）。ボタン・キーの動きを重ねるときの元 */
   const firstBase = useCallback((): FirstCamera => firstGoal.current ?? firstCamRef.current, [])
 
-  // ---- 一人称のカテゴリの演出の流れ ----
+  // ---- 一人称のカテゴリの演出と五感の動きの流れ ----
   /** 今の現在地の流れを「出ているものだけ最後まで」にする（次の語へ進み始めた・現在地が変わった）。世代も上げる */
   const stopFx = useCallback(() => {
     fxToken.current++
@@ -477,21 +479,20 @@ export function useIdea(size: Size, tuning: Tuning) {
     setFxRuns([])
   }, [])
 
-  /** 現在地（ピックの最後）に着いた: つながっている語（カテゴリのあるもの）で、演出の流れを始める。動きを減らす設定・一人称でないとき・つながる語が無いときは、何もしない */
+  /** 現在地（ピックの最後）に着いた: つながっている候補の語（カテゴリか五感のあるもの）で、演出の流れを始める。動きを減らす設定・一人称でないとき・そういう語が無いときは、何もしない */
   const startFx = useCallback(
     (work: api.Work, walked: api.PickItem[]) => {
       const last = walked[walked.length - 1]
       if (!last || reducedMotion() || viewModeRef.current !== 'first') return
       const reveal = visibleWords(work.nodes, startPositions(work), walked, lineLength, false, firstFan) // 演出は一人称だけ。狭い扇の並べ方で
       const categoryOf = new Map(work.nodes.map((n) => [n.text, n.attrs?.category]))
-      const targets = connectedWords(work.nodes, work.edges, reveal, last.word, lineLength).flatMap((word): FxTarget[] => {
-        const category = categoryOf.get(word)
-        const at = reveal.get(word)
-        return hasFx(category) && at ? [{ word, category, x: at.x, y: at.y }] : []
-      })
-      if (targets.length === 0) return
+      // 出すのは候補の語だけ（ピックした語は除く。来た道の前の語にも出さない）
+      const connected = connectedWords(work.nodes, work.edges, reveal, last.word, lineLength)
+      const targets: FxTarget[] = fxTargets(connected, walked, categoryOf, reveal)
+      const senses = senseTargets(connected, walked, new Map(work.nodes.map((n) => [n.text, n.attrs?.senses])))
+      if (targets.length === 0 && senses.length === 0) return
       const start = performance.now()
-      const run: FxRun = { id: ++fxId.current, word: last.word, targets, seed: Math.random().toString(36).slice(2), start, yaw: firstCamRef.current.yaw }
+      const run: FxRun = { id: ++fxId.current, word: last.word, targets, senses, seed: Math.random().toString(36).slice(2), start, yaw: firstCamRef.current.yaw }
       // 出ている前の流れは、最後のものだけ残して「終わりまで」にする（残すのは、新しい流れと合わせて2つまで）
       setFxRuns((cur) => [...cur.map((r) => (r.stopAt === undefined ? { ...r, stopAt: start } : r)).slice(-1), run])
     },
@@ -1420,6 +1421,7 @@ export function useIdea(size: Size, tuning: Tuning) {
     work: net?.work ?? null,
     markers: onNetResult ? resultScene.scene.markers : view.markers,
     lines: onNetResult ? resultScene.scene.lines : view.lines,
+    roads: onNetResult ? resultScene.scene.roads : view.roads,
     trailLines: onNetResult ? resultScene.scene.trailLines : view.trailLines,
     nearLines: onNetResult ? resultScene.scene.nearLines : view.nearLines,
     current,
@@ -1478,6 +1480,7 @@ export function useIdea(size: Size, tuning: Tuning) {
     attrTuning: tuning.attr,
     lookTuning: tuning.look,
     effectTuning: tuning.effect,
+    wireTuning: tuning.wire,
     attrsByWord,
     pan,
     zoom,

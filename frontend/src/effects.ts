@@ -2,7 +2,7 @@
 // 線: 辿った線を、行き先の語の4元素（熱冷 × 湿乾）の形の短い線の列にする。粒子: 現在地と前のピックのまわりを、季節ごとの動きで舞う点にする。
 import type { WordAttrs } from './api'
 import { luminance, type Rgb } from './attrColor'
-import type { LineGroup, Segment } from './layout'
+import type { Segment } from './layout'
 
 /** 線の動き: 動き続ける／伸びるときだけ動く */
 export type EffectMotion = 'always' | 'grow'
@@ -13,7 +13,7 @@ export type EffectTuning = {
   threshold: number // 熱冷・湿乾が、これ未満なら無いとみなす
   wobble: number // 揺らぎ・変形の大きさ（世界の座標。強さ 1 のとき）
   lineSpeed: number // 線の動きの速さ
-  lineTint: number // 辿った線に混ぜる属性の色の強さ
+  lineTint: number // 火の炎の塗りに混ぜる属性の色の強さ（023 から。線の色は wire.tint）
   flameAlpha: number // 火の炎の塗りの濃さ（小さいほど透明）
   particleCount: number // 現在地の粒子の数
   particleWords: number // 現在地の前の、粒子を出すピックの数
@@ -103,7 +103,6 @@ export function effectSegments(seg: Segment, el: ElementOf, t: number, tuning: E
     return out
   }
   const straight = (): Segment => piece(at(0, 0), at(upTo, 0), 0, upTo)
-  const thin = Math.max(1, seg.width * 0.5)
 
   switch (el.element) {
     case 'water': {
@@ -119,33 +118,37 @@ export function effectSegments(seg: Segment, el: ElementOf, t: number, tuning: E
       }
       return out
     }
-    case 'earth': {
-      // 直線＋小さなひし形（結晶）が等間隔に連なる。結晶はゆっくり明滅
-      const out: Segment[] = [straight()]
-      const n = Math.floor(len / CRYSTAL_PITCH)
-      const half = Math.max(1.5, tuning.wobble * 0.45 * el.strength)
-      for (let i = 0; i < n; i++) {
-        const u = (i + 0.5) / n
-        if (u > upTo) break
-        const blink = 0.5 + 0.5 * (0.5 + 0.5 * Math.sin(w * 1.3 + i * 1.7))
-        const c = at(u, 0)
-        const ux = dx / len
-        const uy = dy / len
-        const tip = half * 1.4
-        const p = [
-          { x: c.x + ux * tip, y: c.y + uy * tip },
-          { x: c.x + nx * half, y: c.y + ny * half },
-          { x: c.x - ux * tip, y: c.y - uy * tip },
-          { x: c.x - nx * half, y: c.y - ny * half },
-        ]
-        for (let j = 0; j < 4; j++) out.push(piece(p[j], p[(j + 1) % 4], u, u, thin, seg.alpha * blink)) // 結晶は小さいので、位置は真ん中の1点
-      }
-      return out
-    }
+    case 'earth':
     case 'fire':
-      // 直線だけ。炎は塗りつぶしの形（effectFills）で、線の上に重ねる
+      // 直線だけ。土の結晶は effectCrystals、火の炎は effectFills（塗りつぶしの形）で、線の上に重ねる
       return [straight()]
   }
+}
+
+/** 土の結晶の1つ。中心（世界の座標）・線の向き（長さ1）・大きさ（線の直角の半分の幅）・明るさ（0.5〜1）・元の線の上の位置 u */
+export type Crystal = { x: number; y: number; dx: number; dy: number; half: number; blink: number; u: number; from?: string; to?: string }
+
+/** 土の結晶: 線の上に等間隔に並び、ゆっくり明滅する。土以外は空。t・reach は effectSegments と同じ */
+export function effectCrystals(seg: Segment, el: ElementOf, t: number, tuning: EffectTuning, reach = 1): Crystal[] {
+  if (el.element !== 'earth') return []
+  const dx = seg.x2 - seg.x1
+  const dy = seg.y2 - seg.y1
+  const len = Math.hypot(dx, dy)
+  const upTo = Math.min(1, Math.max(0, reach))
+  if (len < 1e-6 || upTo <= 0) return []
+  const w = t * tuning.lineSpeed
+  const n = Math.floor(len / CRYSTAL_PITCH)
+  const half = Math.max(1.5, tuning.wobble * 0.45 * el.strength)
+  const base1 = seg.u1 ?? 0
+  const base2 = seg.u2 ?? 1
+  const out: Crystal[] = []
+  for (let i = 0; i < n; i++) {
+    const u = (i + 0.5) / n
+    if (u > upTo) break
+    const blink = 0.5 + 0.5 * (0.5 + 0.5 * Math.sin(w * 1.3 + i * 1.7))
+    out.push({ x: seg.x1 + dx * u, y: seg.y1 + dy * u, dx: dx / len, dy: dy / len, half, blink, u: base1 + (base2 - base1) * u, from: seg.from, to: seg.to })
+  }
+  return out
 }
 
 /**
@@ -202,23 +205,6 @@ export function tintedFills(fills: Fill[], colorOf: (word: string) => Rgb | null
     for (const v of f.tris) g.tris.push(v)
   }
   return [...groups.values()].map((g) => ({ tris: Float32Array.from(g.tris), alpha: g.alpha, tint: g.tint, ...(g.dim ? { dim: g.dim } : {}) }))
-}
-
-/** 線分を、行き先の語（to）と太さ・濃さごとにまとめる。tint は、行き先の語の属性の色（無ければ付けない） */
-export type TintedGroup = LineGroup & { tint?: Rgb }
-export function tintedGroups(segments: Segment[], colorOf: (word: string) => Rgb | null | undefined): TintedGroup[] {
-  const groups = new Map<string, { width: number; alpha: number; coords: number[]; tint?: Rgb }>()
-  for (const s of segments) {
-    const tint = s.to ? (colorOf(s.to) ?? undefined) : undefined
-    const key = `${s.to ?? ''}|${s.width}|${s.alpha}`
-    let g = groups.get(key)
-    if (!g) {
-      g = { width: s.width, alpha: s.alpha, coords: [], tint }
-      groups.set(key, g)
-    }
-    g.coords.push(s.x1, s.y1, s.x2, s.y2)
-  }
-  return [...groups.values()].map((g) => ({ width: g.width, alpha: g.alpha, coords: Float32Array.from(g.coords), tint: g.tint }))
 }
 
 // ---- 粒子 ----

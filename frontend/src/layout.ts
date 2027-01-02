@@ -341,7 +341,8 @@ export type NetSceneInput = {
   widthMax: number
   chroma: number // 属性の色の鮮やかさ（tuning.attr.chroma）
 }
-export type NetScene = { markers: Marker[]; lines: LineGroup[]; trailLines: Segment[]; nearLines: Segment[] }
+/** roads は、網の線（lines と同じもの）を、両端の語（from＝親・to＝子）と太さつきの線分にしたもの。候補の道（023）に使う */
+export type NetScene = { markers: Marker[]; lines: LineGroup[]; roads: Segment[]; trailLines: Segment[]; nearLines: Segment[] }
 
 /**
  * 網の線として描く辺か（netScene の線と、connectedWords が同じものを使う）。両端が出ている木の線だけ。
@@ -412,6 +413,7 @@ export function netScene(i: NetSceneInput): NetScene {
   // 網の線: 両端が出ている木の線だけ。太さの段は、全部の線で数える
   const isShown = shownEdge(nodes, reveal, lineLength)
   const groups = new Map<number, number[]>()
+  const roads: Segment[] = []
   edges.forEach((e, idx) => {
     if (!isShown(e)) return
     const a = reveal.get(e.parent)
@@ -421,6 +423,7 @@ export function netScene(i: NetSceneInput): NetScene {
     const list = groups.get(level)
     if (list) list.push(a.x, a.y, b.x, b.y)
     else groups.set(level, [a.x, a.y, b.x, b.y])
+    roads.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, width: edgeWidth(level, widthMin, widthMax), alpha: 1, from: e.parent, to: e.child })
   })
   const lines = [...groups.entries()]
     .sort((a, b) => a[0] - b[0]) // 太い線を上に
@@ -444,7 +447,7 @@ export function netScene(i: NetSceneInput): NetScene {
       if (q) nearLines.push({ x1: p.x, y1: p.y, x2: q.x, y2: q.y, width: NEAR_LINE_WIDTH, alpha: NEAR_LINE_ALPHA })
     }
   }
-  return { markers, lines, trailLines, nearLines }
+  return { markers, lines, roads, trailLines, nearLines }
 }
 
 // ---- 画面に描く言葉の決め方（描くのは gl/、ここは計算だけ） ----
@@ -487,8 +490,8 @@ export function flatProjector(cam: Camera, size: Size): Projector {
 export type LabelDraw = Pick<Marker, 'text' | 'font' | 'spacing' | 'bold' | 'color' | 'alpha' | 'tint' | 'glow'> & { sx: number; sy: number; scale?: number; depth?: number }
 /** 画面に描く点（間引いた言葉） */
 export type DotDraw = { sx: number; sy: number; alpha: number; tint?: Rgb | null; glow?: Rgb | null; scale?: number; depth?: number; text?: string }
-/** お気に入りの荷札（sx, sy は、紐の付け根。画面の px。形は gl/view.ts。scale は大きさの倍率） */
-export type TagDraw = { sx: number; sy: number; alpha: number; scale?: number }
+/** お気に入りの荷札（sx, sy は、紐の付け根。画面の px。形は gl/view.ts。scale は大きさの倍率。text は付いている言葉＝浮く文字と一緒に揺らすため） */
+export type TagDraw = { sx: number; sy: number; alpha: number; scale?: number; text?: string }
 export const TAG_W = 9 // 荷札の幅（px）
 export const TAG_H = 12 // 荷札の高さ
 export const TAG_STRING = 6 // 紐の長さ（付け根から札の上まで）
@@ -496,13 +499,13 @@ export const TAG_STRING = 6 // 紐の長さ（付け根から札の上まで）
 /** 文字の言葉の荷札の付け根: 文字の右下の角（文字の四角は余白を12px含むので、その分を引く） */
 export function labelTag(l: Pick<LabelDraw, 'text' | 'font' | 'spacing' | 'sx' | 'sy' | 'alpha' | 'scale'>): TagDraw {
   const k = l.scale ?? 1
-  return { sx: l.sx + ((wordSize(l.text, l.font, l.spacing).w - 12) / 2) * k, sy: l.sy + l.font * 0.4 * k, alpha: l.alpha, scale: k }
+  return { sx: l.sx + ((wordSize(l.text, l.font, l.spacing).w - 12) / 2) * k, sy: l.sy + l.font * 0.4 * k, alpha: l.alpha, scale: k, text: l.text }
 }
 
 /** 点の言葉の荷札の付け根: 点の右下 */
 export function dotTag(d: DotDraw): TagDraw {
   const k = d.scale ?? 1
-  return { sx: d.sx + DOT_RADIUS * 0.7 * k, sy: d.sy + DOT_RADIUS * 0.7 * k, alpha: d.alpha, scale: k }
+  return { sx: d.sx + DOT_RADIUS * 0.7 * k, sy: d.sy + DOT_RADIUS * 0.7 * k, alpha: d.alpha, scale: k, text: d.text }
 }
 
 /** 画面に描いた言葉（押したときの当たり判定に使う。x, y は中心、w, h は四角の大きさ。画面の px） */

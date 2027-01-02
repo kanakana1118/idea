@@ -40,6 +40,7 @@ const GROUPS: { name: Group; note: string }[] = [
   { name: '削る', note: 'その場で効く' },
   { name: '属性の色', note: 'その場で効く' },
   { name: 'エフェクト', note: 'その場で効く' },
+  { name: 'ワイヤー', note: 'その場で効く' },
   { name: '小瓶', note: 'その場で効く' },
   { name: '棚', note: 'その場で効く' },
   { name: '網と星座の見た目', note: 'その場で効く' },
