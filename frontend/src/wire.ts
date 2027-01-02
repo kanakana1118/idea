@@ -406,18 +406,20 @@ export function roadSolid(roads: Segment[], look: WireLook): Solid {
   return out
 }
 
+/** 道の2語の組の名前（向きは区別しない） */
+export const pairKey = (a: string | undefined, b: string | undefined): string => JSON.stringify([a ?? '', b ?? ''].sort())
+
 /**
  * 候補の道を分ける。辿った道と同じ2語を結ぶ線は、どちらにも入れない（ワイヤーと重なるため）。
- * near は現在地につながる道（毎コマ作る）、still はそれ以外。current が null なら、全部 still
+ * near は live の語（現在地と、演出の流れが残っている語）につながる道（毎コマ作る）、still はそれ以外。live が空なら、全部 still
  */
-export function splitRoads(roads: Segment[], trail: Segment[], current: string | null): { still: Segment[]; near: Segment[] } {
-  const pair = (s: Segment) => JSON.stringify([s.from ?? '', s.to ?? ''].sort())
-  const walked = new Set(trail.map(pair))
+export function splitRoads(roads: Segment[], trail: Segment[], live: ReadonlySet<string>): { still: Segment[]; near: Segment[] } {
+  const walked = new Set(trail.map((s) => pairKey(s.from, s.to)))
   const still: Segment[] = []
   const near: Segment[] = []
   for (const r of roads) {
-    if (walked.has(pair(r))) continue
-    if (current !== null && (r.from === current || r.to === current)) near.push(r)
+    if (walked.has(pairKey(r.from, r.to))) continue
+    if ((r.from !== undefined && live.has(r.from)) || (r.to !== undefined && live.has(r.to))) near.push(r)
     else still.push(r)
   }
   return { still, near }

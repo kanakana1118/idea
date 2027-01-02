@@ -3,6 +3,7 @@ import type { PickItem } from '../api'
 import { attrRgb } from '../attrColor'
 import { firstView, project3 } from '../first'
 import { fxSchedule, fxShapes } from '../firstFx'
+import { orientRoad, senseRoad, senseShow, type SenseShow } from '../senseFx'
 import { mix, WHITE } from '../facets'
 import { effectCrystals, effectFills, effectSegments, elementOf, particleColor, particleDraws, tintedFills, unit, type Crystal, type Fill, type ParticleCenter } from '../effects'
 import {
@@ -28,7 +29,7 @@ import { useLumen } from '../lumen'
 import { glLook } from '../stage'
 import { EASE, GROW_MS, HOVER_LEAVE_MS, LEAVE_MS, reducedMotion } from '../motion'
 import type { Size, useIdea } from '../useIdea'
-import { joinSolids, ringSolids, roadSolid, splitRoads, trailSolid, trimSegment, wireLook, type RingItem, type Solid } from '../wire'
+import { joinSolids, pairKey, ringSolids, roadSolid, splitRoads, trailSolid, trimSegment, wireLook, type RingItem, type Solid } from '../wire'
 import { Ripples, type Ripple } from './Ripples'
 import { WordTools } from './WordTools'
 
@@ -196,8 +197,10 @@ export function NetView({ idea, size, colorsKey, hint, onHint, leaving = false }
   // 金属の輪を付ける語（ピックした語。「当時の網」は、その完成品のピック）
   const walked = useMemo(() => (explore ? keepWords : new Set(resultPicks.map((p) => p.word))), [explore, keepWords, resultPicks])
   const ringItems = useMemo<RingItem[]>(() => markers.map((m) => ({ word: m.text, x: m.x, y: m.y, metal: walked.has(m.text) })), [markers, walked])
-  // 候補の道: 現在地につながる道（探索）は毎コマ、ほかは止めた立体に
-  const candidates = useMemo(() => splitRoads(roads, trailLines, explore ? current : null), [roads, trailLines, explore, current])
+  // 候補の道: 現在地と、演出の流れが残っている語につながる道（探索）は毎コマ、ほかは止めた立体に。
+  // 流れの中身（止める時刻など）が変わっただけでは分け直さないように、語の並びを文字列にして見る
+  const liveKey = JSON.stringify(explore ? [...new Set([current, ...fxRuns.map((r) => r.word)].filter((w) => w !== null))].sort() : [])
+  const candidates = useMemo(() => splitRoads(roads, trailLines, new Set<string>(JSON.parse(liveKey))), [roads, trailLines, liveKey])
   /** ワイヤーの語の色（小瓶の粒と同じ決め方。属性の色が無い語は null＝--accent） */
   const wireColorOf = useCallback(
     (word: string) => {
@@ -295,7 +298,7 @@ export function NetView({ idea, size, colorsKey, hint, onHint, leaving = false }
     const colorKey = [accent.r, accent.g, accent.b, line.r, line.g, line.b].join('|')
     if (still.current?.build !== buildStill || still.current.key !== colorKey) still.current = { build: buildStill, key: colorKey, wire: buildStill(accent, line) }
     view.setWire(still.current.wire)
-    // 毎コマの分: 動き続ける辿った道（新しい方）・伸びている道と行き先の輪・現在地の候補の道
+    // 毎コマの分: 動き続ける辿った道（新しい方）・伸びている道と行き先の輪・現在地の候補の道（五感の動き）
     const moving = shape(liveTrail, t)
     const liveFills: Fill[] = shapeFills(liveTrail, t)
     if (liveTrail.some((s) => elementFor(s))) more = true
@@ -321,6 +324,8 @@ export function NetView({ idea, size, colorsKey, hint, onHint, leaving = false }
     // 光（世界の点を画面へ写して、やわらかい光の層に出す）。色はワイヤーと同じ語の属性の色（無ければ --accent）
     const fxSolids: Solid[] = []
     const fxGlows: FxGlowItem[] = []
+    // 五感の動き（一人称だけ）: 流れごとの今出ている動きを、道（2語の組）ごとに持つ。同じ道なら、先の流れ（進む前に始まった回）を最後まで出す
+    const moves = new Map<string, { from: string; show: SenseShow }>()
     if (view3 && fxRuns.length > 0) {
       for (const run of fxRuns) {
         const sec = (now - run.start) / 1000
@@ -355,12 +360,30 @@ export function NetView({ idea, size, colorsKey, hint, onHint, leaving = false }
             fxGlows.push({ sx: q.x, sy: q.y, w, h: w, color: { r: g.color.r * strength, g: g.color.g * strength, b: g.color.b * strength } })
           }
         }
-        if (run.stopAt !== undefined && active === 0) dropFxRun(run.id) // 進んだあとの流れは、出ている演出が全部終わったら外す
+        const stopSec = run.stopAt === undefined ? undefined : (run.stopAt - run.start) / 1000
+        for (const tg of run.senses) {
+          const show = senseShow(tg.word, tg.senses, run.seed, wire.senseGap, sec, stopSec)
+          if (!show) continue
+          active++
+          const key = pairKey(run.word, tg.word)
+          if (!moves.has(key)) moves.set(key, { from: run.word, show })
+        }
+        if (run.stopAt !== undefined && active === 0) dropFxRun(run.id) // 進んだあとの流れは、出ている演出と五感の動きが全部終わったら外す
       }
       more = true
     }
     const wl = lookOf(accent, line, vanish)
-    view.setLiveWire(joinSolids(roadSolid(candidates.near, wl), trailSolid(moving.lines, moving.crystals, wl), ringSolids(rising, wl).metal, ...fxSolids))
+    // 五感の動きが出ている道は、その形に（現在地の側を始点にそろえる）。ほかは、平らな帯のまま
+    const nearRoads = candidates.near.map((road) => {
+      const move = moves.get(pairKey(road.from, road.to))
+      const oriented = move && orientRoad(road, move.from)
+      const seg = oriented && trimSegment(oriented, wl.ringRadius)
+      if (!move || !seg) return roadSolid([road], wl)
+      const style = { width: wl.roadWidth(seg.width), color: { ...wl.line, a: wl.flatAlpha }, size: ft.fxSize, amount: wire.senseAmount, yaw: firstCam.yaw }
+      return senseRoad(seg, style, move.show)
+    })
+    // 道はいちばん後ろに置く（薄い帯が奥行きを書いて、後ろに足した立体を隠さないように）
+    view.setLiveWire(joinSolids(trailSolid(moving.lines, moving.crystals, wl), ringSolids(rising, wl).metal, ...fxSolids, ...nearRoads))
     view.setLiveLines(lantern?.batches ?? [])
     view.setLiveFills(toFillBatches(liveFills))
     const particles = particleDraws(particleCenters(t), t, fx)

@@ -15,6 +15,18 @@ export const SENSE_SECONDS: Record<Sense, number> = { 視覚: 0.9, 聴覚: 1.2, 
 
 const isSense = (s: string): s is Sense => Object.prototype.hasOwnProperty.call(SENSE_SECONDS, s)
 
+/** 五感の動きを出す語（現在地の候補の語のうち、知っている五感が1つ以上あるもの） */
+export type SenseTarget = { word: string; senses: string[] }
+
+/** 五感の動きを出す語を選ぶ。connected は現在地とつながっている語。ピックした語は候補ではないので除く（カテゴリの演出の fxTargets と同じ決め方） */
+export function senseTargets(connected: string[], picks: { word: string }[], sensesOf: Map<string, readonly string[] | undefined>): SenseTarget[] {
+  const picked = new Set(picks.map((p) => p.word))
+  return connected.flatMap((word) => {
+    const senses = (sensesOf.get(word) ?? []).filter(isSense)
+    return !picked.has(word) && senses.length > 0 ? [{ word, senses }] : []
+  })
+}
+
 /** 今出ている動き。index は何回目か（0 から）、t は始まってからの秒、seed はこの回の形の乱数の種 */
 export type SenseShow = { sense: Sense; index: number; t: number; seed: string }
 
