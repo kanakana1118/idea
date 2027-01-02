@@ -100,6 +100,7 @@
 ### フロントエンド
 
 - [ ] 画面のテストを足すか決める（今は画面の自動テストが無い）
+- [ ] フォントを全部明朝体にそろえた後の、Windows（游明朝）での見え方を確かめる（2027-01-02。Mac のヒラギノ明朝でしか見ていない。小さい文字の読みやすさ・ボタンや欄からのはみ出し）
 - [ ] README の画面の絵（`docs/images/`）を撮り直す（022 で、ボタンが右端の「>」に替わり、純化のメモが左へ移った。撮り直したら、README の「使う流れ」の最初の「下の画面の絵の一部は…」の一文を消す）
 - [ ] 最終調整済みの UI/UX デザインの実装（[docs/ui-plan.md](ui-plan.md) の 006〜021 の順。段ごとに仕様書を書いて進める。担当は段ごとに2人で決める）。006 見た目の土台（[docs/specs/006-look-base.md](specs/006-look-base.md)）・007 Three.js への描き替え（[docs/specs/007-threejs.md](specs/007-threejs.md)）・008 準備「黒」（[docs/specs/008-prep.md](specs/008-prep.md)）・009 探索「白」（[docs/specs/009-explore.md](specs/009-explore.md)）・010 デバッグ画面（[docs/specs/010-debug.md](specs/010-debug.md)）・011 削る「黄」（[docs/specs/011-cut.md](specs/011-cut.md)）・012 完成「赤」の棚と詳細（[docs/specs/012-shelf.md](specs/012-shelf.md)）・013 お気に入り（[docs/specs/013-favorites.md](specs/013-favorites.md)）・014 属性の色（[docs/specs/014-attr-color.md](specs/014-attr-color.md)）・015 成長する線と粒子（[docs/specs/015-grow-effects.md](specs/015-grow-effects.md)）・016 小瓶と書き出し（[docs/specs/016-vial-export.md](specs/016-vial-export.md)）・017 一人称視点（[docs/specs/017-first-person.md](specs/017-first-person.md)）・018 準備画面の絞り込み（[docs/specs/018-prep-filter.md](specs/018-prep-filter.md)）は済み。次は 019 掛け合わせ
 

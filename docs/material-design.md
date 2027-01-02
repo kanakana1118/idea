@@ -20,7 +20,7 @@
 
 - 守ること: ライセンスの写しと著作権の表示を残す（Apache-2.0 第4条(a)(c)）。写した SVG は形を変えない。M3 の文を引くときは出典（Material Design 3、Google、CC BY 4.0、URL）を書く。Google のロゴ・名前で、公式のように見せない
 - 置き場所: `frontend/NOTICE.md`（frontend のライブラリと写した SVG の出典・ライセンス）、`frontend/licenses/Apache-2.0.txt`（全文）。ビルドでは `vite.config.ts` の `build.license` が、`dist/.vite/license.md` に全ライブラリのライセンスを書き出す（dist はコミットしない）
-- 注意: `@material/web` は 2024-06 から保守モード（新機能・新しい部品は予定なし。最小限の保守）[4]。版は 2.5.0 に決めて使う。カード・ツールチップ・スナックバー・角を切った形・形の変化（shape morph）は無いので、自分で作る。Roboto（日本語を含まない）は読み込まず、フォントは今の `system-ui, sans-serif`
+- 注意: `@material/web` は 2024-06 から保守モード（新機能・新しい部品は予定なし。最小限の保守）[4]。版は 2.5.0 に決めて使う。カード・ツールチップ・スナックバー・角を切った形・形の変化（shape morph）は無いので、自分で作る。Roboto（日本語を含まない）は読み込まず、フォントは画面と同じ OS の明朝体（`index.css` の `--font-body`。2027-01-02）
 
 ## M3 のガイドラインから使う決まり
 
@@ -47,7 +47,7 @@
 
 ### 色（`index.css` の `:root`。画面モードの変数から引く）
 
-`--md-sys-color-primary` ← `--accent-text`、`on-primary` ← `--bg`、`surface`・`surface-container`・`surface-container-high` ← `--panel`、`on-surface` ← `--text`、`on-surface-variant` ← `--trail`、`outline`・`outline-variant` ← `--line-faint`、`secondary-container` ← `--accent` を `--panel` に 18% 混ぜた色（`surface-container-highest` は対応づけない。`md-slider` の溝の色なので、`--panel` にすると溝が見えなくなる。017 の一人称の切り替えボタン（filled tonal の toggle）の、選んでいないときの地だけ、`--md-filled-tonal-icon-button-unselected-container-color` に `--panel` を当てる）、`on-secondary-container` ← `--text`、`scrim` ← 黒。フォントは `--md-ref-typeface-brand`・`plain` ← `system-ui, sans-serif`
+`--md-sys-color-primary` ← `--accent-text`、`on-primary` ← `--bg`、`surface`・`surface-container`・`surface-container-high` ← `--panel`、`on-surface` ← `--text`、`on-surface-variant` ← `--trail`、`outline`・`outline-variant` ← `--line-faint`、`secondary-container` ← `--accent` を `--panel` に 18% 混ぜた色（`surface-container-highest` は対応づけない。`md-slider` の溝の色なので、`--panel` にすると溝が見えなくなる。017 の一人称の切り替えボタン（filled tonal の toggle）の、選んでいないときの地だけ、`--md-filled-tonal-icon-button-unselected-container-color` に `--panel` を当てる）、`on-secondary-container` ← `--text`、`scrim` ← 黒。フォントは `--md-ref-typeface-brand`・`plain` ← `--font-body`（OS の明朝体）
 
 ### 角の丸み（4つの画面モードの「丸 → 角」を、M3 の段階に合わせる）
 

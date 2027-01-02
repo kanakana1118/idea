@@ -7,6 +7,15 @@
 
 ---
 
+## 2027-01-02 21:15〜21:40　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code。実装と確かめは Sonnet）
+
+- やったこと: フォントを、一旦、全部明朝体にそろえた（計画 `docs/plan/20270102-2118_font-mincho.md`。仕様書は無し）。画面の文字・Material Web の部品・網と星座の言葉・書き出しの PNG・デバッグ画面。書体の並びを書く所を、CSS 1か所（`index.css` の `--font-body`）と TS 1か所（`gl/text.ts` の `FONT_FAMILY`）にまとめた
+- 決まったこと（ユーザーに聞いた）: 全部を OS の明朝体にする（sii-nph と決めた。Mac はヒラギノ明朝・Windows は游明朝。新しいライブラリやフォントのファイルは入れない）。文字の大きさ・太さ・字間は変えない。替えるときは2人で決める（[docs/ui-plan.md](ui-plan.md) の「2.」）
+- 確かめたこと: `uv run pytest`（111件）・`npm run lint`・`npm run build` が通る。DB の写しとヘッドレスの Chrome で、画面 28 場面と書き出しの PNG を、直す前と後で撮って比べた（出ている言葉と場所は同じ・実際に使われた書体は全部ヒラギノ明朝）
+- 気になる点（直していない。[docs/notes.md](notes.md)）: 準備の説明文の折り返しが「足せま／す）」と語の途中になった。11〜12px の薄い文字（日付・デバッグ画面の数など）が、前より細く弱く見える
+- PR: まだ出していない
+- 次: 気になる点を直すか、2人で決める／Windows（游明朝）での見え方を確かめる（[docs/tasks.md](tasks.md)）
+
 ## 2027-01-02 16:41〜19:36　kanakana1118・sii-nph（kanakana1118 の PC・Claude Code。実装と確かめは Sonnet）
 
 - やったこと: 022（仕様書 [docs/specs/022-stage-next.md](specs/022-stage-next.md)・計画 `docs/plan/20270102-1654_stage-next.md`）。classic を消して lumen だけに／「生成する」「削るへ進む」「完成」を右端の「>」（`StageNext.tsx`）に／純化のメモを左の列の下へ／完成したら棚へ移り、作った瓶がコトン、トンと置かれる／作った直後の棚は「戻る」の代わりに「>」／デバッグ画面に「進む矢印」を足し、見出し「提案」を消して 12 個のつまみを振り分け

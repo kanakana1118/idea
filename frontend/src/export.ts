@@ -100,10 +100,9 @@ const css = (name: string, fallback: string): string => {
 const FRAME_OUTER = 28
 const FRAME_INNER = 36
 const DIAMOND = 14
-const FALLBACK_DISPLAY = "'Hiragino Mincho ProN', 'Yu Mincho', 'YuMincho', 'Noto Serif JP', serif"
 
-/** 明朝体の並び（画面の --font-display と同じ。読めなければ既定の並び） */
-const displayFont = (): string => getComputedStyle(document.documentElement).getPropertyValue('--font-display').trim() || FALLBACK_DISPLAY
+/** 明朝体の並び（画面の --font-display と同じ。読めなければ FONT_FAMILY） */
+const displayFont = (): string => getComputedStyle(document.documentElement).getPropertyValue('--font-display').trim() || FONT_FAMILY
 
 /** 小瓶の後ろの、瓶の色のやわらかい光（lumen の D5）。瓶の灯りのつまみ（bottleGlow）が 0 なら無し */
 function paintGlow(ctx: CanvasRenderingContext2D, box: Box, input: ExportInput, tuning: Tuning, strength: number): void {

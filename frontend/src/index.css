@@ -5,6 +5,7 @@
    値は仮（sii-nph が直す）。画面モードは、App.tsx が <html data-stage="…"> に付ける */
 :root {
   /* 全部の段階で同じ値 */
+  --font-body: 'Hiragino Mincho ProN', 'Yu Mincho', 'YuMincho', 'Noto Serif JP', serif; /* 書体（全部の文字。OS の明朝体）。gl/text.ts の FONT_FAMILY と同じ並びにする */
   --dur-stage: 600ms; /* 画面モードが変わるときの色と丸みの移り変わり。motion.ts の STAGE_MS と同じ値にする */
   --dur-ripple: 600ms; /* 言葉を押したときの波紋。motion.ts の RIPPLE_MS と同じ値にする */
   color-scheme: dark;
@@ -26,8 +27,8 @@
   --md-sys-color-secondary-container: color-mix(in srgb, var(--accent) 18%, var(--panel));
   --md-sys-color-on-secondary-container: var(--text);
   --md-sys-color-scrim: #000;
-  --md-ref-typeface-brand: system-ui, sans-serif;
-  --md-ref-typeface-plain: system-ui, sans-serif;
+  --md-ref-typeface-brand: var(--font-body);
+  --md-ref-typeface-plain: var(--font-body);
   /* 角の丸み（Material Web の部品の中。完成は角を切れないので 0。段階は M3 に合わせる） */
   --md-sys-shape-corner-full: var(--radius-md);
   --md-sys-shape-corner-extra-small: min(var(--radius-panel-md), 4px);
@@ -143,7 +144,7 @@ body {
   overflow: hidden;
   background: var(--bg);
   color: var(--text);
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-body);
 }
 
 button,

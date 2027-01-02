@@ -3,8 +3,8 @@
 // 暗い色の文字は黒、明るい色の文字は白で描いてから、色の部分だけを白にそろえる。
 import { CanvasTexture, LinearFilter, SRGBColorSpace } from 'three'
 
-/** 網・星座の文字のフォント。替えるときは、ここだけ直す（今は OS の標準） */
-export const FONT_FAMILY = 'system-ui, sans-serif'
+/** 網・星座の文字のフォント（OS の明朝体。index.css の --font-body と同じ並びにする） */
+export const FONT_FAMILY = "'Hiragino Mincho ProN', 'Yu Mincho', 'YuMincho', 'Noto Serif JP', serif"
 
 const PAD = 4 // 文字のまわりの余白（px）
 const HALO_WIDTH = 3 // 輪郭光の太さ（px。文字の縁から、外へ半分ずつ）
@@ -25,7 +25,7 @@ export class TextImages {
 
   /**
    * dark は、文字の色が暗いか（暗い色なら、黒で描いて形をとる）。halo は、文字のまわりの細い縁だけの絵（文字の中は抜く。大きさは同じ）。
-   * family は書体（CSS の font-family の並び。省くと FONT_FAMILY。lumen の線刻は明朝体）。キャッシュのキーにも入れる
+   * family は書体（CSS の font-family の並び。省くと FONT_FAMILY。lumen の線刻は --font-display を渡す）。キャッシュのキーにも入れる
    */
   get(text: string, font: number, bold: boolean, dpr: number, dark: boolean, halo = false, family?: string): TextImage {
     const key = `${dpr}|${halo ? 'h' : dark ? 'd' : 'l'}|${bold ? 'b' : 'n'}|${font}|${family ?? ''}|${text}`
